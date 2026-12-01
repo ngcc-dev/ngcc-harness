@@ -1710,6 +1710,7 @@ echo "== 2026-11-23: maximal-minors cost estimates, SM3 fixed points =="
 run_target kem-03 "kem-03-6" python3 security/rank_mm_costs.py --report-id kem-03-6
 run_target kem-04 "kem-04-3" python3 security/rank_mm_costs.py --report-id kem-04-3
 run_target kem-06 "kem-06-8" python3 security/rank_mm_costs.py --report-id kem-06-8
+run_target kem-06 "kem-06-8 transposition" python3 kem-06/reproduce_transposed_instance.py
 run_target sign-19 "sign-19-8" python3 sign-19/reproduce_sm3_fixed_point.py
 
 echo "== 2026-11-23: forum batch, input lengths, isogeny arrays, concurrent verification =="
@@ -1733,6 +1734,10 @@ elif [ -z "$only" ]; then
     echo "SKIP   sign-13 sign-13-6 slow leak measurement (run tools/reproduce.sh sign-13 or set NGCC_SLOW=1)"
     skipped=$((skipped + 1))
 fi
+
+echo "== 2026-11-30: QUBE optimized decoder overruns and hash status =="
+run_target kem-33 "kem-33-7" sh kem-33/reproduce_opt_rs_decoder.sh
+run_target kem-33 "kem-33-8" sh kem-33/reproduce_opt_zero_theta.sh
 
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
