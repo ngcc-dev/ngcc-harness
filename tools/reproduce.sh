@@ -1739,6 +1739,11 @@ echo "== 2026-11-30: QUBE optimized decoder overruns and hash status =="
 run_target kem-33 "kem-33-7" sh kem-33/reproduce_opt_rs_decoder.sh
 run_target kem-33 "kem-33-8" sh kem-33/reproduce_opt_zero_theta.sh
 
+echo "== 2026-12-02: TRIKE near-codeword failure rate, DARTS sampler table, QIMEN-PIKE degree range =="
+run_target kem-36 "kem-36-12" sh kem-36/reproduce_near_codeword_dfr.sh
+run_target sign-08 "sign-08-9" sh sign-08/reproduce_hyperball_table.sh
+run_target kem-31 "kem-31-8" python3 kem-31/reproduce_degree_range.py
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"

@@ -259,6 +259,7 @@ kem-31-4;Confirmed;static;A shared torsion mask leaks a square-coset constraint 
 kem-31-5;Confirmed;review;The Lucas ladder branches on every bit of a secret exponent
 kem-31-6;Confirmed;runtime;Optimized key generation writes one element past the isogeny degree array
 kem-31-7;Confirmed;runtime;Every key generation and decapsulation leaks a theta-chain array
+kem-31-8;Confirmed;runtime;Key generation draws q from a quarter of the specified range
 kem-32-1;Confirmed;review;Debug path retains the secret error vector
 kem-32-2;Confirmed;runtime;Same-key multi-instance decoding misses QCTM-128 and -256 targets
 kem-32-3;Confirmed;static;The bundled RNG limits QCTM-512 key-generation and encapsulation randomness to 384 bits
@@ -292,6 +293,7 @@ kem-36-8;Confirmed;static;TRIKE resets the external DRBG for deterministic re-en
 kem-36-9;Confirmed;runtime;Same-key multi-instance decoding puts three TRIKE sets below target
 kem-36-10;Confirmed;runtime;Failed helper allocations give zero or public-derived keys
 kem-36-11;Confirmed;runtime;Decapsulation ignores the declared ciphertext length
+kem-36-12;Confirmed;runtime;Near codewords put the TRIKE decoding failure rate far above its stated bound
 kem-37-1;Confirmed;runtime;Decapsulation re-expands its private support with variable work
 kem-37-2;Lead;runtime;FO re-encryption leaks the decrypted message through sampler timing
 kem-37-3;Confirmed;runtime;Same-key multi-instance decoding puts all TriQ-KEM sets below target
@@ -438,6 +440,7 @@ sign-08-5;Confirmed;review;The sign byte of one attempt is reused as mask sign b
 sign-08-6;Confirmed;review;Low-bits decoding accepts noncanonical fields, giving byte-distinct valid signatures
 sign-08-7;Confirmed;runtime;A 32-bit sum wraps and disables the key-generation norm check at DARTS256 and DARTS512
 sign-08-8;Confirmed;runtime;Verification ignores the public-key length, and AVX2 verification reads past a correctly sized key
+sign-08-9;Confirmed;runtime;The Gaussian table stores interval masses, so DARTS masks are not uniform on the hyperball
 sign-09-1;Confirmed;runtime+static;The unauthenticated signature salt invalidates the salted-target analysis
 sign-09-2;Proof gap;static;The EUF-CMA reduction treats trapdoor recovery as public-key indistinguishability
 sign-09-3;Confirmed;runtime+static;Signing and verification read beyond declared input buffers
