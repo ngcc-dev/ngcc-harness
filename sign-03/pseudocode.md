@@ -131,7 +131,9 @@ Agreements. All 8 `params/params-cedrusc-sm3-*.h` reproduce Table 1.1; spot-chec
 `WOTS_ZERO_BITS`/`SPX_FORS_ZERO_LAST_BITS`/`SPX_WOTS_W_ARRAY` for 160s, 160f, 256s, 384s,
 512f — all match. `WANTED_CHECKSUM` equals `⌊Σ(w_j-1)/2⌋` in every case I recomputed
 (787, 292, 1307, 705, 1573), and `csum = Σ(w_i-1-x_i) = WANTED_CHECKSUM` is equivalent to the
-spec's `x ∈ C_s(Π[w_j])`. The per-layer heights in `sign.c:146-152` implement §2.3's
+spec's `x ∈ C_s(Π[w_j])` only when `Σ(w_j-1)` is even. Correction of 2026-12-03: 512s, which
+was not in this check, has an odd total (3131), so the code enforces digit sum 1566 against
+the specified 1565 (`sign-03-4`). The per-layer heights in `sign.c:146-152` implement §2.3's
 `⌈h/d⌉`/`⌊h/d⌋` split exactly. Key/signature formats, the 8 address types
 (`address.h:7-14`), and `SPX_DGST_BYTES` = spec `m` all agree.
 

@@ -1745,6 +1745,82 @@ run_target sign-08 "sign-08-9" sh sign-08/reproduce_hyperball_table.sh
 run_target kem-31 "kem-31-8" python3 kem-31/reproduce_degree_range.py
 
 echo
+echo "== 2026-12-03: GitHub issues #41-#64 (Kr0emer and Chen Peng; PQC-X) =="
+run_sage_estimate() { # <candidate> <report-id> <script>
+    cand=$1; label=$2; script=$3
+    [ -n "$only" ] && [ "$only" != "$cand" ] && return 0
+    ep=${LATTICE_ESTIMATOR_PATH:-../lattice-estimator}
+    if [ ! -d "$ep" ]; then
+        echo "SKIP   $cand $label (pinned lattice-estimator checkout unavailable)"; skipped=$((skipped + 1)); return 0
+    fi
+    if [ -n "${NGCC_SAGE_PYTHON:-}" ] && "$NGCC_SAGE_PYTHON" -c 'import sage.all' >/dev/null 2>&1; then
+        run_target "$cand" "$label" env LATTICE_ESTIMATOR_PATH="$ep" "$NGCC_SAGE_PYTHON" "$script"
+    elif command -v sage >/dev/null 2>&1 && sage -python -c 'import sage.all' >/dev/null 2>&1; then
+        run_target "$cand" "$label" env LATTICE_ESTIMATOR_PATH="$ep" sage -python "$script"
+    elif command -v mamba >/dev/null 2>&1 && mamba run -n sage python -c 'import sage.all' >/dev/null 2>&1; then
+        run_target "$cand" "$label" env LATTICE_ESTIMATOR_PATH="$ep" mamba run -n sage python "$script"
+    else
+        echo "SKIP   $cand $label (set NGCC_SAGE_PYTHON to a Sage-enabled Python)"; skipped=$((skipped + 1))
+    fi
+}
+run_numpy() { # <candidate> <report-id> <script>
+    cand=$1; label=$2; script=$3
+    [ -n "$only" ] && [ "$only" != "$cand" ] && return 0
+    if ep=$(find_python 'import numpy'); then
+        run_target "$cand" "$label" "$ep" "$script"
+    else
+        echo "SKIP   $cand $label (Python with NumPy unavailable)"; skipped=$((skipped + 1))
+    fi
+}
+run_slow_sage() { # <candidate> <report-id> <script>; minutes-long estimates
+    if [ "$only" = "$1" ] || [ "${NGCC_SLOW:-0}" = 1 ]; then
+        run_sage_estimate "$@"
+    elif [ -z "$only" ]; then
+        echo "SKIP   $1 $2 slow estimate (run tools/reproduce.sh $1 or set NGCC_SLOW=1)"; skipped=$((skipped + 1))
+    fi
+}
+run_target hash-04 hash-04-3 python3 hash-04/reproduce_lift_window.py
+run_target hash-16 hash-16-2 sh hash-16/reproduce_avx512_alignment.sh
+run_target hash-19 hash-19-6 sh hash-19/reproduce_rotate_zero.sh
+run_target hash-21 hash-21-6 sh hash-21/reproduce_feedback_second_preimage.sh
+run_target hash-23 hash-23-2 sh hash-23/reproduce_rotate_zero.sh
+run_target kem-09 kem-09-6 sh kem-09/reproduce_additional_avx2.sh
+run_target kem-11 kem-11-1 sh kem-11/reproduce_encaps_message_search.sh
+run_numpy kem-11 kem-11-5 kem-11/reproduce_failure_rate.py
+run_slow_sage kem-11 kem-11-6 kem-11/reproduce_dual_hybrid_384.py
+run_target kem-13 kem-13-6 sh kem-13/reproduce_avx2_rej_uniform.sh
+run_target kem-14 kem-14-6 sh kem-14/reproduce_avx2_overruns.sh
+run_numpy kem-18 kem-18-7 kem-18/reproduce_failure_rate.py
+run_target kem-18 kem-18-8 sh kem-18/reproduce_additional_pk_overread.sh
+run_target kem-19 kem-19-2 sh kem-19/reproduce_message_hash_search.sh
+run_sage_estimate kem-20 kem-20-2 kem-20/reproduce_sign_leak_estimate.py
+run_numpy kem-25 kem-25-5 kem-25/reproduce_failure_rate.py
+run_target kem-25 kem-25-6 sh kem-25/reproduce_short_inputs.sh
+run_target kem-25 kem-25-7 sh kem-25/reproduce_avx2_sampler_alignment.sh
+run_target kem-39 kem-39-10 sh kem-39/reproduce_avx2_stack.sh
+run_target kem-40 kem-40-8 sh kem-40/reproduce_overflow_locator_code.sh
+run_target kem-40 kem-40-8 python3 kem-40/reproduce_overflow_locator.py
+run_target kem-41 kem-41-5 sh kem-41/reproduce_compress_rounding.sh
+run_sage_estimate kem-41 kem-41-6 kem-41/reproduce_zshape_estimate.py
+run_target kem-41 kem-41-7 sh kem-41/reproduce_avx2_alignment.sh
+run_target kex-01 kex-01-5 sh kex-01/reproduce_avx2_rej_uniform.sh
+run_target kex-02 kex-02-1 python3 kex-02/reproduce_natural_failures.py
+run_target kex-03 kex-03-13 sh kex-03/reproduce_zen_avx2.sh
+run_target kex-04 kex-04-6 sh kex-04/reproduce_avx2_rej_uniform.sh
+run_target kex-05 kex-05-11 sh kex-05/reproduce_avx2_stack_overflow.sh
+run_target kex-07 kex-07-4 sh kex-07/reproduce_avx2_sampler_alignment.sh
+run_target kex-09 kex-09-5 sh kex-09/reproduce_hash_j_lengths.sh
+run_target sign-01 sign-01-13 sh sign-01/reproduce_avx2_keygen_overflow.sh
+run_target sign-03 sign-03-4 sh sign-03/reproduce_digit_sum_512s.sh
+run_target sign-03 sign-03-5 python3 sign-03/reproduce_ots_forgery_cost.py
+run_slow_sage sign-07 sign-07-10 sign-07/reproduce_mlwe_dual_hybrid.py
+run_target sign-07 sign-07-11 sh sign-07/reproduce_rans_count_overread.sh
+run_target sign-08 sign-08-4 sh sign-08/reproduce_seed_width_runtime.sh
+run_target sign-08 sign-08-10 sh sign-08/reproduce_verify_norm.sh
+run_target sign-15 sign-15-19 sh sign-15/reproduce_sign_leak.sh
+run_target sign-22 sign-22-5 sh sign-22/reproduce_honest_encoder_failures.sh
+
+echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"
 else

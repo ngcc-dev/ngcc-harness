@@ -48,6 +48,7 @@ hash-14-1;Confirmed;runtime;Laurus loses its function-domain separation at c=102
 hash-14-2;Confirmed;runtime;Laurus wrappers ignore the requested output length and overrun shorter digest buffers
 hash-15-1;Confirmed;runtime;Litchi wrappers ignore the requested output length and overrun shorter digest buffers
 hash-16-1;Confirmed;runtime;The hardware (RTL) implementation discards a short final block, giving immediate collisions in that implementation
+hash-16-2;Confirmed;runtime;Misaligned AVX-512 constant loads crash the optimized LLH-1024 on AVX-512 processors
 hash-17-1;Confirmed;runtime;Trivial collisions at every rate boundary
 hash-17-2;Confirmed;runtime;The specified and implemented inverse rounds do not invert the forward round
 hash-18-1;Confirmed;runtime+static;For short messages, the 384-bit digest is a prefix of the 512-bit digest
@@ -58,6 +59,7 @@ hash-19-2;Confirmed;runtime;Short-message outputs of MoFang-768 and MoFang-1024 
 hash-19-3;Confirmed;runtime;Fixed-output wrappers ignore the requested digest length
 hash-19-4;Confirmed;runtime;The key expansion applies the specified block transpositions in exchanged positions
 hash-19-5;Confirmed;review;MoFang-768-XOF output beyond 768 bits does not follow Algorithm 6
+hash-19-6;Confirmed;runtime;Rotations by zero shift by 64, giving wrong digests that expose message words in Clang builds
 hash-20-1;Confirmed;runtime+static;For short messages, the 384-bit digest is a prefix of the 512-bit digest
 hash-20-2;Confirmed;static;The specified final marker creates cross-rate relations absent from the implementation
 hash-20-3;Confirmed;runtime;Every reference Mozi instance leaks its padded message buffer on every call
@@ -67,8 +69,10 @@ hash-21-2;Confirmed;runtime;Reduction modulo 2^32-5 creates reachable state merg
 hash-21-3;Confirmed;review;Secret state indexes a 256-byte S-box
 hash-21-4;Confirmed;runtime+static;Long random messages admit second preimages in one scan
 hash-21-5;Confirmed;runtime;Lengths just below 2^64 − 64 return success without writing a digest
+hash-21-6;Confirmed;runtime;Message words in the shifted-out stage admit second preimages in 2^17 work
 hash-22-1;Confirmed;runtime;Secret state indexes the AES S-box and message bits control a branch, with a measurable timing dependence
 hash-23-1;Confirmed;runtime;Unvalidated digest lengths overrun the final-block stack buffer
+hash-23-2;Confirmed;runtime;A rotation by zero shifts by 64 and gives wrong, colliding digests in Clang LTO builds
 hash-24-1;Confirmed;runtime;Full-round core permutation has a one-query invariant-subspace distinguisher
 hash-24-2;Confirmed;review;Truncated tree chaining values cap QSH second-preimage security
 hash-24-3;Confirmed;runtime;QSH admits full-mode free-start and low-cost semi-free-start collisions
@@ -154,6 +158,7 @@ kem-09-2;Lead;review;A degree-128 quotient defeats the full-dimension MLWE estim
 kem-09-3;Confirmed;static;Cheetah's decryption-failure analysis omits public-key rounding
 kem-09-4;Confirmed;runtime;The rejection key hashes the re-encryption instead of the received ciphertext
 kem-09-5;Probable;runtime;Natural decryption failures recover the secret key
+kem-09-6;Confirmed;runtime;Additional CheetahKEM AVX2 code overruns Cheetah128 stack arrays and crashes Clang builds on aligned loads
 kem-10-1;Confirmed;runtime;Malformed ciphertexts crash the reference decapsulator
 kem-10-2;Confirmed;review;Secret-derived decoder pivots select memory addresses
 kem-10-3;Confirmed;runtime;Ignored padding bits make CMultiURAG-512 ciphertexts malleable without changing the key
@@ -165,6 +170,8 @@ kem-11-1;Confirmed;static;COMPASS-KEM-384 and -512 use a 256-bit key-generation 
 kem-11-2;Proof gap;static;The Biased-MLWR reduction does not instantiate the concrete small-secret sets
 kem-11-3;Confirmed;runtime;A failed hash allocation leaves the previous session key in encapsulation
 kem-11-4;Confirmed;runtime;The KEM API ignores declared input lengths and over-reads short buffers
+kem-11-5;Confirmed;runtime;The failure analysis uses the variance of the compression error where its second moment is needed
+kem-11-6;Lead;runtime;The dual-hybrid attack puts COMPASS-KEM-384 key recovery below its 384-bit level
 kem-12-1;Confirmed;static;The specified CTL-512 public-key space has at most 256 bits of support
 kem-12-2;Confirmed;static;CTL-512 returns only 384 shared-secret bits
 kem-12-3;Confirmed;runtime;Reference CTL-512 multiplication branches on every bit of the encapsulation secret
@@ -173,11 +180,13 @@ kem-13-2;Confirmed;runtime;Malicious public key defeats DKEM's contributory key 
 kem-13-3;Confirmed;runtime;A 16-bit NTT butterfly silently breaks honest DKEM-512 sessions
 kem-13-4;Confirmed;runtime;DKEM ignores input lengths before fixed-size reads
 kem-13-5;Confirmed;runtime;DKEM-512 returns an unwritten key buffer when its KDF fails
+kem-13-6;Confirmed;runtime;AVX2 matrix sampling reads past its stack buffer
 kem-14-1;Confirmed;runtime;Caller-declared ciphertext length overflows a decapsulation stack buffer
 kem-14-2;Confirmed;runtime;Decapsulation return value exposes the implicit-rejection branch
 kem-14-3;Confirmed;runtime;Rejection key omits the specified public-key binding
 kem-14-4;Proof gap;static;Ring-paired DoubleE8 blocks invalidate DTRU's failure estimates
 kem-14-5;Confirmed;review;The printed DoubleE8 generator matrix and decoder input differ from the submitted code
+kem-14-6;Confirmed;runtime;Performance-optimized DTRU AVX2 code writes a polynomial past a stack array and reads past the public key
 kem-15-1;Confirmed;runtime;FLIT512 reference and optimized implementations silently derive different keys
 kem-15-2;Confirmed;runtime;Optimized equality check accepts invalid ciphertexts and exposes a plaintext-checking oracle
 kem-15-3;Confirmed;runtime;The FIPS202 variants generate predictable keys because their RNG is never seeded
@@ -202,6 +211,8 @@ kem-18-3;Confirmed;runtime;Public consistency equations recover Loong128, Loong2
 kem-18-4;Confirmed;runtime;The rejection key hashes the re-encryption instead of the received ciphertext
 kem-18-5;Confirmed;runtime;Public-key consistency equations recover the `s2` secret block
 kem-18-6;Confirmed;review;Modular reductions branch on secret-dependent values
+kem-18-7;Proof gap;runtime;The failure analysis understates the compression errors, so Loong128 and Loong256 fail at about 2^-92 and 2^-84
+kem-18-8;Confirmed;runtime;Additional Loong384 and Loong512 encapsulation reads one byte past the public key
 kem-19-1;Lead;review;Lore-512's reducible ring admits smaller quotient attacks
 kem-19-2;Confirmed;static;Lore-384 and -512 emit 256-bit keys from 256-bit keygen seeds
 kem-19-3;Probable;runtime+static;BCH decoding timing leaks Lore secret coefficients
@@ -228,6 +239,9 @@ kem-25-1;Proof gap;static;Compressed NEV sets omit the implicit rejection requir
 kem-25-2;Proof gap;static;The sspRLWE reduction treats correlated transformed error as spherical
 kem-25-3;Confirmed;review;The specified ternary sampler rejects on secret coins
 kem-25-4;Proof gap;review;The IND-CCA proofs overstate ciphertext spreadness and omit H3 queries from a QROM bound
+kem-25-5;Confirmed;runtime;The submitted NEV-C2 key distributions give a 2^-141.6 failure bound, not the published 2^-162
+kem-25-6;Confirmed;runtime;The KEM API ignores declared input lengths and over-reads short buffers
+kem-25-7;Confirmed;runtime;AVX2 key generation over-reads a sampler buffer and relies on an unaligned table being 32-byte aligned
 kem-26-1;Confirmed;runtime+static;Fixed-weight parity falsifies the DQCSD and JPCI assumptions
 kem-26-2;Probable;runtime;NSS-HQC-256 failures enable reported equivalent-key recovery
 kem-26-3;Confirmed;runtime;Ephemeral syndrome decoding misses the 256-, 384-, and 512-bit targets
@@ -314,6 +328,7 @@ kem-39-6;Proof gap;static;The IND-CPA hybrid needs a public-key-dependent shift 
 kem-39-7;Confirmed;review;Decapsulation decodes and re-samples with secret-dependent branches and addresses
 kem-39-8;Confirmed;runtime;A ciphertext with exactly t errors in a BCH codeword writes past the decoder's error-location array
 kem-39-9;Confirmed;runtime;Decapsulation reads past the error-locator array and past a short ciphertext
+kem-39-10;Confirmed;runtime;Optimized WeaverKEM AVX2 kernels access past stack arrays, and Clang WeaverKEM-256 builds fail every round trip
 kem-40-1;Confirmed;static;Encryption discards the specified error polynomial
 kem-40-2;Confirmed;review;Decapsulation addresses a private array with a secret-derived index
 kem-40-3;Confirmed;static;YuanYang resets the external DRBG for deterministic encryption
@@ -321,14 +336,19 @@ kem-40-4;Confirmed;static;Dead even-rounding corrections invalidate the submitte
 kem-40-5;Confirmed;static;Truncated encryption seed permits a 2^440 challenge-key distinguisher at the 512-bit level
 kem-40-6;Confirmed;runtime;A failed hash makes the encryption coins public
 kem-40-7;Confirmed;runtime;Encapsulation ignores the declared public-key length
+kem-40-8;Confirmed;runtime;The overflow locator accepts false matches, which puts the estimated failure rate above 2^-λ
 kem-41-1;Proof gap;runtime;The numerical DFR model averages over messages while the proof assumes worst-case correctness
 kem-41-2;Confirmed;runtime;Key generation ignores XOF failure and can return decryption keys sampled from stale stack data
 kem-41-3;Confirmed;review;Decoding stores each bit at a secret-selected address
 kem-41-4;Lead;runtime;A weak-key failure search over 2^80 ZEN-512 public keys is estimated at 2^354
+kem-41-5;Confirmed;runtime;Compress rounds five residues one step lower than Section 2.3 specifies
+kem-41-6;Lead;runtime;With a Z-shaped basis profile the primal attack puts ZEN-512 below its 512-bit level
+kem-41-7;Confirmed;runtime;AVX2 ciphertext packing requires 32-byte-aligned caller buffers, and ZEN-128 key generation reads past a stack array
 kex-01-1;Confirmed;review;The stated no-matching-session theorem admits trivial distinguishers
 kex-01-2;Confirmed;runtime;ADKEX-512 silently derives different keys in honest sessions
 kex-01-3;Confirmed;runtime;Incoming message lengths are ignored before fixed-size reads
 kex-01-4;Confirmed;runtime;A copied certified responder key permits identity misbinding
+kex-01-5;Confirmed;runtime;AVX2 matrix sampling reads past its stack buffer
 kex-02-1;Confirmed;runtime;The ephemeral key is generated once as long-term state
 kex-02-2;Confirmed;review;Secret-derived decryption coefficients take a sign branch
 kex-02-3;Confirmed;runtime;Leaking one in-session encapsulated key permits initiator impersonation
@@ -348,11 +368,13 @@ kex-03-9;Confirmed;runtime;The embedded BiT-128 signing oracle enables credentia
 kex-03-10;Confirmed;runtime;A copied certified key causes identity misbinding
 kex-03-11;Confirmed;runtime;The K2K-PLAC512 rejection key covers only the first 584 ciphertext bytes
 kex-03-12;Confirmed;review;Signed strings carry no framework or role tag, so an S2S responder signature verifies as an S2K initiator signature
+kex-03-13;Confirmed;runtime;The optimized ZEN primitives write past 16-byte protocol buffers and need 32-byte-aligned messages
 kex-04-1;Confirmed;runtime;DKEX-512 silently derives different keys in honest sessions
 kex-04-2;Confirmed;runtime;DKEX ignores input lengths before fixed-size reads
 kex-04-3;Confirmed;runtime+static;DKEX-512 authentication has only a 256-bit key-generation space
 kex-04-4;Confirmed;runtime;A reflected responder signature completes a self-session
 kex-04-5;Confirmed;runtime;Copied certified keys enable identity misbinding
+kex-04-6;Confirmed;runtime;AVX2 matrix sampling reads past its stack buffer
 kex-05-1;Confirmed;runtime;The specified decryption-failure rate causes honest-session aborts
 kex-05-2;Confirmed;runtime;Ephemeral-key reuse recovers the complete Loom-KEM secret key
 kex-05-3;Confirmed;runtime+static;Shuttle signing-key leakage enables permanent responder impersonation
@@ -363,12 +385,14 @@ kex-05-7;Confirmed;runtime;Hard-wired wrapper identities let a registered party 
 kex-05-8;Confirmed;runtime;KEM encryption reuses lifting PRF substreams as the ephemeral secret input
 kex-05-9;Confirmed;review;Public-key lifting rejection-samples from the secret encapsulation coins
 kex-05-10;Confirmed;review;The code signs `SPI ‖ role ‖ …` where the specification signs `role ‖ SPI ‖ …`
+kex-05-11;Confirmed;runtime;Optimized LoomKEX-256 compression writes past a stack array, and LoomKEX-128 noise sampling reads past one
 kex-06-1;Confirmed;runtime+static;MAMBA-NIKE-384 and -512 use only 256 secret-seed bits
 kex-06-2;Confirmed;runtime;Static-key reconciliation allows active key recovery
 kex-06-3;Proof gap;static;Reconciliation leakage makes the passive-security bound vacuous
 kex-07-1;Confirmed;runtime;Both party identities are hard-wired to zero
 kex-07-2;Confirmed;static;Short responder messages reach fixed-size decryption without a length check
 kex-07-3;Confirmed;review;Re-encryption rejection-samples from coins derived from the decrypted message
+kex-07-4;Confirmed;runtime;AVX2 key generation over-reads a sampler buffer and relies on an unaligned table being 32-byte aligned
 kex-08-1;Confirmed;runtime;The raw shared j-invariant is distinguishable from a uniform key
 kex-08-2;Confirmed;runtime;NIIKE-lv512 key generation cycles between two hard-coded secret keys
 kex-08-3;Confirmed;runtime;A crafted peer key forces the honest party's shared secret
@@ -378,6 +402,7 @@ kex-09-1;Confirmed;runtime;Decapsulation re-expands its secret key with a variab
 kex-09-2;Lead;runtime;FO re-encryption leaks the decrypted message through sampler timing
 kex-09-3;Confirmed;runtime;Role labels instead of identities permit a copied-key unknown-key-share
 kex-09-4;Confirmed;review;Session state is not erased after the session key is derived, although the specification requires it
+kex-09-5;Confirmed;runtime;Optimized TriQ-KEX-256 hashes the wrong ciphertext lengths into the rejection key and reads past the stack
 sign-01-1;Confirmed;runtime;Trivial signature malleability violates SUF-CMA
 sign-01-2;Confirmed;runtime;Malformed hint counts cause an attacker-controlled stack write
 sign-01-3;Confirmed;runtime;Signature API ignores declared key-buffer lengths
@@ -390,6 +415,7 @@ sign-01-9;Confirmed;runtime;32-bit message-length arithmetic gives long-message 
 sign-01-10;Confirmed;runtime;A failed DRBG allocation in challenge expansion leaks the signing key and accepts forgeries
 sign-01-11;Confirmed;runtime;Verification leaks memory on rejection and reads past a short signature
 sign-01-12;Confirmed;runtime;AVX2 signing and verification read past correctly sized keys
+sign-01-13;Confirmed;runtime;AVX2 key generation writes past exactly sized keys, and its NTT tables are not 32-byte aligned
 sign-02-1;Confirmed;static;A 512-bit unsalted message representative caps forgery security at 256 bits
 sign-02-2;Confirmed;runtime;A shared bimodal sign leaks an equivalent BiT-128 signing key
 sign-02-3;Probable;runtime;Mask-seed collisions recover an equivalent BiT-128 signing key
@@ -399,6 +425,8 @@ sign-02-6;Confirmed;runtime;A failed mask-seed allocation makes signing reuse a 
 sign-03-1;Confirmed;runtime;Hypertree index collapse causes repeated few-time keys
 sign-03-2;Confirmed;runtime;FORS+C accumulation gives a below-target fresh-message forgery
 sign-03-3;Confirmed;review;The WOTS+C zero-bit test checks bits the encoding already uses
+sign-03-4;Confirmed;runtime;CEDRUS+C-512s grinds the WOTS+C digest to digit sum 1566, not the specified 1565
+sign-03-5;Confirmed;runtime;The specified OTS verifier omits the zero-bit and digit-sum checks
 sign-04-1;Confirmed;runtime;The 160-bit WOTS implementation authenticates only 128 bits
 sign-04-2;Probable;runtime;FORC chain addresses are truncated to eight bits
 sign-04-3;Confirmed;review;Specified and implemented hash instantiations are incompatible
@@ -432,6 +460,8 @@ sign-07-6;Confirmed;review;Signing masks depend on only half of the mask seed
 sign-07-7;Proof gap;review;The zero-knowledge simulator uses part of the secret key
 sign-07-8;Confirmed;review;The specified rANS coder does not round-trip its input
 sign-07-9;Confirmed;runtime;Rejected verifications leak the message buffer, and verification reads past a short signature
+sign-07-10;Proof gap;runtime;The CS-512 module-LWE parameters fall below 512 bits against the dual-hybrid attack
+sign-07-11;Confirmed;runtime;A full-length signature with an oversized rANS count makes verification read past it
 sign-08-1;Confirmed;static;The implemented message representative caps forgery security at 256 bits
 sign-08-2;Confirmed;runtime;The compression-consistency restart leaks an equivalent DARTS-128 signing key
 sign-08-3;Confirmed;static;Reference and AVX2 DARTS expand different public matrices
@@ -441,6 +471,7 @@ sign-08-6;Confirmed;review;Low-bits decoding accepts noncanonical fields, giving
 sign-08-7;Confirmed;runtime;A 32-bit sum wraps and disables the key-generation norm check at DARTS256 and DARTS512
 sign-08-8;Confirmed;runtime;Verification ignores the public-key length, and AVX2 verification reads past a correctly sized key
 sign-08-9;Confirmed;runtime;The Gaussian table stores interval masses, so DARTS masks are not uniform on the hyperball
+sign-08-10;Confirmed;runtime;The verifier's norm test cannot fail, so it accepts signatures longer than B''
 sign-09-1;Confirmed;runtime+static;The unauthenticated signature salt invalidates the salted-target analysis
 sign-09-2;Proof gap;static;The EUF-CMA reduction treats trapdoor recovery as public-key indistinguishability
 sign-09-3;Confirmed;runtime+static;Signing and verification read beyond declared input buffers
@@ -494,6 +525,7 @@ sign-15-15;Confirmed;runtime;Sparse challenges break the claimed BUFF binding be
 sign-15-16;Confirmed;runtime;ATLAS-128 and -192 sample secrets from a narrower, shifted range
 sign-15-17;Confirmed;runtime;The secret sampler writes one coefficient past `s1`
 sign-15-18;Confirmed;review;ATLAS-512 expands its public matrix with 24-bit coefficients
+sign-15-19;Confirmed;runtime;Every signing call leaks the message buffer
 sign-16-1;Proof gap;review;The stated hash requirement is too weak for the EUF-CMA target
 sign-16-2;Proof gap;review;Polynomial solutions of the relaxed Octarine-512 SIS estimates
 sign-16-3;Confirmed;runtime;A failed hash allocation leaves the previous digest in the verifier
@@ -533,7 +565,7 @@ sign-22-1;Confirmed;static;The implemented message representative caps forgery s
 sign-22-2;Confirmed;static;The implementation expands the complete key pair from a 256-bit root
 sign-22-3;Confirmed;runtime+static;Rhyme-SM3 omits the specified doubled-width parity mask
 sign-22-4;Confirmed;runtime;An undersized rejection envelope permits practical secret-tail recovery and forgery
-sign-22-5;Confirmed;runtime;A valid-bound response can overrun Rhyme-512's encoder table
+sign-22-5;Confirmed;runtime;Valid-bound responses overrun the Rhyme-SHAKE encoder table, so honest signatures fail or crash the signer
 sign-22-6;Confirmed;runtime;Long messages share an all-zero representative in Rhyme-SM3
 sign-22-7;Proof gap;runtime+static;The specified Gaussian width makes the proof vacuous within the required query budgets
 sign-22-8;Confirmed;runtime;Rhyme-SM3 uses smaller challenge weights than specified, leaving every challenge space below its level
