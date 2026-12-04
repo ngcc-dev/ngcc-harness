@@ -1832,6 +1832,11 @@ run_target sign-13 sign-13-8 sh sign-13/reproduce_opt128_block137_overrun.sh
 run_target sign-24 sign-24-7 sh sign-24/reproduce_unjoined_threads.sh
 run_target sign-26 sign-26-5 sh sign-26/reproduce_secret_key_registry.sh
 run_target sign-32 sign-32-2 sh sign-32/reproduce_header_overread.sh
+run_target kem-06 kem-06-1 sh kem-06/reproduce_decoder_crash.sh
+run_target kem-07 kem-07-6 sh kem-07/reproduce_decoder_crash.sh
+run_target kem-10 kem-10-1 sh kem-10/reproduce_decoder_crash.sh
+run_target kex-03 kex-03-14 sh kex-03/reproduce_twopke_reduction.sh
+run_target sign-19 sign-19-9 python3 sign-19/reproduce_gwots_checksum_w.py
 
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then

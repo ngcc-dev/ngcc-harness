@@ -150,6 +150,7 @@ kem-07-2;Confirmed;runtime;Ignored padding bits make ciphertexts malleable witho
 kem-07-3;Confirmed;static;Secret-key expansion depends on the external DRBG
 kem-07-4;Confirmed;static;Short ciphertexts reach BRQC's fixed-offset parser
 kem-07-5;Confirmed;runtime;Failed hash or seeding allocations give zero coins and public-derived keys
+kem-07-6;Confirmed;runtime;A ciphertext computed from the public key drives the BRQC decoder out of bounds
 kem-08-1;Confirmed;review;C128 decapsulation branches on decrypted coefficients
 kem-08-2;Confirmed;review;AVX2 Barnes–Wall decoders branch on decrypted values
 kem-08-3;Confirmed;review;The API wrapper returns a decapsulation-failure code
@@ -159,7 +160,7 @@ kem-09-3;Confirmed;static;Cheetah's decryption-failure analysis omits public-key
 kem-09-4;Confirmed;runtime;The rejection key hashes the re-encryption instead of the received ciphertext
 kem-09-5;Probable;runtime;Natural decryption failures recover the secret key
 kem-09-6;Confirmed;runtime;Additional CheetahKEM AVX2 code overruns Cheetah128 stack arrays and crashes Clang builds on aligned loads
-kem-10-1;Confirmed;runtime;Malformed ciphertexts crash the reference decapsulator
+kem-10-1;Confirmed;runtime;Malformed ciphertexts crash the C-Multi-UR-AG decapsulator
 kem-10-2;Confirmed;review;Secret-derived decoder pivots select memory addresses
 kem-10-3;Confirmed;runtime;Ignored padding bits make CMultiURAG-512 ciphertexts malleable without changing the key
 kem-10-4;Confirmed;static;Secret-key expansion depends on the external DRBG
@@ -370,6 +371,7 @@ kex-03-10;Confirmed;runtime;A copied certified key causes identity misbinding
 kex-03-11;Confirmed;runtime;The K2K-PLAC512 rejection key covers only the first 584 ciphertext bytes
 kex-03-12;Confirmed;review;Signed strings carry no framework or role tag, so an S2S responder signature verifies as an S2K initiator signature
 kex-03-13;Confirmed;runtime;The optimized ZEN primitives write past 16-byte protocol buffers and need 32-byte-aligned messages
+kex-03-14;Confirmed;runtime;K2K-PLAC512 decryption reduces modulo q incompletely, reads `llr_table[-1]` and silently fails honest sessions
 kex-04-1;Confirmed;runtime;DKEX-512 silently derives different keys in honest sessions
 kex-04-2;Confirmed;runtime;DKEX ignores input lengths before fixed-size reads
 kex-04-3;Confirmed;runtime+static;DKEX-512 authentication has only a 256-bit key-generation space
@@ -557,6 +559,7 @@ sign-19-5;Confirmed;runtime;Every high-level SM3 signature exposes part of `SK.p
 sign-19-6;Confirmed;static;Reference high-level SM3 hashes copy past their digest buffers
 sign-19-7;Confirmed;runtime;The index sampler can run out of randomness, and the failure is ignored
 sign-19-8;Confirmed;runtime;SM3 fixed points extend any signed message under its own signature
+sign-19-9;Confirmed;runtime;Four AVX2 "s" parameter headers set the wrong GWOTS checksum width
 sign-20-1;Proof gap;static;Qingluan-128's quantum accounting omits complete attack costs
 sign-20-2;Confirmed;runtime;DRBG rollback is outside the security model, so the reported witness recovery is not an attack
 sign-20-3;Confirmed;runtime+static;Nested SM3 multicollisions give sub-target message binding for QingLuan-384 and -512
