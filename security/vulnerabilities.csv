@@ -166,7 +166,7 @@ kem-10-4;Confirmed;static;Secret-key expansion depends on the external DRBG
 kem-10-5;Confirmed;static;Short ciphertexts reach the fixed-offset parser
 kem-10-6;Confirmed;static;Reference 79-bit field multiplication touches a fourth limb
 kem-10-7;Confirmed;runtime;Failed hash or seeding allocations give zero coins and public-derived keys
-kem-11-1;Confirmed;static;COMPASS-KEM-384 and -512 use a 256-bit key-generation root
+kem-11-1;Confirmed;runtime+static;COMPASS-KEM-384 and -512 use a 256-bit key-generation root
 kem-11-2;Proof gap;static;The Biased-MLWR reduction does not instantiate the concrete small-secret sets
 kem-11-3;Confirmed;runtime;A failed hash allocation leaves the previous session key in encapsulation
 kem-11-4;Confirmed;runtime;The KEM API ignores declared input lengths and over-reads short buffers
@@ -175,6 +175,7 @@ kem-11-6;Lead;runtime;The dual-hybrid attack puts COMPASS-KEM-384 key recovery b
 kem-12-1;Confirmed;static;The specified CTL-512 public-key space has at most 256 bits of support
 kem-12-2;Confirmed;static;CTL-512 returns only 384 shared-secret bits
 kem-12-3;Confirmed;runtime;Reference CTL-512 multiplication branches on every bit of the encapsulation secret
+kem-12-4;Confirmed;runtime;The printed key sampler rejected every tested draw, and the code compiles out its test and uses other α values
 kem-13-1;Confirmed;runtime;DKEM's rejection key does not bind the full ciphertext
 kem-13-2;Confirmed;runtime;Malicious public key defeats DKEM's contributory key derivation
 kem-13-3;Confirmed;runtime;A 16-bit NTT butterfly silently breaks honest DKEM-512 sessions
@@ -214,10 +215,10 @@ kem-18-6;Confirmed;review;Modular reductions branch on secret-dependent values
 kem-18-7;Proof gap;runtime;The failure analysis understates the compression errors, so Loong128 and Loong256 fail at about 2^-92 and 2^-84
 kem-18-8;Confirmed;runtime;Additional Loong384 and Loong512 encapsulation reads one byte past the public key
 kem-19-1;Lead;review;Lore-512's reducible ring admits smaller quotient attacks
-kem-19-2;Confirmed;static;Lore-384 and -512 emit 256-bit keys from 256-bit keygen seeds
+kem-19-2;Confirmed;runtime+static;Lore-384 and -512 emit 256-bit keys from 256-bit keygen seeds
 kem-19-3;Probable;runtime+static;BCH decoding timing leaks Lore secret coefficients
 kem-20-1;Confirmed;runtime;Fail-open key generation creates publicly decapsulatable keys
-kem-20-2;Confirmed;review;Decapsulation branches on the sign bit of every secret coefficient
+kem-20-2;Confirmed;runtime;Decapsulation branches on the sign bit of every secret coefficient
 kem-20-3;Confirmed;runtime;A failed XOF makes the encapsulated key computable from the ciphertext
 kem-21-1;Confirmed;static;Viper-384 and -512 restrict the secret to a 256-bit seed
 kem-21-2;Confirmed;runtime;Viper-384 and -512 derive the encapsulation secret from a 256-bit seed
@@ -398,6 +399,7 @@ kex-08-2;Confirmed;runtime;NIIKE-lv512 key generation cycles between two hard-co
 kex-08-3;Confirmed;runtime;A crafted peer key forces the honest party's shared secret
 kex-08-4;Confirmed;runtime;Malformed peer keys terminate the honest party's process
 kex-08-5;Confirmed;runtime;Malformed peer keys reveal static-exponent thresholds
+kex-08-6;Lead;review;Prime sizing assumes a superseded square-root isogeny cost
 kex-09-1;Confirmed;runtime;Decapsulation re-expands its secret key with a variable-length sampler
 kex-09-2;Lead;runtime;FO re-encryption leaks the decrypted message through sampler timing
 kex-09-3;Confirmed;runtime;Role labels instead of identities permit a copied-key unknown-key-share
@@ -465,7 +467,7 @@ sign-07-11;Confirmed;runtime;A full-length signature with an oversized rANS coun
 sign-08-1;Confirmed;static;The implemented message representative caps forgery security at 256 bits
 sign-08-2;Confirmed;runtime;The compression-consistency restart leaks an equivalent DARTS-128 signing key
 sign-08-3;Confirmed;static;Reference and AVX2 DARTS expand different public matrices
-sign-08-4;Confirmed;static;AVX2 DARTS-512 samples its signing secret from 256 seed bits
+sign-08-4;Confirmed;runtime+static;AVX2 DARTS-512 samples its signing secret from 256 seed bits
 sign-08-5;Confirmed;review;The sign byte of one attempt is reused as mask sign bits of the next
 sign-08-6;Confirmed;review;Low-bits decoding accepts noncanonical fields, giving byte-distinct valid signatures
 sign-08-7;Confirmed;runtime;A 32-bit sum wraps and disables the key-generation norm check at DARTS256 and DARTS512
@@ -495,12 +497,15 @@ sign-12-2;Confirmed;runtime;32-bit message-length truncation enables long-messag
 sign-12-3;Confirmed;runtime;Same-key S/F signatures recover the Galas secret key
 sign-12-4;Confirmed;static;Key generation resets the external DRBG as a seed expander
 sign-12-5;Confirmed;review;Reference field arithmetic branches on bits of the secret key
+sign-12-6;Confirmed;runtime;Optimized Galas-512 signing and verification overflow the default stack in Clang builds
 sign-13-1;Confirmed;static;SHAKE256 capacity reduces GreatWall-512 forgery cost to about 2^256
 sign-13-2;Confirmed;runtime;Malformed public-key padding aborts verification
 sign-13-3;Probable;runtime;Unindexed internal GGM nodes enable multi-target seed recovery below the claimed levels
 sign-13-4;Probable;runtime;Unindexed leaf commitments enable multi-target seed recovery below the claimed levels
 sign-13-5;Confirmed;review;Reference field multiplication branches on bits of key-derived values
 sign-13-6;Confirmed;runtime;Verification leaks the commitment tree when a signature sets a grinding bit of the challenge
+sign-13-7;Confirmed;runtime;Optimized GreatWall512 PRG copies 32-byte-aligned keys into a buffer that malloc aligns only to 16 bytes
+sign-13-8;Confirmed;runtime;Optimized GreatWall128 field arithmetic reads and writes 8 bytes past 24-byte operands
 sign-14-1;Confirmed;runtime;A degenerate QuickSilver witness gives universal public-key-only forgeries
 sign-14-2;Confirmed;runtime+static;A shared TCCR tweak enables one-signature multi-target key recovery
 sign-14-3;Confirmed;runtime+static;Fixed leaf-commitment tweaks enable multi-target key recovery
@@ -581,6 +586,7 @@ sign-24-3;Confirmed;static;Signing rebuilds the public state with secret-depende
 sign-24-4;Confirmed;review;Field multiplication indexes 64K-entry tables with secret operands
 sign-24-5;Confirmed;runtime;Signature deserialization under-checks the length and over-reads a short signature
 sign-24-6;Confirmed;runtime;Verification uses static workspaces and fails, crashes or accepts an altered message under concurrent calls
+sign-24-7;Confirmed;runtime;Rejected signatures leave verifier threads unjoined, leaking their stacks and crashing the verifier under load
 sign-25-1;Confirmed;runtime;Verifier verdict is decided by stale stack contents
 sign-25-2;Lead;review;Isogeny prime sizing relies on the former square-root attack cost
 sign-25-3;Confirmed;runtime;Detached compact challenge enables one-query message-retargeting forgeries
@@ -591,7 +597,8 @@ sign-26-1;Lead;review;Prime sizing assumes a superseded square-root isogeny cost
 sign-26-2;Confirmed;static;Missing challenge grinding drops Levels 1 and 3 below their targets
 sign-26-3;Confirmed;static;A failed final split can accept an altered signature in a reused verifier process
 sign-26-4;Confirmed;runtime;Noncanonical field, matrix and challenge encodings create aliases
-sign-27-1;Confirmed;runtime;An all-zero signature aborts the verifier process
+sign-26-5;Confirmed;runtime;Signing uses a 16-entry process registry instead of the encoded secret key, and concurrent key generations can share one key
+sign-27-1;Confirmed;runtime;Malformed signatures abort or hang the verifier
 sign-27-2;Lead;review;Triangle prime sizing relies on the former square-root attack cost
 sign-27-3;Confirmed;static;A known signature transfers to a new message in about 2^(lambda/2) work
 sign-27-4;Proof gap;review;Distinct challenges can share the identical response, invalidating special soundness
@@ -630,7 +637,7 @@ sign-31-7;Proof gap;static;The TSUOV-128 EUF-CMA proof loses its bound at 2^64 s
 sign-31-8;Confirmed;runtime;Ignored XOF failures give public-derived oil matrices and vinegars
 sign-31-9;Confirmed;runtime;Concurrent verification shares the public key's P3 block, so an attacker's public key can make a forged signature verify
 sign-32-1;Confirmed;runtime;Every signature is accepted
-sign-32-2;Confirmed;runtime;An all-zero signature crashes two verifier instances
+sign-32-2;Confirmed;runtime;Malformed signature headers crash the verifier or make it read past the signature
 sign-32-3;Confirmed;runtime;Pair-correlated signatures recover an equivalent UVW-128 or UVW-256 signing key
 sign-32-4;Confirmed;static;UVW-Sign resets the external DRBG for deterministic matrix expansion
 sign-33-1;Confirmed;runtime;Publicly reproducible signing keys

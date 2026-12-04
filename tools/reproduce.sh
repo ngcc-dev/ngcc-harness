@@ -1753,14 +1753,17 @@ run_sage_estimate() { # <candidate> <report-id> <script>
     if [ ! -d "$ep" ]; then
         echo "SKIP   $cand $label (pinned lattice-estimator checkout unavailable)"; skipped=$((skipped + 1)); return 0
     fi
-    if [ -n "${NGCC_SAGE_PYTHON:-}" ] && "$NGCC_SAGE_PYTHON" -c 'import sage.all' >/dev/null 2>&1; then
-        run_target "$cand" "$label" env LATTICE_ESTIMATOR_PATH="$ep" "$NGCC_SAGE_PYTHON" "$script"
+    configured=${NGCC_ESTIMATOR_PYTHON:-${NGCC_SAGE_PYTHON:-}}
+    if [ -n "$configured" ] && "$configured" -c 'import sage.all' >/dev/null 2>&1; then
+        run_target "$cand" "$label" env LATTICE_ESTIMATOR_PATH="$ep" "$configured" "$script"
+    elif python3 -c 'import sage.all' >/dev/null 2>&1; then
+        run_target "$cand" "$label" env LATTICE_ESTIMATOR_PATH="$ep" python3 "$script"
     elif command -v sage >/dev/null 2>&1 && sage -python -c 'import sage.all' >/dev/null 2>&1; then
         run_target "$cand" "$label" env LATTICE_ESTIMATOR_PATH="$ep" sage -python "$script"
     elif command -v mamba >/dev/null 2>&1 && mamba run -n sage python -c 'import sage.all' >/dev/null 2>&1; then
         run_target "$cand" "$label" env LATTICE_ESTIMATOR_PATH="$ep" mamba run -n sage python "$script"
     else
-        echo "SKIP   $cand $label (set NGCC_SAGE_PYTHON to a Sage-enabled Python)"; skipped=$((skipped + 1))
+        echo "SKIP   $cand $label (set NGCC_ESTIMATOR_PYTHON or NGCC_SAGE_PYTHON to a Sage-enabled Python)"; skipped=$((skipped + 1))
     fi
 }
 run_numpy() { # <candidate> <report-id> <script>
@@ -1788,6 +1791,8 @@ run_target kem-09 kem-09-6 sh kem-09/reproduce_additional_avx2.sh
 run_target kem-11 kem-11-1 sh kem-11/reproduce_encaps_message_search.sh
 run_numpy kem-11 kem-11-5 kem-11/reproduce_failure_rate.py
 run_slow_sage kem-11 kem-11-6 kem-11/reproduce_dual_hybrid_384.py
+run_target kem-12 kem-12-4 sh kem-12/reproduce_sampler_acceptance.sh
+run_numpy kem-12 kem-12-4 kem-12/reproduce_sampler_acceptance.py
 run_target kem-13 kem-13-6 sh kem-13/reproduce_avx2_rej_uniform.sh
 run_target kem-14 kem-14-6 sh kem-14/reproduce_avx2_overruns.sh
 run_numpy kem-18 kem-18-7 kem-18/reproduce_failure_rate.py
@@ -1819,6 +1824,14 @@ run_target sign-08 sign-08-4 sh sign-08/reproduce_seed_width_runtime.sh
 run_target sign-08 sign-08-10 sh sign-08/reproduce_verify_norm.sh
 run_target sign-15 sign-15-19 sh sign-15/reproduce_sign_leak.sh
 run_target sign-22 sign-22-5 sh sign-22/reproduce_honest_encoder_failures.sh
+echo
+echo "== 2026-12-04: GitHub issues #65-#71 (Kr0emer and Chen Peng) =="
+run_target sign-12 sign-12-6 sh sign-12/reproduce_opt_stack_frame.sh
+run_target sign-13 sign-13-7 sh sign-13/reproduce_opt512_prg_alignment.sh
+run_target sign-13 sign-13-8 sh sign-13/reproduce_opt128_block137_overrun.sh
+run_target sign-24 sign-24-7 sh sign-24/reproduce_unjoined_threads.sh
+run_target sign-26 sign-26-5 sh sign-26/reproduce_secret_key_registry.sh
+run_target sign-32 sign-32-2 sh sign-32/reproduce_header_overread.sh
 
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
