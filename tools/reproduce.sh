@@ -1837,6 +1837,28 @@ run_target kem-07 kem-07-6 sh kem-07/reproduce_decoder_crash.sh
 run_target kem-10 kem-10-1 sh kem-10/reproduce_decoder_crash.sh
 run_target kex-03 kex-03-14 sh kex-03/reproduce_twopke_reduction.sh
 run_target sign-19 sign-19-9 python3 sign-19/reproduce_gwots_checksum_w.py
+echo
+echo "== 2026-12-05: GitHub issues #75-#90 and forum posts =="
+run_target hash-07 hash-07-3 sh hash-07/reproduce_xof_squeeze_bound.sh
+run_target kem-08 kem-08-4 sh kem-08/reproduce_e1_distribution.sh
+run_target kem-09 kem-09-7 sh kem-09/reproduce_short_inputs.sh
+run_target kem-09 kem-09-8 sh kem-09/reproduce_stale_encaps_key.sh
+run_target kem-20 kem-20-4 sh kem-20/reproduce_matrix_order.sh
+run_target kem-22 kem-22-2 sh kem-22/reproduce_sampler_map.sh
+run_target kem-23 kem-23-3 sh kem-23/reproduce_short_public_key.sh
+run_target kem-23 kem-23-5 sh kem-23/reproduce_public_keygen_key.sh
+run_target kem-35 kem-35-2 sh kem-35/reproduce_sm3_alloc_failure.sh
+run_target kem-41 kem-41-8 sh kem-41/reproduce_intt_overflow.sh
+run_target kex-01 kex-01-6 sh kex-01/reproduce_kdf_alloc_failure.sh
+run_target kex-01 kex-01-7 sh kex-01/reproduce_state_erasure.sh
+run_target kex-03 kex-03-15 sh kex-03/reproduce_zen256_intt.sh
+run_target kex-07 kex-07-6 sh kex-07/reproduce_owkem_overflow.sh
+run_target kex-09 kex-09-6 sh kex-09/reproduce_self_reflection.sh
+run_target kex-09 kex-09-7 sh kex-09/reproduce_keygen_alloc_failure.sh
+run_target sign-10 sign-10-4 sh sign-10/reproduce_signing_timing.sh
+run_target sign-10 sign-10-6 sh sign-10/reproduce_concurrent_keygen.sh
+run_target sign-16 sign-16-7 sh sign-16/reproduce_sampler_map.sh
+run_numpy kex-07 kex-07-5 kex-07/reproduce_failure_rate.py
 
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then

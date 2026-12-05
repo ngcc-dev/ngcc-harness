@@ -10,6 +10,8 @@
 #     with a patched copy of sqisign.c that gives each call its own slot.
 # Builds the unmodified sources with the sign-26/Makefile flags in a temporary directory and
 # drives the public ICCS API. Default run about 90 seconds; NGCC_LONG=1 about 13 minutes.
+# The ICCS DRBG (drng.c) is itself not thread-safe; it stands in for a perfect DRBG, so
+# get_random_number is serialised with a mutex and only the candidate's own state is shared.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 cd "${NGCC_ROOT:-$here/..}" || exit 2
@@ -71,7 +73,9 @@ build() {  # $1 = level
   ccl "$L" "$O/sqisign.o" "$D/sqisign.c" &
   ccl "$L" "$O/driver.o" "$here/reproduce_secret_key_registry.c" &
   wait
-  $CC -pthread -o "$O/drv" "$O/driver.o" "$O/sqisign.o" "$O"/lib/*.o -lgmp -lm
+  printf '#include <pthread.h>\n#include "drng.h"\nstatic pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;\nint __real_get_random_number(DRNG_ctx *d, unsigned char *o, unsigned long long b);\nint __wrap_get_random_number(DRNG_ctx *d, unsigned char *o, unsigned long long b) { pthread_mutex_lock(&m); int r = __real_get_random_number(d, o, b); pthread_mutex_unlock(&m); return r; }\n' > "$O/ser.c"
+  ccl "$L" "$O/ser.o" "$O/ser.c"
+  $CC -pthread -Wl,--wrap=get_random_number -o "$O/drv" "$O/driver.o" "$O/sqisign.o" "$O/ser.o" "$O"/lib/*.o -lgmp -lm
   if [ "$L" = 1 ] && [ "$LONG" = 1 ]; then   # control copy: one registry slot per call, nothing else changed
     { echo '#include <pthread.h>'; echo 'static pthread_mutex_t ngcc_ctl_mu = PTHREAD_MUTEX_INITIALIZER;'
       sed -e 's/^    size_t slot = SECRET_KEY_REGISTRY_SIZE;$/& pthread_mutex_lock(\&ngcc_ctl_mu);/' \
@@ -79,7 +83,7 @@ build() {  # $1 = level
           "$D/sqisign.c"; } > "$O/sqisign_ctl.c"
     [ "$(grep -c ngcc_ctl_mu "$O/sqisign_ctl.c")" = 3 ] || return 1
     ccl "$L" "$O/sqisign_ctl.o" "$O/sqisign_ctl.c" && \
-      $CC -pthread -o "$O/drv_ctl" "$O/driver.o" "$O/sqisign_ctl.o" "$O"/lib/*.o -lgmp -lm
+      $CC -pthread -Wl,--wrap=get_random_number -o "$O/drv_ctl" "$O/driver.o" "$O/sqisign_ctl.o" "$O/ser.o" "$O"/lib/*.o -lgmp -lm
   fi
 }
 
