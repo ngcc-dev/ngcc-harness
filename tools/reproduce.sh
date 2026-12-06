@@ -1860,6 +1860,72 @@ run_target sign-10 sign-10-6 sh sign-10/reproduce_concurrent_keygen.sh
 run_target sign-16 sign-16-7 sh sign-16/reproduce_sampler_map.sh
 run_numpy kex-07 kex-07-5 kex-07/reproduce_failure_rate.py
 
+echo "== 2026-12-06: GitHub issues #91-#137 =="
+run_target hash-07 hash-07-4 sh hash-07/reproduce_one_round_linear.sh
+run_target hash-11 hash-11-6 sh hash-11/reproduce_asm_padding.sh
+run_target hash-18 hash-18-4 sh hash-18/reproduce_long_message_index.sh
+run_target hash-18 hash-18-5 sh hash-18/reproduce_length_wrap.sh
+run_target hash-19 hash-19-7 sh hash-19/reproduce_length_wrap.sh
+run_target hash-20 hash-20-5 sh hash-20/reproduce_long_message_index.sh
+run_target hash-20 hash-20-6 sh hash-20/reproduce_length_wrap.sh
+run_target hash-33 hash-33-3 sh hash-33/reproduce_xof_squeeze_bound.sh
+run_target kem-02 kem-02-9 sh kem-02/reproduce_alloc_failure.sh
+run_target kem-04 kem-04-7 sh kem-04/reproduce_xof_alloc_failure.sh
+run_target kem-08 kem-08-5 sh kem-08/reproduce_hash_alloc_failure.sh
+run_target kem-12 kem-12-5 sh kem-12/reproduce_unwritten_secret.sh
+run_target kem-14 kem-14-7 sh kem-14/reproduce_stale_encaps_key.sh
+run_target kem-15 kem-15-9 sh kem-15/reproduce_hash_alloc_failure.sh
+run_target kem-16 kem-16-3 sh kem-16/reproduce_keygen_alloc_failure.sh
+run_target kem-17 kem-17-9 sh kem-17/reproduce_helper_status_dropped.sh
+run_target kem-20 kem-20-5 sh kem-20/reproduce_e8_coset_branch.sh
+run_target kem-20 kem-20-6 sh kem-20/reproduce_lto_alias.sh
+run_target kem-21 kem-21-6 sh kem-21/reproduce_hash_alloc_failure.sh
+run_target kem-24 kem-24-5 sh kem-24/reproduce_rank1_keygen.sh
+run_sage_estimate kem-24 kem-24-5 kem-24/reproduce_rank1_estimate.py
+run_target kem-27 kem-27-4 sh kem-27/reproduce_keygen_alloc_failure.sh
+run_target kem-28 kem-28-5 sh kem-28/reproduce_hash_alloc_failure.sh
+run_target kem-28 kem-28-6 sh kem-28/reproduce_cbd1_order.sh
+run_target kem-32 kem-32-6 sh kem-32/reproduce_opt_decode_fallback.sh
+run_target kem-34 kem-34-7 sh kem-34/reproduce_noiseless_keygen.sh
+run_target kem-34 kem-34-9 sh kem-34/reproduce_reject_key_branch.sh
+run_target kem-37 kem-37-4 sh kem-37/reproduce_secret_weight.sh
+run_target kem-37 kem-37-5 sh kem-37/reproduce_rm_peak_width.sh
+run_target kem-38 kem-38-9 sh kem-38/reproduce_enc_alloc_failure.sh
+run_target kem-38 kem-38-10 sh kem-38/reproduce_short_pk.sh
+run_target kem-39 kem-39-11 sh kem-39/reproduce_rank1_keygen.sh
+run_sage_estimate kem-39 kem-39-11 kem-39/reproduce_rank1_estimate.py
+run_target kem-41 kem-41-9 sh kem-41/reproduce_key_select_address.sh
+run_target kex-02 kex-02-8 sh kex-02/reproduce_hash_alloc_failure.sh
+run_target kex-02 kex-02-9 sh kex-02/reproduce_e1_distribution.sh
+run_target kex-03 kex-03-16 sh kex-03/reproduce_kdf_alloc_failure.sh
+run_target kex-03 kex-03-17 sh kex-03/reproduce_bit_alloc_failure.sh
+run_target kex-03 kex-03-18 sh kex-03/reproduce_zen_key_select_address.sh
+run_target kex-04 kex-04-7 sh kex-04/reproduce_kdf_alloc_failure.sh
+run_target kex-05 kex-05-12 sh kex-05/reproduce_xof_alloc_failure.sh
+run_target kex-05 kex-05-13 sh kex-05/reproduce_short_messages.sh
+run_target kex-09 kex-09-8 sh kex-09/reproduce_secret_weight.sh
+run_target kex-09 kex-09-9 sh kex-09/reproduce_rm_peak_width.sh
+run_target sign-02 sign-02-3 sh sign-02/reproduce_seed_search.sh
+run_target sign-02 sign-02-6 sh sign-02/reproduce_stale_sampler.sh
+run_target sign-07 sign-07-6 sh sign-07/reproduce_mask_seed_collision.sh
+run_target sign-07 sign-07-12 sh sign-07/reproduce_stale_mask_seed.sh
+run_target sign-08 sign-08-11 sh sign-08/reproduce_xof_alloc_failure.sh
+run_target sign-11 sign-11-10 sh sign-11/reproduce_short_key.sh
+run_target sign-14 sign-14-7 sh sign-14/reproduce_dropped_message.sh
+run_target sign-15 sign-15-20 sh sign-15/reproduce_pseudoxof_status.sh
+run_target sign-17 sign-17-5 sh sign-17/reproduce_stale_mask.sh
+run_target sign-20 sign-20-6 sh sign-20/reproduce_short_key.sh
+run_target sign-21 sign-21-5 sh sign-21/reproduce_dropped_message.sh
+run_target sign-23 sign-23-5 sh sign-23/reproduce_approxlog_branch.sh
+run_target sign-23 sign-23-6 sh sign-23/reproduce_drbg_alloc_failure.sh
+run_target sign-23 sign-23-7 sh sign-23/reproduce_gauss_accept_branch.sh
+run_target sign-26 sign-26-6 sh sign-26/reproduce_chain_leak.sh
+run_target sign-26 sign-26-7 sh sign-26/reproduce_nrsp_chain_length.sh
+run_target sign-29 sign-29-10 sh sign-29/reproduce_pk_pad_bits.sh
+run_target sign-29 sign-29-11 sh sign-29/reproduce_hash2_int_size.sh
+run_target sign-29 sign-29-12 sh sign-29/reproduce_hash2_int_size.sh
+run_target sign-32 sign-32-5 sh sign-32/reproduce_trit_aliases.sh
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"
