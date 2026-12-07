@@ -1940,9 +1940,11 @@ run_target kem-26 kem-26-10 sh kem-26/reproduce_cold_decode.sh
 run_target kem-32 kem-32-7 sh kem-32/reproduce_roots_scratch_uaf.sh
 run_target kem-32 kem-32-8 sh kem-32/reproduce_drbg_reseed_race.sh
 run_target kem-32 kem-32-9 sh kem-32/reproduce_opt_shared_state_race.sh
+run_target kem-33 kem-33-9 sh kem-33/reproduce_concurrent_state.sh
 run_target kem-37 kem-37-6 sh kem-37/reproduce_concurrent_state.sh
 run_target kem-38 kem-38-11 sh kem-38/reproduce_comb_table_race.sh
 run_target kex-08 kex-08-7 sh kex-08/reproduce_concurrent_kps.sh
+run_target kex-09 kex-09-10 sh kex-09/reproduce_concurrent_state.sh
 run_target sign-03 sign-03-6 sh sign-03/reproduce_short_key.sh
 run_target sign-04 sign-04-6 sh sign-04/reproduce_short_key.sh
 run_target sign-05 sign-05-8 sh sign-05/reproduce_dropped_message.sh

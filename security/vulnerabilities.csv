@@ -332,6 +332,7 @@ kem-33-5;Confirmed;runtime;Same-key multi-instance decoding puts four QUBE sets 
 kem-33-6;Confirmed;runtime;Optimized QUBE-384 and -512 expand keys and encryption randomness from 256-bit seeds
 kem-33-7;Confirmed;runtime;Optimized QUBE-256, -384 and -512 decoding overruns stack arrays and fails honest decapsulations
 kem-33-8;Confirmed;runtime;A failed hash leaves optimized QUBE-384 and -512 encapsulation with zero coins
+kem-33-9;Confirmed;runtime;Concurrent calls share the optimized PRNG context and PKE workspaces, leaving encapsulations that any eavesdropper decodes
 kem-34-1;Proof gap;runtime;Rudraksh2-128 has a 2^64-iteration generic search before oracle costs
 kem-34-2;Confirmed;runtime;Cortex-M4 uses an incompatible Minal decoder constant
 kem-34-3;Confirmed;runtime;KEM entry points ignore caller-declared buffer lengths
@@ -479,6 +480,7 @@ kex-09-6;Confirmed;runtime;A reflected initiator ciphertext cancels two session-
 kex-09-7;Confirmed;runtime;A failed allocation in static key generation returns success with a publicly computable key pair
 kex-09-8;Confirmed;runtime;A wrong Barrett constant drops positions from the TriQ-KEX-256 and -384 secret vectors
 kex-09-9;Confirmed;runtime;The optimized TriQ-KEX-128 Reed–Muller decoder can return the farther codeword inside its decoding radius
+kex-09-10;Confirmed;runtime;Concurrent calls share the static PRNG context and PKE workspaces, giving two parties one static key pair or a static key that opens without a secret
 sign-01-1;Confirmed;runtime;Trivial signature malleability violates SUF-CMA
 sign-01-2;Confirmed;runtime;Malformed hint counts cause an attacker-controlled stack write
 sign-01-3;Confirmed;runtime;Signature API ignores declared key-buffer lengths
