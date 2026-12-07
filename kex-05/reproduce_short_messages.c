@@ -1,8 +1,10 @@
 /* kex-05 Loom: the KEX wrappers discard m1_len_bytes, m2_len_bytes,
- * m3_len_bytes and the peer public-key lengths, and parse fixed-size fields.
+ * m3_len_bytes, the peer public-key lengths and the own secret-key lengths,
+ * and parse fixed-size fields.
  * Calls the unmodified KEX API only; own keys, no network.
  *
- *   short <what> <k>  one session; the input <what> (m1, m2, m3, pka, pkb) is
+ *   short <what> <k>  one session; the input <what> (m1, m2, m3, pka, pkb,
+ *                     and ska in pass 3 or skb in pass 4) is
  *                     handed over in a heap buffer of exactly len-k bytes and
  *                     declared len-k. Built with AddressSanitizer.
  *   canary            m2 declared one byte short inside a full-size buffer
@@ -82,15 +84,15 @@ int main(int argc, char **argv)
                l3[0] == l3[2] && !memcmp(m3v[0], m3v[2], l3[0]));
         return 0;
     }
-    if (argc < 3) { fprintf(stderr, "usage: %s short <m1|m2|m3|pka|pkb> <k> | canary\n", argv[0]); return 2; }
+    if (argc < 3) { fprintf(stderr, "usage: %s short <m1|m2|m3|pka|pkb|ska|skb> <k> | canary\n", argv[0]); return 2; }
     const char *w = argv[2];
     U k = argc > 3 ? strtoull(argv[3], 0, 10) : 0;
 #define IN(x, n, name) (!strcmp(w, name) ? dup(x, (n) - k) : x), (!strcmp(w, name) ? (n) - k : (n))
     int r2 = kex_generate_pass2_msg_b(skb, SK, pka, PK, IN(m[1], ml[1], "m1"), stb, &sbl, m[2], &ml[2]);
     printf("pass2=%d\n", r2); fflush(stdout);
-    int r3 = kex_generate_pass3_msg_a(ska, SK, pkb, PK, IN(m[2], ml[2], "m2"), sta, &sal, m[3], &ml[3]);
+    int r3 = kex_generate_pass3_msg_a(IN(ska, SK, "ska"), pkb, PK, IN(m[2], ml[2], "m2"), sta, &sal, m[3], &ml[3]);
     printf("pass3=%d\n", r3); fflush(stdout);
-    int r4 = kex_generate_pass4_msg_b(skb, SK, IN(pka, PK, "pka"), IN(m[3], ml[3], "m3"), stb, &sbl, m[4], &ml[4]);
+    int r4 = kex_generate_pass4_msg_b(IN(skb, SK, "skb"), IN(pka, PK, "pka"), IN(m[3], ml[3], "m3"), stb, &sbl, m[4], &ml[4]);
     printf("pass4=%d\n", r4); fflush(stdout);
     int da = kex_derive_ss_a(ska, SK, IN(pkb, PK, "pkb"), m[4], ml[4], sta, sal, ka, &kal);
     int db = kex_derive_ss_b(skb, SK, pka, PK, m[3], ml[3], stb, sbl, kb, &kbl);

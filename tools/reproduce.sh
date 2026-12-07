@@ -1926,6 +1926,31 @@ run_target sign-29 sign-29-11 sh sign-29/reproduce_hash2_int_size.sh
 run_target sign-29 sign-29-12 sh sign-29/reproduce_hash2_int_size.sh
 run_target sign-32 sign-32-5 sh sign-32/reproduce_trit_aliases.sh
 
+echo "== 2026-12-07: GitHub issues #138-#150 and forum posts =="
+run_target kem-05 kem-05-3 sh kem-05/reproduce_concurrent_drbg.sh
+run_target kem-06 kem-06-9 sh kem-06/reproduce_concurrent_modulus.sh
+run_target kem-07 kem-07-7 sh kem-07/reproduce_concurrent_modulus.sh
+run_target kem-16 kem-16-4 sh kem-16/reproduce_rejection_status.sh
+run_target kem-18 kem-18-9 sh kem-18/reproduce_short_inputs.sh
+run_target kem-18 kem-18-10 sh kem-18/reproduce_stale_encaps_key.sh
+run_target kem-19 kem-19-4 sh kem-19/reproduce_bch_init_failure.sh
+run_target kem-20 kem-20-7 sh kem-20/reproduce_concurrent_aes.sh
+run_target kem-25 kem-25-8 sh kem-25/reproduce_d3_karatsuba_wrap.sh
+run_target kem-26 kem-26-10 sh kem-26/reproduce_cold_decode.sh
+run_target kem-32 kem-32-7 sh kem-32/reproduce_roots_scratch_uaf.sh
+run_target kem-32 kem-32-8 sh kem-32/reproduce_drbg_reseed_race.sh
+run_target kem-32 kem-32-9 sh kem-32/reproduce_opt_shared_state_race.sh
+run_target kem-37 kem-37-6 sh kem-37/reproduce_concurrent_state.sh
+run_target kem-38 kem-38-11 sh kem-38/reproduce_comb_table_race.sh
+run_target kex-08 kex-08-7 sh kex-08/reproduce_concurrent_kps.sh
+run_target sign-03 sign-03-6 sh sign-03/reproduce_short_key.sh
+run_target sign-04 sign-04-6 sh sign-04/reproduce_short_key.sh
+run_target sign-05 sign-05-8 sh sign-05/reproduce_dropped_message.sh
+run_target sign-12 sign-12-7 sh sign-12/reproduce_cold_start_race.sh
+run_target sign-14 sign-14-8 sh sign-14/reproduce_thread_race.sh
+run_target sign-21 sign-21-6 sh sign-21/reproduce_thread_race.sh
+run_target sign-22 sign-22-11 sh sign-22/reproduce_concurrent_signing.sh
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"

@@ -1,12 +1,14 @@
 #!/bin/sh
 # kex-05 Loom: the KEX wrappers discard m1_len_bytes, m2_len_bytes,
-# m3_len_bytes, pka_len_bytes and pkb_len_bytes, and parse fixed-size fields.
+# m3_len_bytes, pka_len_bytes, pkb_len_bytes, ska_len_bytes and skb_len_bytes,
+# and parse fixed-size fields.
 #
 # Checks the casts in the six reference and optimized wrappers, builds the
 # unmodified LoomKEX-128, -256 and -512 reference sources with
 # AddressSanitizer (harness flags otherwise), and runs one session per case
 # with the input handed over in a heap buffer of exactly the declared, short
-# length: m1, m2, pka and pkb one byte short and m3 24 bytes short must each
+# length: m1, m2, pka, pkb, ska (pass 3) and skb (pass 4) one byte short and
+# m3 24 bytes short must each
 # give a heap-buffer-overflow READ in the cited function; the unfaulted
 # control and m3 23 bytes short (unused identity padding) must complete with
 # agreeing keys. Then m2 is declared one byte short inside a full buffer: the
@@ -23,12 +25,12 @@ impl="kex-05/Implementations and Test_Vectors/Implementations"
 for t in Reference_Implementation Optimized_Implementation; do
     for L in 128 256 512; do
         f="$impl/$t/LoomKEX-$L/loom/KEX_LoomKEX-$L.c"
-        [ "$(sed -n '245p;288p;331p;332p;379p' "$f" | tr -d ' \t\r' | tr '\n' ' ')" = \
-          '(void)m1_len_bytes; (void)m2_len_bytes; (void)pka_len_bytes; (void)m3_len_bytes; (void)pkb_len_bytes; ' ] ||
+        [ "$(sed -n '245p;286p;288p;330p;331p;332p;379p' "$f" | tr -d ' \t\r' | tr '\n' ' ')" = \
+          '(void)m1_len_bytes; (void)ska_len_bytes; (void)m2_len_bytes; (void)skb_len_bytes; (void)pka_len_bytes; (void)m3_len_bytes; (void)pkb_len_bytes; ' ] ||
             bad "$t LoomKEX-$L wrapper casts changed"
     done
 done
-echo 'source: all six KEX wrappers cast m1/m2/m3/pka/pkb lengths to void (KEX_LoomKEX-N.c:245, 288, 331-332, 379)'
+echo 'source: all six KEX wrappers cast m1/m2/m3/pka/pkb/ska/skb lengths to void (KEX_LoomKEX-N.c:245, 286, 288, 330-332, 379)'
 scratch=$(mktemp -d) || exit 2
 trap 'rm -rf -- "$scratch"' EXIT HUP INT TERM
 echo 'int main(void){return 0;}' >"$scratch/p.c"
@@ -64,12 +66,15 @@ for L in 128 256 512; do
     echo "LoomKEX-$L: control and m3 23 bytes short complete with agreeing keys"
     for c in "m1 1 loom${n}_ref_respond loom.c:353" "m2 1 loom${n}_ref_auth_init loom.c:414" \
              "m3 24 loom${n}_ref_mac_verify prf_mac.c:136" "pka 1 shuttle${L}_ref_bytes_to_poly packing.c:102" \
-             "pkb 1 shuttle${L}_ref_bytes_to_poly packing.c:102"; do
+             "pkb 1 shuttle${L}_ref_bytes_to_poly packing.c:102" "ska 1 shuttle${L}_ref_bytes_to_poly packing.c:102" \
+             "skb 1 shuttle${L}_ref_bytes_to_poly packing.c:102"; do
         set -- $c
         out=$("$scratch/loom$L" short "$1" "$2" 2>&1)
         rd=$(printf '%s\n' "$out" | grep -m1 '^READ of size' | sed 's/ at 0x.*//')
         printf '%s\n' "$out" | grep -q 'ERROR: AddressSanitizer: heap-buffer-overflow' &&
         printf '%s\n' "$out" | grep -A3 '^READ of size' | grep -q "in $3 .*/$4" || { printf '%s\n' "$out" | head -20; bad "LoomKEX-$L $1 short by $2: no over-read in $3"; }
+        case $1 in sk?) printf '%s\n' "$out" | grep -A3 '^READ of size' | grep -q "in shuttle${L}_ref_unpack_sk " ||
+            bad "LoomKEX-$L $1 short by $2: not read in unpack_sk" ;; esac
         echo "LoomKEX-$L: $1 short by $2: heap-buffer-overflow $rd in $3 ($4)"
     done
     out=$("$scratch/loom$L" canary 2>&1)
@@ -78,6 +83,6 @@ for L in 128 256 512; do
     printf '%s\n' "$out" | grep -q "^short m2, next byte 0x11 vs 0x22: $tag m3 bytes differ" &&
     printf '%s\n' "$out" | grep -q '^short m2 with next byte 0x11 == full m2 with last byte 0x11: 1$' &&
     printf '%s\n' "$out" | grep -q 'pass3 rc 0 0 0' || bad "LoomKEX-$L canary"
-    echo "ATTACK $id LoomKEX-$L CONFIRMED: short m1, m2, m3, pka and pkb are read out of bounds; the byte after a short m2 sets the $tag-byte pass-3 MAC tag"
+    echo "ATTACK $id LoomKEX-$L CONFIRMED: short m1, m2, m3, pka, pkb, ska and skb are read out of bounds; the byte after a short m2 sets the $tag-byte pass-3 MAC tag"
 done
 exit 0
