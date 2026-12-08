@@ -1953,6 +1953,11 @@ run_target sign-14 sign-14-8 sh sign-14/reproduce_thread_race.sh
 run_target sign-21 sign-21-6 sh sign-21/reproduce_thread_race.sh
 run_target sign-22 sign-22-11 sh sign-22/reproduce_concurrent_signing.sh
 
+echo "== 2026-12-08: GitHub issues #151-#153 =="
+run_target kem-25 kem-25-8 sh kem-25/reproduce_d3_wrap_recovery.sh
+run_target kem-34 kem-34-10 sh kem-34/reproduce_reject_key_constant.sh
+run_target sign-34 sign-34-7 sh sign-34/reproduce_sampler_zero_sign.sh
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"

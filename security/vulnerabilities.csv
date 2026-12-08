@@ -278,7 +278,7 @@ kem-25-4;Proof gap;review;The IND-CCA proofs overstate ciphertext spreadness and
 kem-25-5;Confirmed;runtime;The submitted NEV-C2 key distributions give a 2^-141.6 failure bound, not the published 2^-162
 kem-25-6;Confirmed;runtime;The KEM API ignores declared input lengths and over-reads short buffers
 kem-25-7;Confirmed;runtime;AVX2 key generation over-reads a sampler buffer and relies on an unaligned table being 32-byte aligned
-kem-25-8;Lead;runtime;NEV-D3 multiplication wraps unreduced 16-bit sums, rejecting about one honest ciphertext in a million
+kem-25-8;Probable;runtime;NEV-D3 multiplication wraps unreduced 16-bit sums, and rejected honest ciphertexts give the secret key
 kem-26-1;Confirmed;runtime+static;Fixed-weight parity falsifies the DQCSD and JPCI assumptions
 kem-26-2;Probable;runtime;NSS-HQC-256 failures enable reported equivalent-key recovery
 kem-26-3;Confirmed;runtime;Ephemeral syndrome decoding misses the 256-, 384-, and 512-bit targets
@@ -342,6 +342,7 @@ kem-34-6;Confirmed;runtime;Decryption decodes unreduced coefficients, unlike the
 kem-34-7;Confirmed;runtime;Failed XOF allocations give a publicly solvable key pair or the previous session key
 kem-34-8;Confirmed;review;The specified Minal decoder does not recover noise-free codewords
 kem-34-9;Confirmed;runtime;With Clang's link-time optimisation, decapsulation branches on the validity bit before copying the rejection key
+kem-34-10;Confirmed;runtime;Cortex-M4 decapsulation returns the same rejection key for every invalid ciphertext
 kem-35-1;Confirmed;runtime;Re-encryption rejection sampling leaks the decrypted-message class
 kem-35-2;Confirmed;runtime;SM3-family hash failures give a fixed key pair or a public shared secret
 kem-36-1;Confirmed;runtime+static;The specified TRIKE decoder rejects every tested honest ciphertext
@@ -758,3 +759,4 @@ sign-34-3;Confirmed;runtime;Wrong wide-sampler constant leaks secret-basis infor
 sign-34-4;Confirmed;runtime;The Delta2 rejection test makes returned signatures depend on a secret quadratic form
 sign-34-5;Confirmed;static;An unsalted 256-bit prehash permits signature transfer at the higher levels
 sign-34-6;Proof gap;runtime+static;The 1024 and 2048 sets reuse the 512 set's Delta1 normalisation constant
+sign-34-7;Confirmed;runtime;The presampler's zero-centred sampler branches on each perturbation coefficient's sign
