@@ -1971,6 +1971,9 @@ run_target sign-19 sign-19-10 python3 -B sign-19/reproduce_gwots_counter_tweak.p
 run_target sign-19 sign-19-11 sh sign-19/reproduce_avx2_alloc_graft.sh
 run_target sign-34 sign-34-8 sh sign-34/reproduce_theta_cosine.sh
 
+echo "== 2026-12-09 second pass: GitHub issues #158-#161 =="
+run_target kem-14 kem-14-8 sh kem-14/reproduce_short_pk.sh
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"
