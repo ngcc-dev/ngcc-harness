@@ -13,7 +13,7 @@ All of them follow the same conventions:
 - Parameter values they print are costing aids for the note, not recommended
   parameters.
 - Some read the candidate's submitted sources, headers or data files
-  (hash-31, hash-32, kem-03, kem-04, kem-34, kex-03, kex-08, sign-14, sign-19,
+  (hash-31, hash-32, kem-03, kem-04, kem-33, kem-34, kex-03, kex-08, sign-14, sign-19,
   sign-21, sign-22, sign-25 and sign-27).
   Some import a model from elsewhere in the repository:
   [`rank_mm_costs.py`](rank_mm_costs.py) for kem-03, kem-04 and kem-06,
@@ -47,6 +47,7 @@ on a 28-core x86-64 machine, unless marked as stated by the helper.
 | `kem-26/fixing_cost_parameters.py` | kem-26-3, kem-26-5, kem-26-6 and kem-26-7: NSS-HQC weights, failure model and sizes, decapsulation with the decoder share, fixed-iteration Berlekamp–Massey decoder counts, and the 2^80 multi-instance bound | 18 s |
 | `kem-27/fixing_cost_keygen_work.py` | kem-27-1: word operations of NTRE-512 key generation and its SM3, XOF and DRBG work with a 32- and a 64-byte seed, as built and idealized by calls and bytes | under 1 s |
 | `kem-30/fixing_cost_count.py` | kem-30-1: work of PolarLAC decapsulation with a fixed-work screened sampler | under 1 s |
+| `kem-33/fixing_cost_decoder_work.py` | kem-33-10: operation counts of optimized QUBE-256, -384 and -512 encapsulation and decapsulation with the built and the Table 2 codes, in two weightings and two code-generation variants, the kem-33-4 comparison, and checks of the submitted Reed–Solomon tables | under 1 s |
 | `kem-34/fixing_cost_params.py` | kem-34-5: Rudraksh2 size formulas against Table 2, a Gaussian failure model against the six recorded values, and XOF and multiplication counts grouped to bound each whole operation | 18 s |
 | `kem-36/fixing_cost_params.py` | kem-36-9: TRIKE sizes, inversion counts and failure-rate bounds from the specification's §3.1 law at the costed parameters, checked against Tables 3 and 8 | under 1 s |
 | `kex-03/fixing_cost_hash_count.py` | kex-03-2, kex-03-4 and kex-03-9: bytes hashed and SM3 calls of the CreTAKE-S2K initiator's Der step, and the BiT-128 public-key and signature sizes stated for the BiT team's revision | under 1 s |

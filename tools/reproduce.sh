@@ -1958,6 +1958,19 @@ run_target kem-25 kem-25-8 sh kem-25/reproduce_d3_wrap_recovery.sh
 run_target kem-34 kem-34-10 sh kem-34/reproduce_reject_key_constant.sh
 run_target sign-34 sign-34-7 sh sign-34/reproduce_sampler_zero_sign.sh
 
+echo "== 2026-12-09: GitHub issues #154-#157 and forum posts =="
+run_target kem-33 kem-33-1 sh kem-33/reproduce_opt_ct_sampler.sh
+run_target kem-33 kem-33-8 sh kem-33/reproduce_opt_zero_kbar.sh
+run_target kem-33 kem-33-10 sh kem-33/reproduce_opt_tail_leak.sh
+run_target kem-39 kem-39-12 sh kem-39/reproduce_weaver512_acc_wrap.sh
+run_target kem-41 kem-41-10 sh kem-41/reproduce_m4_hm_length.sh
+run_target sign-08 sign-08-3 sh sign-08/reproduce_fips202_expanda.sh
+run_target sign-19 sign-19-3 sh sign-19/reproduce_sm3_avx2_seedless.sh
+run_target sign-19 sign-19-6 sh sign-19/reproduce_sm3_clang_selfverify.sh
+run_target sign-19 sign-19-10 python3 -B sign-19/reproduce_gwots_counter_tweak.py
+run_target sign-19 sign-19-11 sh sign-19/reproduce_avx2_alloc_graft.sh
+run_target sign-34 sign-34-8 sh sign-34/reproduce_theta_cosine.sh
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"
