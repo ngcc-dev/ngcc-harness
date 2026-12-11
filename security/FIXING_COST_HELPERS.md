@@ -13,8 +13,8 @@ All of them follow the same conventions:
 - Parameter values they print are costing aids for the note, not recommended
   parameters.
 - Some read the candidate's submitted sources, headers or data files
-  (hash-31, hash-32, kem-03, kem-04, kem-33, kem-34, kex-03, kex-08, sign-14, sign-19,
-  sign-21, sign-22, sign-25 and sign-27).
+  (hash-31, hash-32, kem-03, kem-04, kem-11, kem-33, kem-34, kem-41, kex-03, kex-08,
+  sign-12, sign-14, sign-19, sign-21, sign-22, sign-25 and sign-27).
   Some import a model from elsewhere in the repository:
   [`rank_mm_costs.py`](rank_mm_costs.py) for kem-03, kem-04 and kem-06,
   `kem-16/reproduce_model1_dfr.py`, `sign-33/reproduce_wedge_estimate.py`,
@@ -22,7 +22,8 @@ All of them follow the same conventions:
   BAG-Piglet-256 one.
 
 Run times are for the default command, measured on 2026-11-23 or 2026-11-24
-on a 28-core x86-64 machine, unless marked as stated by the helper.
+on a 28-core x86-64 machine, or for helpers added from 2026-12-11 on a 14-core
+one, unless marked as stated by the helper.
 
 | Helper | Prints | Run time |
 |---|---|---|
@@ -40,6 +41,7 @@ on a 28-core x86-64 machine, unless marked as stated by the helper.
 | `kem-06/fixing_cost_params.py` | kem-06-8: the smallest BRA parameters at which the transposed maximal-minors attack reaches the target, with sizes and operation counts | about 12 min on 16 cores (stated); `--controls` 25 s |
 | `kem-09/fixing_cost_failure_params.py` | kem-09-5: CheetahKEM failure-rate model and the parameter steps that bring the failure rate down | 34 s |
 | `kem-11/fixing_cost_dfr.py` | kem-11-1: the failure rate of specification §3.3, as a union bound over 256 and over n coefficients, beside Table 3 | under 1 s |
+| `kem-11/fixing_cost_level3.py` | kem-11-6: COMPASS-KEM size control and the COMPASS-KEM-384 sizes at module rank 4; the relative deficit of the report's dual-hybrid estimate; the scaling law k·n·log2 q / log2²(q/σ) fitted to the report's four estimates and its factor at η = 4, with a 2016-estimate primal block size as a cross-check; the §3.3 failure rate at η = 4 and k = 4 (variance and second moment); sampler bytes and blocks | under 1 s |
 | `kem-16/fixing_cost_dfr.py` | kem-16-2: the smallest HARE code length for a raised weight under the Model 1 failure bound, with sizes | 3 min |
 | `kem-17/fixing_cost_xof_work.py` | HEP-QC sizes with widened seeds, and SM3 compression counts | under 1 s |
 | `kem-18/fixing_cost_unstructured_block.py` | kem-18-3: size and failure-formula controls against Tables 3 and 2, and the unstructured block size that brings the public consistency equations to the level under the primal model and the recorded dual-hybrid estimate, with sizes, failure rates and work | under 1 s |
@@ -50,19 +52,24 @@ on a 28-core x86-64 machine, unless marked as stated by the helper.
 | `kem-33/fixing_cost_decoder_work.py` | kem-33-10: operation counts of optimized QUBE-256, -384 and -512 encapsulation and decapsulation with the built and the Table 2 codes, in two weightings and two code-generation variants, the kem-33-4 comparison, and checks of the submitted Reed–Solomon tables | under 1 s |
 | `kem-34/fixing_cost_params.py` | kem-34-5: Rudraksh2 size formulas against Table 2, a Gaussian failure model against the six recorded values, and XOF and multiplication counts grouped to bound each whole operation | 18 s |
 | `kem-36/fixing_cost_params.py` | kem-36-9: TRIKE sizes, inversion counts and failure-rate bounds from the specification's §3.1 law at the costed parameters, checked against Tables 3 and 8 | under 1 s |
+| `kem-41/fixing_cost_key_density.py` | kem-41-6: ZEN-512 deficits under ZGSA and CN11; the key-density scaling law, its check on the two n = 512 rows of Table 1, and its factor for five (Dg, Df) choices; the averaged §5.3 failure rate of ZEN-512 and ZEN-512-backup for each (the kem-41-1 model, recomputed without NumPy); key-generation hash blocks with an ideal XOF and SM3 compressions as built | 23 s on 14 cores |
 | `kex-03/fixing_cost_hash_count.py` | kex-03-2, kex-03-4 and kex-03-9: bytes hashed and SM3 calls of the CreTAKE-S2K initiator's Der step, and the BiT-128 public-key and signature sizes stated for the BiT team's revision | under 1 s |
 | `kex-08/fixing_cost_lv512_key_range.py` | kex-08-2: whether the two hard-coded NIIKE-lv512 secret vectors lie in the range that Algorithm 4 samples from | under 1 s |
 | `sign-04/fixing_cost_encoding_count.py` | sign-04-1: constant-sum encoding counts and encoder work for the 160-bit CEDRUS-alpha sets | under 1 s |
-| `sign-05/fixing_cost_counts.py` | Chinith signature-size control, bytes hashed per signature and Vistrutith multiplication counts | under 1 s |
+| `sign-05/fixing_cost_counts.py` | Chinith signature-size control and Vistrutith multiplication counts; for sign-05-1 and sign-05-9, the BAVC.Open acceptance (Monte Carlo, with the exact mean opening), expected chall3 attempts, SM3 compressions per attempt and per signature with the longer chall3 output counted as an ideal XOF (as-built `pseudoXOF` counts for context), hash shares from Figs. 5 to 9 and Tables 19 and 20, and signing changes with ã0 and with λF + ⌈log2 d⌉ chall3 bits | 68 s |
 | `sign-07/fixing_cost_challenge_weight.py` | sign-07-2: CS challenge weights and the repetition count of Theorem 3.2 | 29 s |
 | `sign-11/fixing_cost_grinding.py` | sign-11-1: FlexTree signature sizes, forced-pruning acceptance probabilities and hash-call counts | 5 min |
-| `sign-13/fixing_cost_keccak_count.py` | GreatWall signature-size control and Keccak-f[1600] calls per signature at a 1024-bit capacity | under 1 s |
+| `sign-12/fixing_cost_grinding.py` | sign-12-9: Galas signature-size control, a check of the opening model against the 80 KAT signatures, sampled BAVC opening rates and expected HFS3 grinding attempts with chall3 two bits longer, SM3 compressions per attempt and per signature, QuickSilver prover multiplications and the operation totals of reference signing, with Table 10 as context | about 1 min |
+| `sign-13/fixing_cost_keccak_count.py` | GreatWall signature-size control and Keccak-f[1600] calls per signature at a 1024-bit capacity; sign-13-9: opening-acceptance probabilities sampled with a fixed seed, expected chall3 hash calls with one more zero bit (and at 128s with T_open raised), Keccak-f and AES work of reference signing in all eight sets, and the grinding shares of the Table 11 signing times | 38 s |
+| `sign-14/fixing_cost_chall3_grind.py` | sign-14-9: Lynxer BAVC.Open acceptance rates (sampled, fixed seed) and expected FSHash3 calls with one more zero-checked chall3 bit, Keccak-f[1600] and SM3 calls per attempt re-hashed or with the prefix copied, block-cipher and hash work of signing, the added share in two cost models, and shares bounded from the stated cycles | 35 s |
 | `sign-14/fixing_cost_tweak_encoding.py` | sign-14-2 and sign-14-3: free TCCR and PRG key and block bits per Lynxer set, tree size and index width, unchanged cipher-call counts, and tweak sharing when the position is XORed into the 120-bit ivsig | under 1 s |
 | `sign-15/fixing_cost_params.py` | MORNING-ATLAS sizes, challenge spaces, rejection probabilities and work counts | under 1 s |
 | `sign-19/fixing_cost_msg_hash.py` | sign-19-4 and sign-19-8: Phoenix-SM3 signature sizes, expected message-hash trials (sampled, fixed seed) and SM3 compression counts | 3 min |
+| `sign-21/fixing_cost_chall3_grind.py` | sign-21-9: ReSolveD-α opening acceptance of the interleaved BAVC tree (sampled, fixed seed), expected FSHash3 attempts with w_grind and with one more zero bit, the hash work of one attempt as built (SM3) and with an ideal Keccak[2λ] XOF re-hashing or streaming, and the signing increase against a lower bound on the rest of signing in word operations | 50 s |
 | `sign-21/fixing_cost_tweak_encoding.py` | sign-21-1 and sign-21-2: the same for ReSolveD-α | under 1 s |
 | `sign-22/fixing_cost_envelope.py` | sign-22-4 and sign-22-8: Rhyme's rejection-envelope condition, its closed form and the constant used in the sources | under 1 s |
 | `sign-22/fixing_cost_hash_work.py` | sign-22-1: Keccak-f[1600] permutations of Rhyme-SHAKE signing and verification with a wider message hash | under 1 s |
+| `sign-24/fixing_cost_grind_work.py` | sign-24-8: Sigurd signature-size control (authentication hashes implied by the Table 2 samples and expected under uniform openings), SM3 compressions of the αmask hash and Δ expansion with a 4-byte grinding counter, the expected grinding calls against the Merkle and H-expansion hashing of signing, the τ + 1 alternative's bytes, and Theorem 8.2's sum | under 1 s |
 | `sign-24/fixing_cost_rs_work.py` | sign-24-1: GF(2^16) multiplications, additions and table lookups of one Reed–Solomon encoding, chunked, global, by a radix-2 transform and by the team's order-51 coset transform, with table size and setup | under 1 s |
 | `sign-25/fixing_cost_verify_work.py` | sign-25-1 and sign-25-3: field-operation counts of SQIsign2D² verification, and the steps added to the compact signer | under 1 s |
 | `sign-26/fixing_cost_hash_work.py` | sign-26-2: hash calls added by the specified challenge grinding, against a lower bound on the field work that the verifier and the signer each run once | under 1 s |

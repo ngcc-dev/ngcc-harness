@@ -1974,6 +1974,29 @@ run_target sign-34 sign-34-8 sh sign-34/reproduce_theta_cosine.sh
 echo "== 2026-12-09 second pass: GitHub issues #158-#161 =="
 run_target kem-14 kem-14-8 sh kem-14/reproduce_short_pk.sh
 
+echo "== 2026-12-11: GitHub issues #162-#177 =="
+run_target sign-33 sign-33-10 sh sign-33/reproduce_concurrent_keygen.sh
+run_target sign-33 sign-33-11 sh sign-33/reproduce_diagonal_bias.sh
+run_target sign-33 sign-33-12 sh sign-33/reproduce_keygen_residue.sh
+run_target sign-31 sign-31-10 sh sign-31/reproduce_negation_alias.sh
+run_target sign-31 sign-31-11 sh sign-31/reproduce_avx2_hsum_sign.sh
+run_target sign-31 sign-31-12 sh sign-31/reproduce_multiply_e_tables.sh
+run_target sign-09 sign-09-5 sh sign-09/reproduce_pseudoxof_status.sh
+run_target sign-09 sign-09-6 sh sign-09/reproduce_message_length_wrap.sh
+run_target sign-18 "sign-18-9 sign-18-10" sh sign-18/reproduce_bad_set_density.sh
+run_target sign-18 "sign-18-8 signer" sh sign-18/reproduce_zero_vinegar.sh
+run_target sign-21 sign-21-7 sh sign-21/reproduce_noise_sampling_ct.sh
+run_target sign-21 sign-21-8 sh sign-21/reproduce_reference_aes_sbox.sh
+run_target sign-21 sign-21-9 sh sign-21/reproduce_chall3_degree.sh
+run_target sign-14 sign-14-9 sh sign-14/reproduce_chall3_degree.sh
+run_target sign-05 sign-05-9 sh sign-05/reproduce_chall3_degree.sh
+run_target sign-12 sign-12-9 sh sign-12/reproduce_chall3_degree.sh
+run_target sign-13 sign-13-9 sh sign-13/reproduce_chall3_degree.sh
+run_target sign-12 sign-12-8 sh sign-12/reproduce_fixed_key_bits.sh
+run_target sign-12 "sign-12-5 optimized" sh sign-12/reproduce_opt_zero_tests.sh
+run_target sign-24 sign-24-8 sh sign-24/reproduce_regularity_planting.sh
+run_target sign-03 "sign-03-2 all sets" python3 -B sign-03/reproduce_fors_qsig.py
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"

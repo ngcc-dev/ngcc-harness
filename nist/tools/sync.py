@@ -36,6 +36,9 @@ FAMILIES = {
 PUBLIC_REPOSITORY = "https://github.com/ngcc-dev/ngcc-harness"
 PRIVATE_PROJECT_NAME = "nist" + "-sig3"
 REPORT_ID = re.compile(r"(?:FAEST|HAWK|MAYO|MQOM|QR-UOV|SDitH|SNOVA|SQIsign|UOV)-[1-9][0-9]*")
+# Optional list in the analysis checkout: registered report IDs that are not
+# yet cleared for publication (one per line, `#` comments allowed).
+WITHHELD_LIST = "security/unpublished.txt"
 MARKDOWN_LINK = re.compile(r"(\[[^\]]*\]\()((?:[^()\n]|\([^()\n]*\))+)(\))")
 CANDIDATE_FIELDS = (
     "order", "family", "scheme", "candidate_status", "package_round", "candidate_page",
@@ -131,10 +134,77 @@ def public_inputs(source: Path) -> list[str]:
     return sorted(paths)
 
 
+def withheld_ids(source: Path) -> set[str]:
+    """Registered report IDs that the analysis checkout holds back from publication."""
+    path = source / WITHHELD_LIST
+    if not path.is_file():
+        return set()
+    identifiers: set[str] = set()
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        entry = line.split("#", 1)[0].strip()
+        if not entry:
+            continue
+        if not REPORT_ID.fullmatch(entry):
+            raise SystemExit(f"{WITHHELD_LIST}:{number}: invalid report ID {entry!r}")
+        identifiers.add(entry)
+    return identifiers
+
+
+def publishable_findings(source: Path) -> tuple[list[dict[str, str]], bytes, list[dict[str, str]]]:
+    """Return publishable registry rows, their CSV bytes, and the withheld rows.
+
+    Rows of withheld reports are removed line by line, so the published
+    registry is byte-identical to the source registry when nothing is held.
+    """
+    raw = (source / "security/findings.csv").read_bytes()
+    rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8"), newline="")))
+    held = withheld_ids(source)
+    unknown = sorted(held - {row["ID"] for row in rows})
+    if unknown:
+        raise SystemExit(f"{WITHHELD_LIST} names unregistered report(s): " + ", ".join(unknown))
+    if not held:
+        return rows, raw, []
+    lines = raw.decode("utf-8").splitlines(keepends=True)
+    if len(lines) != len(rows) + 1:
+        raise SystemExit("cannot withhold reports from a registry with multi-line records")
+    kept = [lines[0]] + [line for line, row in zip(lines[1:], rows) if row["ID"] not in held]
+    published = [row for row in rows if row["ID"] not in held]
+    # Published numbers must stay gap-free per scheme: a gap would fail the
+    # public checks and would show that lower-numbered reports are withheld.
+    numbers: dict[str, list[int]] = {}
+    for row in published:
+        scheme, number = row["ID"].rsplit("-", 1)
+        numbers.setdefault(scheme, []).append(int(number))
+    for scheme, values in sorted(numbers.items()):
+        if sorted(values) != list(range(1, len(values) + 1)):
+            raise SystemExit(
+                f"refusing to publish: {scheme} report numbers would not be sequential; "
+                f"list every report numbered above a withheld one in {WITHHELD_LIST}, or renumber"
+            )
+    return (
+        published,
+        "".join(kept).encode("utf-8"),
+        [row for row in rows if row["ID"] in held],
+    )
+
+
+def refuse_withheld_mentions(outputs: dict[str, bytes], withheld: list[dict[str, str]]) -> None:
+    """Fail closed if any publication output names a withheld report or its script."""
+    for row in withheld:
+        needles = [re.compile(rb"(?<![A-Za-z0-9-])" + re.escape(row["ID"].encode("utf-8")) + rb"(?![0-9])")]
+        script = Path(row.get("Reproducer") or "").name
+        if script:
+            needles.append(re.compile(re.escape(script.encode("utf-8"))))
+        for path, content in sorted(outputs.items()):
+            if any(needle.search(content) for needle in needles):
+                raise SystemExit(
+                    f"refusing to publish: {path} mentions a report listed in {WITHHELD_LIST}"
+                )
+
+
 def registered_reproducers(source: Path) -> set[str]:
     """Publish only scripts named by a registered finding, never draft witnesses."""
-    with (source / "security/findings.csv").open(encoding="utf-8", newline="") as handle:
-        findings = list(csv.DictReader(handle))
+    findings, _, _ = publishable_findings(source)
     paths: set[str] = set()
     for row in findings:
         path = row.get("Reproducer") or ""
@@ -395,8 +465,7 @@ def desired_outputs(source: Path) -> tuple[dict[str, bytes], list[dict[str, str]
         for item in submissions
     ]
     specs = {item["scheme"]: item["spec_url"] for item in submissions}
-    with (source / "security/findings.csv").open(encoding="utf-8", newline="") as handle:
-        findings = list(csv.DictReader(handle))
+    findings, findings_csv, withheld = publishable_findings(source)
     published_paths = public_inputs(source)
     published = set(published_paths)
     reproducer_rows: list[dict[str, str]] = []
@@ -427,7 +496,7 @@ def desired_outputs(source: Path) -> tuple[dict[str, bytes], list[dict[str, str]
         "data/submissions.json": (
             json.dumps(public_submissions, indent=2, ensure_ascii=False) + "\n"
         ).encode("utf-8"),
-        "findings.csv": (source / "security/findings.csv").read_bytes(),
+        "findings.csv": findings_csv,
         "classification.md": classification(source),
         "classification-public.md": public_classification(source),
         "reproducers.csv": csv_bytes(REPRODUCER_FIELDS, reproducer_rows),
@@ -454,7 +523,7 @@ def desired_outputs(source: Path) -> tuple[dict[str, bytes], list[dict[str, str]
         },
         {
             "SourcePath": "security/findings.csv",
-            "SourceSHA256": digest((source / "security/findings.csv").read_bytes()),
+            "SourceSHA256": digest(findings_csv),
             "OutputPath": "findings.csv",
             "OutputSHA256": digest(outputs["findings.csv"]),
         },
@@ -600,6 +669,7 @@ def desired_outputs(source: Path) -> tuple[dict[str, bytes], list[dict[str, str]
         "OutputSHA256": digest(outputs["snapshot.json"]),
     })
     outputs["source-manifest.csv"] = csv_bytes(MANIFEST_FIELDS, manifest)
+    refuse_withheld_mentions(outputs, withheld)
     return outputs, manifest
 
 
@@ -658,6 +728,9 @@ def main() -> int:
             "only for an intentionally reviewed content-addressed snapshot"
         )
     outputs, manifest = desired_outputs(source)
+    held = len(withheld_ids(source))
+    if held:
+        print(f"NIST publication sync: {held} registered report(s) withheld from publication")
     validate_tracked_inputs(source, manifest, args.allow_dirty)
     revision_after, status_after = source_state(source)
     if revision_after != revision_before or status_after != status_before:

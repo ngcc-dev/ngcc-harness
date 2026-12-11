@@ -525,6 +525,7 @@ sign-05-5;Confirmed;runtime;Vistrutith combines three constraint families as one
 sign-05-6;Confirmed;static;The specified SM4th-EM relation omits the public output
 sign-05-7;Confirmed;runtime;Verification keeps per-call scratch buffers in file-scope caches and fails under concurrent calls
 sign-05-8;Confirmed;runtime;A failed buffer allocation drops the message, so a signature on the empty message verifies for long messages
+sign-05-9;Confirmed;runtime;The third challenge reserves no bit for the degree-d QuickSilver check, so a key-free forgery costs 2^(λF − log2 d) hash calls
 sign-06-1;Confirmed;static;The implemented message representative caps forgery security at 256 bits
 sign-06-2;Confirmed;runtime+static;The implementation expands the entire key pair from a 256-bit root
 sign-06-3;Confirmed;runtime;Rejected signatures leak heap memory without bound
@@ -564,6 +565,8 @@ sign-09-1;Confirmed;runtime+static;The unauthenticated signature salt invalidate
 sign-09-2;Proof gap;static;The EUF-CMA reduction treats trapdoor recovery as public-key indistinguishability
 sign-09-3;Confirmed;runtime+static;Signing and verification read beyond declared input buffers
 sign-09-4;Proof gap;static;The EUF-CMA proof neither embeds the MQ target nor justifies signature simulation
+sign-09-5;Confirmed;runtime;Discarded pseudoXOF failures give a zero trapdoor, vinegar reuse that reveals the trapdoor, and a stale verification target
+sign-09-6;Confirmed;runtime;Impossible-length messages wrap the message-copy allocation in signing and verification
 sign-10-1;Lead;review;The hidden zero subspace has an unpriced algebraic recovery path
 sign-10-2;Confirmed;runtime;The public key yields a universal signing trapdoor
 sign-10-3;Confirmed;static;Unsalted hash targets permit below-level signature transfers
@@ -584,9 +587,11 @@ sign-12-1;Confirmed;runtime;Publicly reproducible signing keys
 sign-12-2;Confirmed;runtime;32-bit message-length truncation enables long-message forgeries
 sign-12-3;Confirmed;runtime;Same-key S/F signatures recover the Galas secret key
 sign-12-4;Confirmed;static;Key generation resets the external DRBG as a seed expander
-sign-12-5;Confirmed;review;Reference field arithmetic branches on bits of the secret key
+sign-12-5;Confirmed;runtime;Field arithmetic branches on bits and zero bytes of secret-key-derived values
 sign-12-6;Confirmed;runtime;Optimized Galas-512 signing and verification overflow the default stack in Clang builds
 sign-12-7;Confirmed;runtime;Unsynchronised lazy QuickSilver tables let overlapping first signing calls publish a second opening that gives the secret key
+sign-12-8;Confirmed;runtime;Key generation fixes two key bits, so exhaustive search needs only 2^(λ−2) Gala evaluations
+sign-12-9;Confirmed;runtime;The third challenge reserves no bits for the degree-3 QuickSilver check, so a key-free forgery costs 2^(λ−1.58) hash calls
 sign-13-1;Confirmed;static;SHAKE256 capacity reduces GreatWall-512 forgery cost to about 2^256
 sign-13-2;Confirmed;runtime;Malformed public-key padding aborts verification
 sign-13-3;Probable;runtime;Unindexed internal GGM nodes enable multi-target seed recovery below the claimed levels
@@ -595,6 +600,7 @@ sign-13-5;Confirmed;review;Reference field multiplication branches on bits of ke
 sign-13-6;Confirmed;runtime;Verification leaks the commitment tree when a signature sets a grinding bit of the challenge
 sign-13-7;Confirmed;runtime;Optimized GreatWall512 PRG copies 32-byte-aligned keys into a buffer that malloc aligns only to 16 bytes
 sign-13-8;Confirmed;runtime;Optimized GreatWall128 field arithmetic reads and writes 8 bytes past 24-byte operands
+sign-13-9;Confirmed;runtime;The third challenge reserves no bit for the degree-2 QuickSilver check, so a key-free forgery costs 2^(λ−1) hash calls
 sign-14-1;Confirmed;runtime;A degenerate QuickSilver witness gives universal public-key-only forgeries
 sign-14-2;Confirmed;runtime+static;A shared TCCR tweak enables one-signature multi-target key recovery
 sign-14-3;Confirmed;runtime+static;Fixed leaf-commitment tweaks enable multi-target key recovery
@@ -603,6 +609,7 @@ sign-14-5;Confirmed;review;The 160-bit sets add the first Lynx constant to both 
 sign-14-6;Confirmed;runtime;The sampled linear layers are read with the wrong row stride, which puts Lynxer-160 key recovery at about 2^141.5
 sign-14-7;Confirmed;runtime;A failed buffer allocation drops the message, so a signature on the empty message verifies for long messages
 sign-14-8;Confirmed;runtime;The AES key-schedule cache is shared between calls, so concurrent signing and verification fail
+sign-14-9;Confirmed;runtime;The third challenge reserves no bit for the degree-2 QuickSilver check, so a key-free forgery costs 2^(λ−1) hash calls
 sign-15-1;Confirmed;review;Returned-length error causes an out-of-bounds heap disclosure
 sign-15-2;Confirmed;runtime;Trivial hint-padding malleability violates SUF-CMA
 sign-15-3;Confirmed;static;The ATLAS-192 challenge space is below 192 bits
@@ -643,6 +650,8 @@ sign-18-5;Confirmed;runtime;Public variable permutation permits signature forger
 sign-18-6;Confirmed;runtime;The tail-zone retry loop repeats an unchanged singular system
 sign-18-7;Confirmed;review;The Origami-512 signing streams do not absorb the end of the salt
 sign-18-8;Confirmed;runtime;A failed allocation in target derivation makes the all-zero signature verify
+sign-18-9;Proof gap;runtime;Theorem 14 charges a constant bad-set density per signing query, so its bound exceeds one after a few queries
+sign-18-10;Proof gap;runtime;The Origami-128 EUF-CMA proof loses its bound at 2^64 salt trials
 sign-19-1;Confirmed;runtime;Phoenix parameter sets define incompatible signature languages
 sign-19-2;Confirmed;static;SHAKE-384f AVX2 can exceed its declared signature buffer
 sign-19-3;Confirmed;runtime+static;AVX2 SM3 chain and tree hashes omit the public seed
@@ -666,6 +675,9 @@ sign-21-3;Confirmed;runtime;Same-key cross-profile access is outside EUF-CMA des
 sign-21-4;Proof gap;static;The quantum EUF-CMA proof misses every target through its TCCR error term
 sign-21-5;Confirmed;runtime;A failed buffer allocation drops the message, so a signature on the empty message verifies for long messages
 sign-21-6;Confirmed;runtime;The AES key-schedule cache is shared between calls, so concurrent calls fail and generate unusable key pairs
+sign-21-7;Confirmed;runtime;Noise sampling reads a table and stores noise bits at addresses derived from the secret noise positions
+sign-21-8;Confirmed;runtime;The reference AES and Rijndael-256 index a 256-byte S-box table with secret keys
+sign-21-9;Confirmed;runtime;The third challenge reserves no bit for the degree-2 QuickSilver check, so a key-free forgery costs 2^(λ−1) hash calls
 sign-22-1;Confirmed;static;The implemented message representative caps forgery security at 256 bits
 sign-22-2;Confirmed;static;The implementation expands the complete key pair from a 256-bit root
 sign-22-3;Confirmed;runtime+static;Rhyme-SM3 omits the specified doubled-width parity mask
@@ -691,6 +703,7 @@ sign-24-4;Confirmed;review;Field multiplication indexes 64K-entry tables with se
 sign-24-5;Confirmed;runtime;Signature deserialization under-checks the length and over-reads a short signature
 sign-24-6;Confirmed;runtime;Verification uses static workspaces and fails, crashes or accepts an altered message under concurrent calls
 sign-24-7;Confirmed;runtime;Rejected signatures leave verifier threads unjoined, leaking their stacks and crashing the verifier under load
+sign-24-8;Confirmed;runtime;The degree-6 regularity check has no margin at ιτ = λ, so Sigurd-256 and -512 forgeries cost less than their targets
 sign-25-1;Confirmed;runtime;Verifier verdict is decided by stale stack contents
 sign-25-2;Lead;review;Isogeny prime sizing relies on the former square-root attack cost
 sign-25-3;Confirmed;runtime;Detached compact challenge enables one-query message-retargeting forgeries
@@ -745,6 +758,9 @@ sign-31-6;Confirmed;runtime;Noncanonical field encodings create signature and pu
 sign-31-7;Proof gap;static;The TSUOV-128 EUF-CMA proof loses its bound at 2^64 salt trials
 sign-31-8;Confirmed;runtime;Ignored XOF failures give public-derived oil matrices and vinegars
 sign-31-9;Confirmed;runtime;Concurrent verification shares the public key's P3 block, so an attacker's public key can make a forged signature verify
+sign-31-10;Confirmed;runtime;The negated signature vector verifies because the verification map is homogeneous
+sign-31-11;Confirmed;runtime;The TSUOV-512 AVX2 verifier reads 16-bit sums as signed and rejects some honest signatures
+sign-31-12;Confirmed;runtime;Signing multiplies by E and eliminates rows through GF(31) tables indexed by secret values
 sign-32-1;Confirmed;runtime;Every signature is accepted
 sign-32-2;Confirmed;runtime;Malformed signature headers crash the verifier or make it read past the signature
 sign-32-3;Confirmed;runtime;Pair-correlated signatures recover an equivalent UVW-128 or UVW-256 signing key
@@ -759,6 +775,9 @@ sign-33-6;Confirmed;runtime;Restricted oil terms enable a public-key-only VDOO f
 sign-33-7;Confirmed;runtime;Moving the message/signature boundary forges new messages
 sign-33-8;Confirmed;runtime;Four unused response bits in VDOO-128 are unauthenticated
 sign-33-9;Lead;static;A wedge-intersection attack on VDOO-512 is estimated at 2^379 gates
+sign-33-10;Confirmed;runtime;Concurrent key generations share static buffers and return public keys that anyone can sign for
+sign-33-11;Proof gap;runtime;Honest signatures avoid the diagonal layer's secret hyperplanes, so the EUF-CMA proof's signing simulation does not hold
+sign-33-12;Confirmed;runtime;Key generation leaves F∘T in a static buffer, and the compiler removes its wipes of S and T
 sign-34-1;Confirmed;runtime;Wrong perturbation covariance leaks secret-basis information
 sign-34-2;Confirmed;runtime;Non-injective public-key packing creates key aliases
 sign-34-3;Confirmed;runtime;Wrong wide-sampler constant leaks secret-basis information through signature means
