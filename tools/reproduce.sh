@@ -1997,6 +1997,15 @@ run_target sign-12 "sign-12-5 optimized" sh sign-12/reproduce_opt_zero_tests.sh
 run_target sign-24 sign-24-8 sh sign-24/reproduce_regularity_planting.sh
 run_target sign-03 "sign-03-2 all sets" python3 -B sign-03/reproduce_fors_qsig.py
 
+echo "== 2026-12-11: GitHub issues #178-#185 =="
+run_target sign-05 sign-05-10 sh sign-05/reproduce_volehash_pad.sh
+run_target sign-24 sign-24-9 sh sign-24/reproduce_tail_deficit.sh
+run_target sign-02 "sign-02-2 higher sets" sh sign-02/reproduce_bimodal_higher_sets.sh
+run_target sign-08 "sign-08-2 all sets" sh sign-08/reproduce_restart_bias_all_sets.sh
+run_target sign-07 "sign-07-3 higher sets" sh sign-07/reproduce_compressed_leak_higher_sets.sh
+run_target sign-22 "sign-22-4 all levels" sh sign-22/reproduce_closed_form_all_levels.sh
+run_target sign-15 "sign-15-7 ATLAS-256 and -512" sh sign-15/reproduce_atlas256_mask_leak.sh
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"

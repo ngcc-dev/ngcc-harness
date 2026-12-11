@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Fixing-cost arithmetic for sign-24-8 (Sigurd regularity check at iota*tau = lambda).
+"""Fixing-cost arithmetic for sign-24-8 (Sigurd regularity check at iota*tau = lambda)
+and sign-24-9 (Q_VC + 1 padding coefficients at Sigurd-128 and -512).
 
 Counts, for the Sigurd reference implementation:
   - the signature-size control: the serialized layout (spec Sec. 6.3.4,
@@ -18,7 +19,15 @@ Counts, for the Sigurd reference implementation:
     of H, which the reference signer recomputes on every call;
   - the bytes of a 4-byte counter, and as an alternative the signature bytes
     when tau grows by one (17 and 33), with the attack cost and Theorem 8.2's
-    sum after each repair.
+    sum after each repair;
+  - for sign-24-9, TAIL_LEN + 1 at Sigurd-128 and -512 (EXTRA_RANDOM_TAIL =
+    opennum + 1): N' + 1 and N = N'/rho (Algorithm 4.1, physical p. 19;
+    sig_core.h N = rate * N_PRIME_LEN), the fixed part of the signature with
+    one more masked-opening element, E[h_open] with the longer trees, the
+    hash compressions of the Merkle trees, the products of the team's
+    order-51 coset encoder (sign-24-1 repair; formula of
+    fixing_cost_rs_work.py) and the growth of the work that is linear in N'
+    or N; and the tau + 1 alternative of sign-24-8 at Sigurd-512 on top.
 
 Nothing is measured and no part of the scheme is implemented.  Inputs:
   Reference_Implementation/Sigurd-{128,256,512}/sig_core.h enum values;
@@ -28,7 +37,9 @@ Nothing is measured and no part of the scheme is implemented.  Inputs:
     hash_to_rand_Open (:1747), Prover mask step (256: :1851-1856),
     Verifier mask step (256: :1927-1932);
   auxfunc.c (identical in the three sets): sm3_bit, hmac, pseudohash_512,
-    pseudohash_1024, pseudoXOF.
+    pseudohash_1024, pseudoXOF;
+  sig_core.h EXTRA_RANDOM_TAIL = opennum (Sigurd-128 :43, Sigurd-512 :62),
+    N = 4 * N_PRIME_LEN and SIG512_RS_RATE_FACTOR * N_PRIME_LEN.
 
 Run: python3 -B sign-24/fixing_cost_grind_work.py
 """
@@ -143,6 +154,67 @@ def fixed_bytes(p, tau=None):
             + p["np"] * P + 4 + p["q"] * P)
 
 
+RATE = {"128": 4, "256": 8, "512": 16}   # N = RATE * N' (sig_core.h)
+EVAL_ORDER, NTT51 = 51, 17 * 1 + 3 * 17 + 3 * 17 * 17   # team's encoder
+
+
+def team_encoder_products(tau, nprime, n):
+    """Products of the team's coset encoder (sign-24-1 repair): per lane and
+    coset, fold N' + chirp 51 + 51-point transform 935."""
+    cosets = -(-n // EVAL_ORDER)
+    return cosets, tau * cosets * (nprime + EVAL_ORDER + NTT51)
+
+
+def tail_section():
+    """sign-24-9: pad with Q_VC + 1 coefficients at Sigurd-128 and -512."""
+    print("\nsign-24-9: TAIL_LEN + 1 at Sigurd-128 and -512 (N' + 1, N = N'/rho)")
+    for name in ("128", "512"):
+        p = SETS[name]
+        P = 2 * p["tau"]
+        q = dict(p)
+        q["np"] = p["np"] + 1
+        q["n"] = RATE[name] * q["np"]
+        assert p["n"] == RATE[name] * p["np"], name      # control, Table 2
+        G0, G1 = p["n"] // p["g"], q["n"] // q["g"]
+        assert G1 <= p["leaves"] and q["n"] % q["g"] == 0, name
+        fx0, fx1 = fixed_bytes(p), fixed_bytes(q)
+        eh0, eh1 = expected_hopen(p), expected_hopen(q)
+        s0, s1 = fx0 + eh0 * p["d"], fx1 + eh1 * p["d"]
+        print(f"  Sigurd-{name}: N' {p['np']} -> {q['np']}, N {p['n']} -> "
+              f"{q['n']}, leaves per tree {G0} -> {G1} of {p['leaves']}; "
+              f"TAIL_LEN {p['ts'] + 5 + p['q']} -> {p['ts'] + 5 + p['q'] + 1}")
+        print(f"    fixed part {fx0} -> {fx1} bytes (+{fx1 - fx0}, one element "
+              f"of ŵ′, {100 * (fx1 - fx0) / p['sample']:.3f}% of the Table 2 "
+              f"sample {p['sample']})")
+        print(f"    E[h_open] {eh0:.2f} -> {eh1:.2f} ({eh1 - eh0:+.2f} hashes, "
+              f"{(eh1 - eh0) * p['d']:+.1f} bytes); expected size {s0:.1f} -> "
+              f"{s1:.1f} ({s1 - s0:+.1f} bytes, "
+              f"{100 * (s1 - s0) / p['sample']:+.3f}% of the sample)")
+        leaf0, in0, r0 = merkle_calls(p)
+        leaf1, in1, r1 = merkle_calls(q)
+        c_leaf = c_hash(p["hash"], 2 * P)
+        c_node = c_hash(p["hash"], 2 * p["d"])
+        m0 = leaf0 * c_leaf + (in0 + r0) * c_node
+        m1 = leaf1 * c_leaf + (in1 + r1) * c_node
+        print(f"    Merkle trees: {leaf0} -> {leaf1} leaves x {c_leaf}, "
+              f"{in0 + r0} -> {in1 + r1} nodes x {c_node}: {m0} -> {m1} "
+              f"compressions ({100 * (m1 / m0 - 1):+.3f}%)")
+        c0, e0 = team_encoder_products(p["tau"], p["np"], p["n"])
+        c1, e1 = team_encoder_products(q["tau"], q["np"], q["n"])
+        print(f"    team's encoder: {c0} -> {c1} cosets, {e0} -> {e1} products "
+              f"per call ({100 * (e1 / e0 - 1):+.3f}%)")
+        print(f"    work linear in N' grows by 1/{p['np']} = "
+              f"{100 / p['np']:.3f}%, in N by {RATE[name]}/{p['n']} = "
+              f"{100 * RATE[name] / p['n']:.3f}%")
+        if name == "512":
+            t1 = dict(q, tau=p["tau"] + 1)
+            d_alt = fixed_bytes(t1) - fixed_bytes(q)
+            print(f"    with the tau = {p['tau'] + 1} alternative of sign-24-8 "
+                  f"on top: +{d_alt} bytes ({100 * d_alt / p['sample']:.2f}%) "
+                  f"against +{fixed_bytes(dict(p, tau=p['tau'] + 1)) - fx0} "
+                  f"without sign-24-9")
+
+
 def main():
     print("Signature-size control (Table 2, physical p. 30)")
     for name, p in SETS.items():
@@ -212,6 +284,8 @@ def main():
               f"schoolbook extension products x{((tau + 1) / tau) ** 2:.4f}; "
               f"Merkle leaf hash {c_hash(kind, 2 * P)} -> "
               f"{c_hash(kind, 2 * (P + 2))} compressions")
+
+    tail_section()
 
 
 if __name__ == "__main__":

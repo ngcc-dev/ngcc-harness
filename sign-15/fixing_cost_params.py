@@ -205,8 +205,14 @@ rho192 = 0.5 ** 2 / code192                  # mean of [-7,8] is 0.5
 # beta1 that no coefficient of c*s1 is expected to exceed in 2^80 signatures
 cut128 = tail_cut(16, 31, 80 + 10)           # n*l = 768 <= 2^10
 cut192 = tail_cut(8, 69, 80 + 11)            # n*l = 1280 <= 2^11
+cut256 = tail_cut(4, 60, 80 + 11)            # n*l = 1792 <= 2^11
+cut512 = tail_cut(4, 60, 80 + 12)            # n*l = 3584 <= 2^12
+cut512k = tail_cut(4, 118, 80 + 12)          # with kappa = 118 (sign-15-8)
 print(f"  tail cut: ATLAS-128 beta1={cut128} (kappa*eta=496); "
       f"ATLAS-192 beta1={cut192} (kappa*eta=552)")
+print(f"  tail cut: ATLAS-256 beta1={cut256} (kappa*eta=240); "
+      f"ATLAS-512 beta1={cut512} (kappa*eta=240), with kappa=118 "
+      f"beta1={cut512k} (kappa*eta=472)")
 
 print(" ATLAS-128")
 b = row("submitted code (paired masks)", "ATLAS-128", 31, 51, 8, code128, paired=True, rho=rho128)
@@ -229,7 +235,11 @@ ratio("decoder, kappa and beta1 (kappa*eta)", b, r)
 print(" ATLAS-256")
 b = row("submitted code (paired masks)", "ATLAS-256", 60, 73, 12, spec[4], paired=True)
 f = row("mask decoder corrected", "ATLAS-256", 60, 73, 12, spec[4])
+t = row("and beta1 at the tail cut", "ATLAS-256", 60, cut256, 12, spec[4], bounded=True)
+r = row("and beta1 = kappa*eta", "ATLAS-256", 60, 240, 12, spec[4], bounded=True)
 ratio("decoder only", b, f)
+ratio("decoder and beta1 (tail cut)", b, t)
+ratio("decoder and beta1 (kappa*eta)", b, r)
 
 print(" ATLAS-512")
 b1s = ceil(73 * sqrt(118 / 60))
@@ -237,9 +247,16 @@ b = row("submitted code", "ATLAS-512", 60, 73, 12, spec[4])
 f = row("kappa=118, beta2=17", "ATLAS-512", 118, 73, 17, spec[4])
 g = row(f"kappa=118, beta2=17, beta1={b1s}", "ATLAS-512", 118, b1s, 17, spec[4])
 h = row("kappa=118, beta2=17, beta1=472", "ATLAS-512", 118, 472, 17, spec[4], bounded=True)
+c = row(f"kappa=118, beta2=17, beta1={cut512k}", "ATLAS-512", 118, cut512k, 17, spec[4],
+        bounded=True)
+a1 = row(f"beta1={cut512} only (kappa=60)", "ATLAS-512", 60, cut512, 12, spec[4], bounded=True)
+a2 = row("beta1=240 only (kappa=60)", "ATLAS-512", 60, 240, 12, spec[4], bounded=True)
 ratio("kappa and beta2", b, f)
 ratio("kappa, beta2 and beta1 scaled by sqrt(118/60)", b, g)
+ratio("kappa, beta2 and beta1 at the tail cut (sign-15-7 and -8)", b, c)
 ratio("kappa, beta2 and beta1 = kappa*eta", b, h)
+ratio("beta1 at the tail cut only, kappa=60 (sign-15-7 alone)", b, a1)
+ratio("beta1 = kappa*eta only, kappa=60 (sign-15-7 alone)", b, a2)
 
 print("\n6. A larger gamma1 with beta1 = kappa*eta: signature bytes against Event1")
 print("   (all other values held; q, zeta and zeta' are not re-derived)")

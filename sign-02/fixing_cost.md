@@ -7,7 +7,7 @@ Assessed: 2026-12-06
 ## Attacks considered
 
 - sign-02-1: A 512-bit unsalted message representative caps forgery security at 256 bits (Design, Confirmed)
-- sign-02-2: A shared bimodal sign leaks an equivalent BiT-128 signing key (Design, Confirmed)
+- sign-02-2: A shared bimodal sign leaks equivalent BiT-128 and BiT-256 signing keys (Design, Confirmed)
 - sign-02-3: Mask-seed collisions and an offline mask-seed search recover an equivalent BiT signing key (Design, Probable)
 
 ## Remediation

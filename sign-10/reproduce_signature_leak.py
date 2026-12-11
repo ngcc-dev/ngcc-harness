@@ -7,6 +7,8 @@ uses the signer's own secret S^-1 (validation only) to compute XY = S z:
 
   * Y_{n-1} = (S z)_{2n-1} equals exactly 1 whenever the scale-1 first attempt
     succeeds (b is monic, Y = scale^-1 b); a uniform preimage gives 1/(q-1).
+  * chi(l_{n-1}(X)) = +1 in every signature, l_{n-1}(X) = 2 a_{n-1} X_{n-1} +
+    b_{n-1}(X_0..X_{n-2}): the last level returns its principal root at once.
   * chi(2 a_0 X_0) = +1 in every signature (principal square root first, and the
     -root subtree mirrors the +root subtree at level 0).
 
@@ -27,7 +29,7 @@ import time
 from pathlib import Path
 
 ID = "sign-10-4"
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(os.environ.get("NGCC_ROOT") or Path(__file__).resolve().parent.parent).resolve()
 CAND = ROOT / "sign-10"
 REF = CAND / "Implementations and Test_Vectors/Implementations/Reference_Implementation"
 U8, ULL = ctypes.c_ubyte, ctypes.c_ulonglong
@@ -86,6 +88,7 @@ def source_check():
         "scale 1 first": r"fe_t scale = 1;\s*\n\s*if \(sc != 0 && random_nonzero_fe\(&scale\)",
         "principal root first": r"root = f_sqrt\(delta\);\s*\n\s*x\[i\] = f_mul\(f_sub\(root, b\), inv2a\);",
         "sqrt = d^((q+1)/4)": r"return f_pow\(a, \(P \+ 1u\) / 4u\);",
+        "leaf keeps first root": r"if \(i \+ 1 == FACTO_N \|\| invert_Q_rec\(",
     }
     for t in trees:
         s = t.read_text(errors="replace")
@@ -116,7 +119,9 @@ def secret_forms(sk, n, m, q):
     S = [row[V:] for row in M]
     qoff = 2 * (V * V + D * m + (D - m) * D)  # Sinv, U, K, then the Q coefficients
     a0 = fe(qoff)
-    return S, a0
+    pos = qoff // 2 + (n - 1) * n * (n + 1) // 6  # q_offset(n-1): a_{n-1}, then b_{n-1,u}
+    leaf = [2 * fe(2 * pos) % q] + [fe(2 * (pos + 1 + u)) for u in range(n - 1)]
+    return S, a0, leaf
 
 
 def chi(x, q):
@@ -130,8 +135,9 @@ def run_level(level, N):
     lib = Lib(path, b"ngcc-sign-10-4-" + str(level).encode())
     _, sk_ctl = lib.keygen()  # unrelated key: control secret forms
     pk, sk = lib.keygen()
-    S, a0 = secret_forms(sk, n, m, q)
-    Sc, a0c = secret_forms(sk_ctl, n, m, q)
+    S, a0, lf = secret_forms(sk, n, m, q)
+    Sc, a0c, lfc = secret_forms(sk_ctl, n, m, q)
+    leafval = lambda f, X: (f[0] * X[n - 1] + sum(c * X[u] for u, c in enumerate(f[1:]))) % q
     r = [random.Random(level).randrange(q) for _ in range(V)]
     cnt = collections.Counter()
     mut_acc = 0
@@ -158,6 +164,8 @@ def run_level(level, N):
         cnt["chi"] += chi(2 * a0 * XY[0], q)
         cnt["ctlkey Y==1"] += XYc[V - 1] == 1
         cnt["ctlkey chi"] += chi(2 * a0c * XYc[0], q)
+        cnt["leaf"] += chi(leafval(lf, XY), q)
+        cnt["ctlkey leaf"] += chi(leafval(lfc, XYc), q)
         cnt["r.z==1"] += rz == 1
         cnt["chi(r.z)"] += chi(rz, q)
     ok = cnt["ok"]
@@ -165,10 +173,12 @@ def run_level(level, N):
           f"mutated/changed-message accepted {mut_acc}/40")
     print(f"  secret (S z)_(2n-1) == 1: {cnt['Y==1']}/{ok} = {cnt['Y==1']/ok:.4f}  (uniform 1/(q-1) = {1/(q-1):.2e})")
     print(f"  secret chi(2 a0 (S z)_0) = +1: {cnt['chi']}/{ok}")
+    print(f"  secret chi(l_(n-1)(S z)) = +1 (last level): {cnt['leaf']}/{ok}; unrelated key's form: {cnt['ctlkey leaf']}/{ok}")
     print(f"  control, unrelated key's forms: Y==1 {cnt['ctlkey Y==1']}/{ok}, chi=+1 {cnt['ctlkey chi']}/{ok}")
     print(f"  control, random public form r: r.z==1 {cnt['r.z==1']}/{ok}, chi(r.z)=+1 {cnt['chi(r.z)']}/{ok}")
     controls = (mut_acc == 0 and cnt["ctlkey Y==1"] <= 1 and cnt["r.z==1"] <= 1
-                and 0.3 * ok < cnt["ctlkey chi"] < 0.7 * ok and 0.3 * ok < cnt["chi(r.z)"] < 0.7 * ok)
+                and 0.3 * ok < cnt["ctlkey chi"] < 0.7 * ok and 0.3 * ok < cnt["chi(r.z)"] < 0.7 * ok
+                and 0.3 * ok < cnt["ctlkey leaf"] < 0.7 * ok)
     return ok, cnt, controls
 
 
@@ -184,14 +194,14 @@ def main():
         ok, cnt, c = run_level(lv, N)
         ctl &= c
         # chi invariant in every signature at every level (chance 2^-ok)
-        leak &= cnt["chi"] == ok
+        leak &= cnt["chi"] == ok and cnt["leaf"] == ok
         # fixed-value hits far above 1/(q-1): at 128 require >= 1% of signatures
         if lv == 128:
             leak &= cnt["Y==1"] >= 0.01 * ok
     print(f"runtime {time.time() - t0:.1f} s")
     if leak and ctl:
         print(f"CONFIRMED {ID}: honest Facto-DSA signatures fix secret linear-form values "
-              f"(chi(2a0 X0)=+1 in every signature at 128/256/512; (Sz)_(2n-1)=1 far above 1/(q-1)); "
+              f"(chi(2a0 X0)=+1 and chi(l_(n-1))=+1 in every signature at 128/256/512; (Sz)_(2n-1)=1 far above 1/(q-1)); "
               f"source path present in all {ntrees} trees; controls clean")
         sys.exit(0)
     print(f"NOT CONFIRMED {ID}: leak={leak} controls={ctl}")

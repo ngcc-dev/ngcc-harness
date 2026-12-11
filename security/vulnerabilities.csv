@@ -500,7 +500,7 @@ sign-01-11;Confirmed;runtime;Verification leaks memory on rejection and reads pa
 sign-01-12;Confirmed;runtime;AVX2 signing and verification read past correctly sized keys
 sign-01-13;Confirmed;runtime;AVX2 key generation writes past exactly sized keys, and its NTT tables are not 32-byte aligned
 sign-02-1;Confirmed;static;A 512-bit unsalted message representative caps forgery security at 256 bits
-sign-02-2;Confirmed;runtime;A shared bimodal sign leaks an equivalent BiT-128 signing key
+sign-02-2;Confirmed;runtime;A shared bimodal sign leaks equivalent BiT-128 and BiT-256 signing keys
 sign-02-3;Probable;runtime;Mask-seed collisions and an offline mask-seed search recover an equivalent BiT signing key
 sign-02-4;Confirmed;runtime;BiT-512 hint bytes have several accepted encodings
 sign-02-5;Confirmed;runtime;A failed digest allocation leaves the previous digest in the verifier
@@ -526,6 +526,7 @@ sign-05-6;Confirmed;static;The specified SM4th-EM relation omits the public outp
 sign-05-7;Confirmed;runtime;Verification keeps per-call scratch buffers in file-scope caches and fails under concurrent calls
 sign-05-8;Confirmed;runtime;A failed buffer allocation drops the message, so a signature on the empty message verifies for long messages
 sign-05-9;Confirmed;runtime;The third challenge reserves no bit for the degree-d QuickSilver check, so a key-free forgery costs 2^(λF − log2 d) hash calls
+sign-05-10;Probable;runtime;The VOLEHash pad reuses the second QuickSilver mask, so each degree-3 signature exposes λF bits of a cubic function of the witness
 sign-06-1;Confirmed;static;The implemented message representative caps forgery security at 256 bits
 sign-06-2;Confirmed;runtime+static;The implementation expands the entire key pair from a 256-bit root
 sign-06-3;Confirmed;runtime;Rejected signatures leak heap memory without bound
@@ -540,7 +541,7 @@ sign-06-11;Confirmed;static;Proposition 1's printed probability has the wrong si
 sign-06-12;Confirmed;review;The code rounds the public key and splits high bits differently from the specified Comp, Decomp and Split
 sign-07-1;Confirmed;runtime;Trivial signature malleability violates SUF-CMA
 sign-07-2;Confirmed;runtime;Verifier challenge-sign blindness enables universal forgery
-sign-07-3;Confirmed;review;Compressed signatures enable practical equivalent-key recovery and forgery
+sign-07-3;Confirmed;runtime;Compressed signatures enable practical equivalent-key recovery and forgery
 sign-07-4;Confirmed;runtime+static;A missing nonce collapses every secret and error polynomial to one value
 sign-07-5;Confirmed;runtime;32-bit message lengths give long-message forgeries
 sign-07-6;Probable;runtime;Signing masks use only half of the mask seed, and about 2^65 CS-128 signatures give the signing key
@@ -704,6 +705,7 @@ sign-24-5;Confirmed;runtime;Signature deserialization under-checks the length an
 sign-24-6;Confirmed;runtime;Verification uses static workspaces and fails, crashes or accepts an altered message under concurrent calls
 sign-24-7;Confirmed;runtime;Rejected signatures leave verifier threads unjoined, leaking their stacks and crashing the verifier under load
 sign-24-8;Confirmed;runtime;The degree-6 regularity check has no margin at ιτ = λ, so Sigurd-256 and -512 forgeries cost less than their targets
+sign-24-9;Confirmed;runtime;The single-code commitment pads Sigurd-128 and -512 with only Q_VC random coefficients, so a few signatures reveal the witness
 sign-25-1;Confirmed;runtime;Verifier verdict is decided by stale stack contents
 sign-25-2;Lead;review;Isogeny prime sizing relies on the former square-root attack cost
 sign-25-3;Confirmed;runtime;Detached compact challenge enables one-query message-retargeting forgeries
