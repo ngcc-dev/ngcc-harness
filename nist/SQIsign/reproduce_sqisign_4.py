@@ -71,6 +71,9 @@ def main() -> int:
     model = json.loads(
         (DATA / "validation-results/cost_model2.json").read_text()
     )
+    fp2_gates = json.loads(
+        (DATA / "model-data/fp2_gates.json").read_text()
+    )
     rows = []
     numeric_checks = []
     for name, expected in EXPECTED.items():
@@ -107,6 +110,63 @@ def main() -> int:
             "log2_p_squared_cap_range": logp2_cap,
             "w_to_one_third_charged_range": cbrt,
         })
+
+    # Direct Boolean-gate pricing of Jao-Mamah (ePrint 2026/3138) on p324_3:
+    # TorusSplit uses 2 * floor(log2 p) = 650 degree-d polynomial squarings (>= 650 Fp2 muls/entry);
+    # Table 4 l=2 known-parent-root floor uses one (p + 1)/4 = 3 * 2^322 sqrt across 2 roots (161 squarings/entry).
+    p324 = 3 * (1 << 324) - 1
+    p324_gates = fp2_gates["p324_3"]
+    p324_rows = model["p324_3"]["rows"]
+    torus_squarings = 2 * (p324.bit_length() - 1)
+    torus_per_kara = math.log2(torus_squarings) + p324_gates["fp2_mul_gates_log2"]
+    torus_per_and = math.log2(torus_squarings) + p324_gates["fp2_mul_and_floor_log2"]
+
+    def with_precomp(work_log2: float, log2_b: float) -> float:
+        pre_log2 = 4.0 * log2_b - math.log2(4.0 * log2_b * math.log(2.0))
+        hi, lo = max(work_log2, pre_log2), min(work_log2, pre_log2)
+        return hi + math.log2(1.0 + 2.0 ** (lo - hi))
+
+    cap_nopre = select(p324_rows, "spec", "cap", False)
+    cap_pre = select(p324_rows, "spec", "cap", True)
+    free_nopre = select(p324_rows, "gate1", "free", False)
+    free_pre = select(p324_rows, "spec", "free", True)
+
+    torus_cap_kara = (
+        cap_nopre["log2T_entries"] + torus_per_kara,
+        with_precomp(cap_pre["log2T_entries"] + torus_per_kara, cap_pre["log2B"]),
+    )
+    torus_cap_and = (
+        cap_nopre["log2T_entries"] + torus_per_and,
+        with_precomp(cap_pre["log2T_entries"] + torus_per_and, cap_pre["log2B"]),
+    )
+    torus_free_kara = (
+        free_nopre["log2T_entries"] + torus_per_kara,
+        with_precomp(free_pre["log2T_entries"] + torus_per_kara, free_pre["log2B"]),
+    )
+    torus_free_and = (
+        free_nopre["log2T_entries"] + torus_per_and,
+        with_precomp(free_pre["log2T_entries"] + torus_per_and, free_pre["log2B"]),
+    )
+    # Single-sqrt floor at l=2 (2 roots per sqrt; (p+1)/4 = 3*2^322 -> 322 squarings -> 161 per root):
+    # lower end charges 1 Fp Karatsuba mul + Montgomery reduction (25*n_bits gates); upper end charges 1 Fp2 mul.
+    n_bits_324 = p324_gates["n_bits"]
+    fp_mul_kara_log2 = math.log2(2.0 ** p324_gates["int_mul_karatsuba_log2"] + 25.0 * n_bits_324)
+    l2_sqrt_per_low = math.log2(161.0) + fp_mul_kara_log2
+    l2_sqrt_per_high = math.log2(161.0) + p324_gates["fp2_mul_gates_log2"]
+    l2_sqrt_cap_range = (
+        cap_nopre["log2T_entries"] + l2_sqrt_per_low,
+        with_precomp(cap_pre["log2T_entries"] + l2_sqrt_per_high, cap_pre["log2B"]),
+    )
+    jao_mamah_p324_3 = {
+        "torus_squarings": torus_squarings,
+        "torus_per_entry_karatsuba_log2": torus_per_kara,
+        "torus_per_entry_and_floor_log2": torus_per_and,
+        "torus_cap_karatsuba_range": list(torus_cap_kara),
+        "torus_cap_and_floor_range": list(torus_cap_and),
+        "torus_free_karatsuba_range": list(torus_free_kara),
+        "torus_free_and_floor_range": list(torus_free_and),
+        "l2_single_sqrt_cap_range": list(l2_sqrt_cap_range),
+    }
 
     lattice = [json.loads((DATA / f"validation-results/an_{name}.json").read_text())
                for name in TARGETS]
@@ -155,11 +215,25 @@ def main() -> int:
         "level_v_end_to_end_not_claimed": not (
             DATA / "validation-results/val_p664_17.jsonl"
         ).exists(),
+        "jao_mamah_p324_3_torus_and_l2_bounds": (
+            torus_squarings == 650
+            and close(torus_per_kara, 29.12)
+            and close(torus_per_and, 25.98)
+            and all(close(v, w) for v, w in zip(torus_cap_kara, (152.62, 152.72)))
+            and all(close(v, w) for v, w in zip(torus_cap_and, (149.49, 149.58)))
+            and all(close(v, w) for v, w in zip(torus_free_kara, (138.76, 139.99)))
+            and all(close(v, w) for v, w in zip(torus_free_and, (135.63, 136.85)))
+            and all(close(v, w) for v, w in zip(l2_sqrt_cap_range, (149.02, 150.70)))
+            and min(torus_cap_and) > TARGETS["p324_3"]
+            and min(l2_sqrt_cap_range) > TARGETS["p324_3"]
+            and max(torus_free_kara) < TARGETS["p324_3"]
+        ),
     }
     result = {
         "finding": "SQIsign-4",
         "evidence": "validated finite-size cost model; not a full-scale attack",
         "parameter_sets": rows,
+        "jao_mamah_p324_3": jao_mamah_p324_3,
         "success_model_max_delta_bits": max(success_deltas),
         "checks": checks,
         "status": "PASS" if all(checks.values()) else "FAIL",

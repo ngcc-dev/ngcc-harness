@@ -2006,6 +2006,21 @@ run_target sign-07 "sign-07-3 higher sets" sh sign-07/reproduce_compressed_leak_
 run_target sign-22 "sign-22-4 all levels" sh sign-22/reproduce_closed_form_all_levels.sh
 run_target sign-15 "sign-15-7 ATLAS-256 and -512" sh sign-15/reproduce_atlas256_mask_leak.sh
 
+echo "== 2026-12-11: GitHub issues #186-#189 and the SQIsign variants =="
+run_target sign-10 "sign-10-3 sign-10-7" sh sign-10/reproduce_projective_targets.sh
+run_target sign-14 sign-14-10 sh sign-14/reproduce_lynx160_null_branch.sh
+run_target sign-25 sign-25-7 sh sign-25/reproduce_secret_norm_arith.sh
+run_target sign-26 sign-26-8 sh sign-26/reproduce_secret_ideal_hnf.sh
+run_target sign-27 sign-27-8 python3 -B sign-27/reproduce_commitment_replacement_bound.py
+run_target sign-27 sign-27-9 sh sign-27/reproduce_aux_basis_aliases.sh
+run_target sign-27 sign-27-10 sh sign-27/reproduce_secret_norm_inverse.sh
+run_target sign-25 sign-25-8 python3 -B sign-25/reproduce_public_key_loop.py
+run_target sign-25 sign-25-9 sh sign-25/reproduce_hint_fallback.sh
+run_target sign-27 "sign-27-1 crafted curves" sh sign-27/reproduce_crafted_curve_hang.sh
+run_target sign-26 sign-26-9 sh sign-26/reproduce_condition_a.sh
+run_target sign-26 sign-26-10 sh sign-26/reproduce_kernel_rule.sh
+run_target sign-26 sign-26-11 sh sign-26/reproduce_signing_sigfpe.sh
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"

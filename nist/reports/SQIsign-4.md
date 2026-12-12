@@ -7,8 +7,8 @@ Affected: On-Ramp Round 3 p324_3, p500_27, and p664_17 concrete-security claims
 Discovery: Hard
 Exploitation: Validated finite-size cost model with exponential memory; no full-scale attack at the claimed cost
 Remediation: Architectural
-Credit: Original attack by Benjamin Wesolowski; conjugate-isogeny lattice analysis by Yves Aubry, Roger Oyono, and Christelle Vincent; unconditional asymptotic analyses by Yi Ouyang, Wei Wei, Zheng Xu, and Jose Luis Delgado; finite-size validation and On-Ramp evaluation by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
-Date: 2026-10-18
+Credit: Original attack by Benjamin Wesolowski; conjugate-isogeny lattice analysis by Yves Aubry, Roger Oyono, and Christelle Vincent; unconditional asymptotic analyses by Yi Ouyang, Wei Wei, Zheng Xu, and Jose Luis Delgado; claw-search root-finding acceleration by David Jao and Maher Mamah; finite-size validation and On-Ramp evaluation by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
+Date: 2026-12-11
 
 SQIsign's pinned [specification](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/sqisign_specification.pdf) incorporates the
 `p^(1/3+o(1))` supersingular endomorphism-ring attack. Section 1.1 (physical
@@ -108,6 +108,51 @@ Van Oorschot--Wiener collision search is at least 16 bits slower in the
 reviewed model. Pollard rho, dissection and asymmetric degree sets give no
 improvement. The optimistic quantum attacks also remain above their NIST
 depth-limited benchmarks.
+
+## Concrete root-finding acceleration on p324_3
+
+Jao and Mamah ([ePrint 2026/3138](https://eprint.iacr.org/2026/3138)) accelerate
+modular-polynomial list construction by processing primes `l <= B` in decreasing
+order, dividing out known parent roots with closed-form radicals at `l = 2, 3`
+(Table 4), and introducing `TorusSplit` (Algorithm 1, Theorem 2) for primes
+`p = f * 2^e - 1`. Their Table 8 reports a 3.6--5.7-bit algorithmic reduction in
+list-construction cost on `p324_3` (7.3--9.4 bits including word-size arithmetic
+gains, plus roughly 2 bits from closed forms). That delta cannot be subtracted
+from the 150.69-bit capped row above: Table 8 benchmarks a single list
+construction against FLINT Cantor--Zassenhaus at an unoptimized textbook point
+(`B = 147`, `X = 2.2 * 10^17`, `|L| = 5.1 * 10^27 ~ 2^92.04`, exceeding the
+`2^80` cap by 12 bits), whereas 150.69 already optimizes `(B, X)` under the
+`w = 2^80` cap (`log2 B = 36.75`, `log2 X = 40.25`) and already replaces full
+Cantor--Zassenhaus root-finding with Remark 8.2.1's `2^27.09`-gate lower bound.
+
+Pricing `TorusSplit` directly in our Boolean-gate model (`fp2_gates.json` and
+`cost_model2.json`) on `p324_3` (`p = 3 * 2^324 - 1`) gives a consistent
+comparison. `TorusSplit` performs `2 * floor(log2 p) = 650` polynomial squarings
+modulo a degree-`d` polynomial to split `d` roots, requiring at least 650
+`Fp2` multiplications/squarings per generated root (`>= 2^29.12` Karatsuba
+gates/entry, or `2^25.98` under the AND-only floor):
+
+- At the `w = 2^80` memory cap (`2^123.51` to `2^123.60` expected generated
+  entries without/with modular-polynomial precomputation), `TorusSplit` costs
+  **152.62--152.72 gates** (149.49--149.58 AND-only). Even an optimistic floor
+  assigning every entry Table 4's cheapest closed-form case (`l = 2` with a
+  known parent root: two roots from one `(p + 1)/4 = 3 * 2^322` exponentiation,
+  `161` `Fp` to `161` `Fp2` Karatsuba squarings/multiplications =
+  `2^25.51--2^27.10` gates/entry) gives **149.02--150.70 gates** at the cap.
+- In free memory (`2^109.64` to `2^110.87` expected entries), `TorusSplit` costs
+  **138.76--139.99 gates** (135.63--136.85 AND-only).
+
+Two conclusions follow. First, at the `w = 2^80` cap, concrete root-finding
+costs stay comfortably above 143 bits (and Panny, Rueger, Sferlazza, and
+Udovenko, [ePrint 2026/1823](https://eprint.iacr.org/2026/1823), Remark 1.2,
+observe that charging `O(m^(1/2))` 2D-mesh access latency on a table of size
+`m = p^(1/3+o(1))` pushes Wesolowski's time complexity back to `p^(1/2+o(1))`),
+whereas in the free-memory RAM model concrete root-finding now reaches
+Remark 8.2.1's 137.50-bit regime with almost no polylogarithmic slack left.
+Second, `TorusSplit` directly exploits `p = f * 2^e - 1` via the smooth
+norm-one torus order `p + 1 = 3 * 2^324`, qualifying §8.3's statement
+(physical p. 109) that the special prime shape only speeds up `Fp2` arithmetic
+without affecting endomorphism-ring attack algorithms.
 
 ## Classification and reproduction
 

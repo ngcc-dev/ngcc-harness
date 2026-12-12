@@ -132,8 +132,8 @@ Agreements.
   TORSION_3POWER_BYTES + 2)` — i.e. Eaux ‖ Mrsp(2×2 mod 2^e1) ‖ chl ‖ nrsp ‖ v —
   reproduces 150 / 218 / 293 / 593, matching §8.1 Table 1 at every level. The
   signature layout is exactly Alg. 27's return tuple.
-- The FSwA abort loop of Alg. 27 lines 1–11 is present; verification performs
-  both §4.5 checks (hash equality and K3' ≠ O).
+- The FSwA abort loop of Alg. 27 lines 1–11 is present. Verification performs
+  the hash-equality check of §4.5 but not condition (a), K3' ≠ O (sign-26-9).
 
 **Discrepancy 1 (real deviation, all four levels) — secret-key encoding.**
 `src/SQIsign2D-lvl3/src/precomp/ref/lvl3/include/encoded_sizes.h:15-16` reads:

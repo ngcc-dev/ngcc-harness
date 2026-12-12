@@ -22,8 +22,8 @@ All of them follow the same conventions:
   BAG-Piglet-256 one.
 
 Run times are for the default command, measured on 2026-11-23 or 2026-11-24
-on a 28-core x86-64 machine, or for helpers added from 2026-12-11 on a 14-core
-one, unless marked as stated by the helper.
+on a 28-core x86-64 machine, or for helpers added on 2026-12-11 on a 14-core
+or 28-core one, unless marked as stated by the helper.
 
 | Helper | Prints | Run time |
 |---|---|---|
@@ -58,6 +58,7 @@ one, unless marked as stated by the helper.
 | `sign-04/fixing_cost_encoding_count.py` | sign-04-1: constant-sum encoding counts and encoder work for the 160-bit CEDRUS-alpha sets | under 1 s |
 | `sign-05/fixing_cost_counts.py` | Chinith signature-size control and Vistrutith multiplication counts; for sign-05-1 and sign-05-9, the BAVC.Open acceptance (Monte Carlo, with the exact mean opening), expected chall3 attempts, SM3 compressions per attempt and per signature with the longer chall3 output counted as an ideal XOF (as-built `pseudoXOF` counts for context), hash shares from Figs. 5 to 9 and Tables 19 and 20, and signing changes with ã0 and with λF + ⌈log2 d⌉ chall3 bits | 68 s |
 | `sign-07/fixing_cost_challenge_weight.py` | sign-07-2: CS challenge weights and the repetition count of Theorem 3.2 | 29 s |
+| `sign-10/fixing_cost_projective_targets.py` | sign-10-3: Facto-DSA size control; 50% collision costs for equal targets and for targets equal up to a scalar; salt lengths by the note's rule at 2^64 and 2^80 signing queries; the cost of placing a target of the forger's own on a signed line; the smallest wider target spaces with the n they need, and a lower bound on the messages that cannot be signed at s = 0; sizes for the GitHub issue #186 proposals | under 1 s |
 | `sign-11/fixing_cost_grinding.py` | sign-11-1: FlexTree signature sizes, forced-pruning acceptance probabilities and hash-call counts | 5 min |
 | `sign-12/fixing_cost_grinding.py` | sign-12-9: Galas signature-size control, a check of the opening model against the 80 KAT signatures, sampled BAVC opening rates and expected HFS3 grinding attempts with chall3 two bits longer, SM3 compressions per attempt and per signature, QuickSilver prover multiplications and the operation totals of reference signing, with Table 10 as context | about 1 min |
 | `sign-13/fixing_cost_keccak_count.py` | GreatWall signature-size control and Keccak-f[1600] calls per signature at a 1024-bit capacity; sign-13-9: opening-acceptance probabilities sampled with a fixed seed, expected chall3 hash calls with one more zero bit (and at 128s with T_open raised), Keccak-f and AES work of reference signing in all eight sets, and the grinding shares of the Table 11 signing times | 38 s |
