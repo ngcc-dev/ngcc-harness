@@ -7,8 +7,13 @@ Affected: Key generation and signing in all 18 Reference_Implementation director
 Discovery: Trivial
 Exploitation: Residue witness: after crypto_sign_keypair and crypto_sign return, the dead stack holds the 48-byte secret keypair seed and the entire expanded_SK struct (sk_seed, T12, F12, and F21), from which fresh-message signatures can be generated; reading the residue requires an in-process memory-disclosure primitive
 Remediation: Local
-Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
+Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; independent report of Reference_Implementation compact-key stack residue by Freeman Slaughter
 Date: 2026-12-11
+
+Freeman Slaughter independently reported the `Reference_Implementation`
+`expanded_SK` compact-key stack residue (`snova_ref.c:765-770`, where dummy
+`sk_expand` copies all 96 bytes of `sk` into the head of `skx_d`) on 11 December
+2026.
 
 ## Defect
 
@@ -25,8 +30,10 @@ NIST API wrapper
   (`sign.c:41` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/sign.c#L41`);
   `154,752..636,096` bytes across the 18 `Optimized_Implementation` sets and
   `181,536..682,296` bytes across the 18 `Reference_Implementation` sets),
-  expands or copies the secret key via `SNOVA_NAMESPACE(sk_expand)`, signs, and
-  returns without wiping `skx_d`.
+  expands or copies the secret key via `SNOVA_NAMESPACE(sk_expand)` (in
+  `snova_ref.c:765-770` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L765`),
+  dummy `sk_expand` copies the entire 96-byte compact `sk` contiguously into the
+  start of `skx_d`), signs, and returns without wiping `skx_d`.
 - Inside the underlying key-generation and signing functions, stack-allocated
   secret trapdoor and vinegar buffers — `T12` and `F12`/`F21` in
   `snova_ref.c:674,783` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L674`),

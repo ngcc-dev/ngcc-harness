@@ -7,8 +7,8 @@ Affected: p324_3, p500_27, and p664_17
 Discovery: Moderate
 Exploitation: Trivial derivation of a second signature on an already signed message; no fresh-message forgery
 Remediation: Architectural
-Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
-Date: 2026-10-18
+Credit: Prior Round-2 M/-M matrix sign malleability and auxiliary-isogeny freedom analysis by Dustin Ray (ePrint 2026/1305 and SQISign/the-sqisign#18, with terminal small-prime rerouting noted by Luca De Feo); Round-3 fixed-surface 64-matrix, basis-hint, and -A encoding witnesses by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
+Date: 2026-12-12
 
 All three submitted parameter sets accept at least 64 distinct encodings of the
 response matrix as valid signatures for the same public key and message. The
@@ -54,10 +54,39 @@ The encoding and verification path matches the specification:
   `verify.c:156` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/verify.c#L156`).
 
 The accepted witnesses pass the range and `M`/`-M` normalization test; this is
-not an ignored-byte or decoder-length bug. The verifier also requires only that
-a supplied hint decode to a valid torsion basis and does not enforce the
-specification's normalized Montgomery representative for `Eaux`. These are
-format-level freedoms in the response representation.
+not an ignored-byte or decoder-length bug. Specifically, `matrix_scalar_application_even_basis`
+(`verify.c:76-90` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/verify.c#L76`))
+computes only the two independent Montgomery `x`-only points `R = [a]P + [b]Q`
+and `S = [c]P + [d]Q` (not `R - S`), so all four column-sign choices `(±R, ±S)`
+yield identical Kummer kernel inputs `(x(R), x(S))` while `NormalizeMatrix`
+quotients out only simultaneous `+M` versus `-M`. Transmitting `M_chl` modulo
+`2^(RESPONSE_BITS + 2)` (`HD_EXTRA_TORSION = 2`) for a `RESPONSE_BITS`-step
+theta chain adds the 16 top-bit choices and the `1 + 2^RESPONSE_BITS` column
+scaling. The verifier also requires only that a supplied hint decode to a valid
+torsion basis and does not enforce the specification's normalized Montgomery
+representative for `Eaux`. All of these format-level freedoms hold on every
+signature with the auxiliary isogeny fixed.
+
+Prior work analyzed two-dimensional SQIsign malleability from the complementary
+global-sign and auxiliary-replacement angles. Against Round 2 SQIsign (which
+lacked `NormalizeMatrix`), Dustin Ray reported global `M_chl` versus `-M_chl`
+malleability across Levels I, III, and V and proposed lexicographic `{M, -M}`
+canonicalization in July 2026
+([SQISign/the-sqisign#18](https://github.com/SQISign/the-sqisign/issues/18);
+[ePrint 2026/1305](https://eprint.iacr.org/2026/1305) §3), matching the rule
+adopted in Round 3 Algorithm 3.10. Following an observation by Luca De Feo in
+[SQISign/the-sqisign#18](https://github.com/SQISign/the-sqisign/issues/18),
+Ray ([ePrint 2026/1305](https://eprint.iacr.org/2026/1305) §§4–7) further showed
+that even if fixed-surface matrix encodings are canonicalized, whenever a small
+prime `ell` divides the auxiliary degree `2^e_rsp - q` (which holds for most odd
+integers), a third party without the secret key can backtrack the terminal
+`ell`-isogeny step from `Eaux`, invert `ell` on the `2^e_rsp`-torsion images,
+re-extend along a distinct `ell`-isogeny to a non-isomorphic curve `Eaux''`
+(`j(Eaux'') != j(Eaux)`), and recompute `M_chl''` publicly in `O(ell)`
+`ell`-isogenies plus one theta chain — while hashing `Eaux` into the
+Fiat–Shamir challenge is blocked by the signing dependency order without a
+protocol redesign. Tightening format checks on `(M_chl, hint_aux, hint_chl, Eaux)`
+alone therefore cannot make SQIsign strongly unforgeable.
 
 Run:
 

@@ -140,7 +140,7 @@ class DispatcherTests(unittest.TestCase):
             self.assertTrue(target.is_dir())
             self.assertEqual(marker.read_text(encoding="utf-8"), "keep\n")
 
-    def test_sync_rejects_imported_untracked_input(self) -> None:
+    def test_sync_require_clean_rejects_imported_untracked_input(self) -> None:
         manifest = [{
             "SourcePath": "SQIsign/analysis/ignored.py",
             "SourceSHA256": "0" * 64,
@@ -152,8 +152,8 @@ class DispatcherTests(unittest.TestCase):
         )
         with mock.patch.object(SYNC.subprocess, "run", return_value=tracked):
             with self.assertRaisesRegex(SystemExit, "refusing untracked publication input"):
-                SYNC.validate_tracked_inputs(Path("/source"), manifest, False)
-            SYNC.validate_tracked_inputs(Path("/source"), manifest, True)
+                SYNC.validate_tracked_inputs(Path("/source"), manifest, True)
+            SYNC.validate_tracked_inputs(Path("/source"), manifest, False)
 
     def test_snova_children_use_isolated_python(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

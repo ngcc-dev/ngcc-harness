@@ -100,7 +100,10 @@ PREREQUISITES = {
     "SNOVA-13": "Python 3; C compiler; optional ThreadSanitizer",
     "SNOVA-14": "Python 3; C compiler",
     "SNOVA-15": "Python 3; C compiler; optional x86-64 CPU with AVX2 and objdump",
-    "SNOVA-16": "Python 3; C compiler",
+    "SNOVA-16": "Python 3; C compiler; optional x86-64 CPU with AVX2",
+    "SNOVA-17": "Python 3; C compiler",
+    "SNOVA-18": "Python 3; C compiler; optional x86-64 CPU with AVX2",
+    "SNOVA-19": "Python 3; C compiler; optional x86-64 CPU with AVX2",
     "SQIsign-7": "Python 3; C compiler; make; ThreadSanitizer; optional pdftotext",
     "SQIsign-8": "Python 3; C compiler; make",
     "SQIsign-9": "Python 3; C compiler; make; optional pdftotext",
@@ -312,10 +315,10 @@ def source_state(source: Path) -> tuple[str, str]:
 
 
 def validate_tracked_inputs(
-    source: Path, manifest: list[dict[str, str]], allow_dirty: bool
+    source: Path, manifest: list[dict[str, str]], require_clean: bool
 ) -> None:
-    """Require revision-backed inputs unless publishing a reviewed dirty tree."""
-    if allow_dirty:
+    """With --require-clean, refuse imported inputs that Git does not track."""
+    if not require_clean:
         return
     try:
         result = subprocess.run(
@@ -739,22 +742,28 @@ def main() -> int:
     parser.add_argument("source", type=Path, help="private analysis checkout")
     parser.add_argument("--check", action="store_true", help="compare without writing")
     parser.add_argument(
-        "--allow-dirty", action="store_true",
-        help="explicitly publish a reviewed dirty worktree; snapshot remains content-addressed",
+        "--require-clean", action="store_true",
+        help="refuse a source worktree with uncommitted or untracked changes",
     )
+    # Uncommitted changes are published by default; the old opt-in is accepted and ignored.
+    parser.add_argument("--allow-dirty", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     source = args.source.resolve()
     revision_before, status_before = source_state(source)
-    if status_before and not args.allow_dirty:
-        raise SystemExit(
-            "source worktree or index is dirty; commit it first or pass --allow-dirty "
-            "only for an intentionally reviewed content-addressed snapshot"
+    if status_before:
+        if args.require_clean:
+            raise SystemExit(
+                "source worktree or index is dirty; commit it first or omit --require-clean"
+            )
+        print(
+            f"NIST publication sync: source has {len(status_before.splitlines())} uncommitted "
+            "change(s); using the working tree as it stands"
         )
     outputs, manifest = desired_outputs(source)
     held = len(withheld_ids(source))
     if held:
         print(f"NIST publication sync: {held} registered report(s) withheld from publication")
-    validate_tracked_inputs(source, manifest, args.allow_dirty)
+    validate_tracked_inputs(source, manifest, args.require_clean)
     revision_after, status_after = source_state(source)
     if revision_after != revision_before or status_after != status_before:
         raise SystemExit("source Git state changed while the publication snapshot was generated")

@@ -1,6 +1,6 @@
 PRIVATE_SOURCE ?= ../../nist-analysis
-ALLOW_DIRTY ?= 0
-SYNC_DIRTY_FLAG = $(if $(filter 1 yes true,$(ALLOW_DIRTY)),--allow-dirty,)
+REQUIRE_CLEAN ?= 0
+SYNC_CLEAN_FLAG = $(if $(filter 1 yes true,$(REQUIRE_CLEAN)),--require-clean,)
 
 .PHONY: all check sync check-sync fetch reproduce clean
 
@@ -11,10 +11,10 @@ check:
 	python3 tools/test_reproduce.py
 
 sync:
-	python3 tools/sync.py $(SYNC_DIRTY_FLAG) "$(PRIVATE_SOURCE)"
+	python3 tools/sync.py $(SYNC_CLEAN_FLAG) "$(PRIVATE_SOURCE)"
 
 check-sync:
-	python3 tools/sync.py --check $(SYNC_DIRTY_FLAG) "$(PRIVATE_SOURCE)"
+	python3 tools/sync.py --check $(SYNC_CLEAN_FLAG) "$(PRIVATE_SOURCE)"
 
 fetch:
 	python3 tools/fetch_submissions.py

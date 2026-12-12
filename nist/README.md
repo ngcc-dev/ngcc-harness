@@ -80,14 +80,14 @@ make -C nist sync PRIVATE_SOURCE=/path/to/analysis-checkout
 make -C nist check-sync PRIVATE_SOURCE=/path/to/analysis-checkout
 ```
 
-An intentionally reviewed but uncommitted worktree, including reviewed new
-files, requires an explicit opt-in. That snapshot pins the complete imported
-input tree by content and makes no claim that it matches the source checkout's
-`HEAD`:
+The sync reads the worktree as it stands, including uncommitted changes and
+new files. The snapshot pins the complete imported input tree by content and
+makes no claim that it matches the source checkout's `HEAD`. To refuse a
+worktree with uncommitted changes, add `REQUIRE_CLEAN=1`:
 
 ```sh
-make -C nist sync PRIVATE_SOURCE=/path/to/analysis-checkout ALLOW_DIRTY=1
-make -C nist check-sync PRIVATE_SOURCE=/path/to/analysis-checkout ALLOW_DIRTY=1
+make -C nist sync PRIVATE_SOURCE=/path/to/analysis-checkout REQUIRE_CLEAN=1
+make -C nist check-sync PRIVATE_SOURCE=/path/to/analysis-checkout REQUIRE_CLEAN=1
 ```
 
 Research-source harvesting writes new logs and downloaded objects under the
