@@ -66,7 +66,7 @@ on each set:
 
 ## Classification and limits
 
-Low / Confirmed / Design: under security/methodology.md (`security/methodology.md`),
+Low / Confirmed / Design: under [the classification policy](https://github.com/ngcc-dev/ngcc-harness/blob/main/nist/classification.md),
 an efficient public transformation producing a distinct valid signature on an
 already signed message is Medium when it affects a submission's recommended
 parameter sets (as in [SQIsign-1](/nist/reports/SQIsign-1.html)), even when SUF-CMA

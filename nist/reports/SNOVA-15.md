@@ -103,7 +103,7 @@ vector-arithmetic bug. However, when `P11`, `P12`, and `P21` are expanded from a
 16-byte `pk_seed` via SHAKE128 or AES-128-CTR inside `crypto_sign_open`, the
 expected sum of `225` (E) or `212` (F) independent products in `F_19` is
 `~18,225` or `~17,172` (more than 40 standard deviations below `65,536`, wrap
-probability `< 2^-200`). Under security/methodology.md (`security/methodology.md`),
+probability `< 2^-200`). Under [the classification policy](https://github.com/ngcc-dev/ngcc-harness/blob/main/nist/classification.md),
 a defect of negligible probability on `pk_seed`-expanded keys that requires
 uncompressed `expanded_PK` inputs an honest party never produces is rated
 `Informational`.

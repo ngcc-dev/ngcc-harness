@@ -148,7 +148,7 @@ temporary directory:
 
 Low / Confirmed / Design. Under NIST's reference-primitive categories
 ([`doc/NIST-rules.md`](https://github.com/ngcc-dev/ngcc-harness/blob/main/nist/doc/NIST-rules.md)) and
-`security/methodology.md` (`security/methodology.md`), a `< 2`-bit
+[`classification.md`](https://github.com/ngcc-dev/ngcc-harness/blob/main/nist/classification.md), a `< 2`-bit
 model-sensitive gate margin (positive `+0.10` to `+0.57` bits against
 `2^(lambda - 1)` average Boyar–Peralta AES key search, `-0.13` to `-1.58` bits
 against CFP p. 17's `2^143 / 2^207 / 2^272`) is not a category break, and no

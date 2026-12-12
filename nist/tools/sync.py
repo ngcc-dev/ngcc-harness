@@ -117,6 +117,8 @@ PREREQUISITES = {
     "SQIsign-17": "Python 3; C compiler; make",
     "UOV-8": "Python 3; C compiler; OpenSSL development files; linker with --wrap",
     "UOV-9": "Python 3; C compiler; OpenSSL development files; linker with --wrap",
+    "MQOM-6": "Python 3; numpy; pycryptodome; C compiler; OpenSSL development files; optional numba",
+    "UOV-10": "Python 3; C compiler; OpenSSL development files; optional x86-64 CPU with AVX2, AES-NI, and PCLMUL",
 }
 
 
@@ -446,6 +448,13 @@ def normalize_report(
             return match.group(1) + spec_url + match.group(3)
         repository_path = source_path_for_link(scheme, target)
         plain_path, separator, fragment = repository_path.partition("#")
+        if unquote(plain_path) == "security/methodology.md":
+            label = match.group(1)[1:-2]
+            if label == "`security/methodology.md`":
+                label = "`classification.md`"
+            elif label == "security/methodology.md":
+                label = "the classification policy"
+            return f"[{label}]({PUBLIC_REPOSITORY}/blob/main/nist/classification.md)"
         if unquote(plain_path) in published:
             return (
                 match.group(1) + f"{PUBLIC_REPOSITORY}/blob/main/nist/{repository_path}"
