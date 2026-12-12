@@ -1,6 +1,6 @@
-# SQIsign-13 — High: Unmasked quaternion signing arithmetic enables CPA secret-ideal extraction and polynomial-time key reconstruction
+# SQIsign-13 — Informational: Unmasked quaternion signing arithmetic enables CPA secret-ideal extraction and polynomial-time key reconstruction
 
-Severity: High
+Severity: Informational
 Status: Confirmed
 Layer: Side-channel
 Affected: Signing in Reference_Implementation, Additional_Implementations/broadwell, and Additional_Implementations/arm64 for p324_3, p500_27, and p664_17 (shared sign.c, quaternion/ref, and mp/ref; p500_27 isolated arithmetic physically measured by CPA)
@@ -8,7 +8,7 @@ Discovery: Non-trivial
 Exploitation: Published multi-trace Cortex-M4 CPA extraction of M_sk and I_sk = (N_sk, x_sk, y_sk) on isolated Round-3 p500_27 matrix/CRT routines (~3,136 traces across 1,024 challenges) coupled with classical polynomial-time signing-key reconstruction; local reproduction verifies all five C leakage targets across ref/broadwell/arm64 and executes end-to-end key reconstruction and fresh-message forgery from (pk, I_sk) and from 2-saturated I_sk cap I_chl on unmodified p324_3
 Remediation: Architectural
 Credit: Power analysis and polynomial-time quaternion ideal-reconstruction algorithms by Won Kim, Jaeho Jeon, JeongHwan Lee, Suseong Lee, Young-Sik Kim, and Changmin Lee (ePrint 2026/2508); three-tree source verification and local ideal-to-key reconstruction reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
-Date: 2026-12-11
+Date: 2026-12-12
 
 Won Kim, Jaeho Jeon, JeongHwan Lee, Suseong Lee, Young-Sik Kim, and Changmin
 Lee (*"Power Analysis on SQIsign via Ideal Reconstruction from Quaternion
@@ -30,9 +30,11 @@ suppressed in
 as documented in
 `README.md:100` (`SQIsign/submission/SQIsign/Reference_Implementation/README.md#L100`)
 and constant_time.md (`SQIsign/constant_time.md`)), and no power or electromagnetic
-masking is claimed. Because the submission makes no power-analysis or full
-signing constant-time claim, `Critical` does not apply under the project
-evaluation methodology.
+masking is claimed. Because the submitted implementation includes no physical
+power-analysis countermeasures and makes no claim beyond partial digital
+constant-time execution, this finding is rated **Informational** under the
+project's [classification policy](https://github.com/ngcc-dev/ngcc-harness/blob/main/nist/classification.md) for non-timing
+physical side channels.
 
 All three submitted implementation trees (`Reference_Implementation`,
 `Additional_Implementations/broadwell`, and `Additional_Implementations/arm64`)
@@ -143,11 +145,15 @@ signing routines:
 
 ## Scope caveats and remediation
 
-High / Confirmed / Side-channel: demonstrated physical multi-trace CPA
-extraction of `M_sk` and `I_sk` on unmodified Round-3 `p500_27` C arithmetic
-combined with an unconditionally polynomial-time classical key-reconstruction
-map (`Algorithm 3`), without contradicting an explicit power-resistance or
-full-signer constant-time claim.
+Informational / Confirmed / Side-channel: although [ePrint 2026/2508](https://eprint.iacr.org/2026/2508)
+demonstrates physical multi-trace CPA extraction of `M_sk` and `I_sk` on
+unmodified Round-3 `p500_27` C arithmetic combined with an unconditionally
+polynomial-time classical key-reconstruction map (`Algorithm 3`), the submitted
+code is an unmasked reference/software implementation that makes no
+power-analysis or physical masking claim. Under the project's
+[classification policy](https://github.com/ngcc-dev/ngcc-harness/blob/main/nist/classification.md), power attacks against
+unhardened implementations without physical resistance claims are rated
+**Informational** rather than High or Critical.
 
 - **Physical integration boundary:** all measurements in §5 of
   [ePrint 2026/2508](https://eprint.iacr.org/2026/2508) traced host-streamed,

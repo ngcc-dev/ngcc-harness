@@ -28,10 +28,10 @@ Ratings describe cryptanalytic impact on the **affected scheme and parameters**:
 | Rating | Interpretation |
 |---|---|
 | Critical | Full key recovery or general forgery invalidates the intended security target of a recommended parameter set; state query/work requirements and whether demonstrated or estimated. |
-| High | A serious failure short of a required-property break: for example, a well-supported recovery/forgery path with one material gap, an end-to-end side-channel recovery without an explicit resistance claim, failure of a claimed SUF-CMA property when EUF-CMA remains intact, or a demonstrated break confined to non-recommended alternative parameter sets. |
+| High | A serious failure short of a required-property break: for example, a well-supported recovery/forgery path with one material gap, an end-to-end timing/cache side-channel recovery without an explicit constant-time claim, failure of a claimed SUF-CMA property when EUF-CMA remains intact, or a demonstrated break confined to non-recommended alternative parameter sets. |
 | Medium | Confirmed repeated or measured leakage without recovery, a material constant-time rewrite, a demonstrated failure of an unclaimed stronger security property such as SUF-CMA, or a substantive binding/robustness defect whose attack consequence is unresolved. |
 | Low | Source-level secret dependence without a measured channel when a local repair is known, or another narrow security-relevant robustness/API weakness. |
-| Informational | Historical context, a withdrawn claim, a loss generic to a proof technique, or an observation without an established attack and with no candidate-specific security consequence on this pinned version. |
+| Informational | Historical context, a withdrawn claim, a loss generic to a proof technique, a non-timing physical side-channel attack (such as power, electromagnetic, or fault analysis) against unhardened/unmasked code that makes no resistance claim for that channel, or an observation without an established attack and with no candidate-specific security consequence on this pinned version. |
 
 A Critical rating does not mean every parameter can be attacked cheaply.
 The result, concrete costs, scope and confidence must accompany the rating.
@@ -71,8 +71,10 @@ never produces stays Informational until such a consequence is demonstrated.
 A candidate-specific false premise or invalid proof step is Low / Proof gap
 even without a numeric boundary; the absence of a formal proof for a claimed
 property is not by itself Low. Informational remains for losses generic to a
-proof technique, historical or withdrawn records, and the misuse cases rated
-Informational by the randomness-reuse rule below.
+proof technique, historical or withdrawn records, the misuse cases rated
+Informational by the randomness-reuse rule below, and non-timing physical
+side-channel attacks against code without a matching resistance claim under the
+physical side-channel rule below.
 
 The `2^64` chosen-message figure is an estimation assumption, not a hard
 boundary on relevant attacks. NIST's call §4.B.2 (physical p.14) says that
@@ -142,14 +144,39 @@ whether observations have a candidate-specific map to a key or forgery; and
 whether that map was executed end to end. Source-level review alone is not a
 timing measurement or a constant-time certification.
 
-| Evidence and consequence | Usual severity |
+| Evidence and consequence (timing/cache constant-time channel) | Usual severity |
 |---|---|
 | Secret branch/address in source, no measured channel, local repair | Low |
 | Repeated secret leakage, measured channel, or material rewrite; no recovery | Medium |
 | Fine-grained leakage intrinsic to an advertised fast path with no supplied or known competitive portable constant-time realization | High may be justified |
-| Stable oracle and candidate-specific recovery path with one channel or scale gap | High |
-| End-to-end recovery/forgery without an explicit resistance claim | High |
-| End-to-end recovery/forgery contradicting an explicit relevant resistance claim | Critical |
+| Stable timing/cache oracle and candidate-specific recovery path with one channel or scale gap | High |
+| End-to-end timing/cache recovery/forgery without an explicit constant-time claim | High |
+| End-to-end timing/cache recovery/forgery contradicting an explicit constant-time claim | Critical |
+
+### Non-timing physical side channels (power, EM, and fault analysis)
+
+NIST submissions are expected to provide portable/reference and optimized
+software implementations, not masked or physically hardened hardware
+implementations, unless submitted code explicitly claims physical side-channel
+or fault resistance. Grading unhardened reference code at `High` or `Critical`
+for power, electromagnetic (EM), or physical fault attacks is unfair when no
+resistance to those physical channels was claimed. Accordingly:
+
+- A power, EM, or physical fault attack against submitted code that makes **no**
+  explicit claim of resistance to that physical channel (whether unmasked or
+  containing only ad-hoc/partial mitigations) is rated **Informational**. Here
+  `Informational` means the physical threat model is outside the submission's
+  claims, not that the code is immune; the report still retains the verified
+  leakage surface, algebraic reconstruction, and masking or hardening guidance
+  for implementers.
+- Only when submitted code explicitly claims resistance to a non-timing
+  physical channel (such as a submitted masked, power-hardened, or
+  fault-resistant implementation) is an attack graded against that claim, using
+  the same evidence ladder as timing side channels: `Low` for a source-level
+  countermeasure defect without a measured channel, `Medium` for measured
+  leakage or a defeated countermeasure without recovery, `High` for a recovery
+  path with a remaining gap, and `Critical` for an end-to-end key recovery or
+  forgery directly refuting the explicit physical-resistance claim.
 
 Remediation does not mechanically set severity. Local normally supports Low;
 a Moderate rewrite supports Medium only when the report independently

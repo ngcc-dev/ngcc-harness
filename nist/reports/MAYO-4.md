@@ -1,6 +1,6 @@
-# MAYO-4 — Low: Round 3 linear term turns an all-zero-vinegar fault into valid signatures in the oil space
+# MAYO-4 — Informational: Round 3 linear term turns an all-zero-vinegar fault into valid signatures in the oil space
 
-Severity: Low
+Severity: Informational
 Status: Confirmed
 Layer: Side-channel
 Affected: MAYO1, MAYO2, MAYO3 and MAYO5; a property of the On-Ramp Round 3 Algorithm 7 shared by all submitted trees (reference build run)
@@ -8,7 +8,7 @@ Discovery: Moderate
 Exploitation: Software-simulated fault: valid signatures from a vinegar-zeroing fault give the secret oil space from one to three signatures; no physical fault was performed
 Remediation: Moderate
 Credit: Vinegar fault model and the partial-zero case: Thomas Aulbach, Fabio Campos and Juliane Krämer; vinegar-seed faults: Sönke Jendral and Elena Dubrova; Round 3 all-zero evaluation: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
-Date: 2026-11-15
+Date: 2026-12-12
 
 ## Prior work
 
@@ -63,12 +63,21 @@ is byte-identical to the unmodified one.
 
 ## Classification and limits
 
-Low / Confirmed / Side-channel (fault model). It extends the known
-vinegar-fault attacks to the all-zero case that earlier MAYO versions handled
-safely. Fault attacks are outside EUF-CMA; the specification says the salt "brings some protection" against
-fault attacks (physical p.31). No physical fault was attempted, and partial
-faults (some vinegar vectors zero, or known non-zero vinegar) were not
-re-tested here; they are covered by the prior work above.
+Informational / Confirmed / Side-channel (fault model). Under the project's
+[classification policy](https://github.com/ngcc-dev/ngcc-harness/blob/main/nist/classification.md) for non-timing physical
+side channels, a fault attack against submitted code that includes no fault
+countermeasures and makes no explicit fault-resistance claim is rated
+**Informational**. The specification's remark that the salt "brings some
+protection" against fault attacks (physical p.31) is not a resistance claim
+covering an all-zero-vinegar fault. This report was rated Low until
+2026-12-12 on that remark and on the Round 2 to Round 3 regression; the
+classification policy does not treat either as a fault-resistance claim.
+
+The finding still extends the known vinegar-fault attacks to the all-zero case
+that earlier MAYO versions handled safely. Fault attacks are outside EUF-CMA.
+No physical fault was attempted, and partial faults (some vinegar vectors zero,
+or known non-zero vinegar) were not re-tested here; they are covered by the
+prior work above.
 
 A local check that rejects an attempt whose vinegar is zero addresses this
 exact fault; general fault resistance needs the usual countermeasures, such as

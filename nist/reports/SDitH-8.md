@@ -1,6 +1,6 @@
-# SDitH-8 — High: Unmasked witness embedding and quotient-syndrome decoding enable single-trace power witness recovery
+# SDitH-8 — Informational: Unmasked witness embedding and quotient-syndrome decoding enable single-trace power witness recovery
 
-Severity: High
+Severity: Informational
 Status: Confirmed
 Layer: Side-channel
 Affected: On-Ramp Round 3 Reference_Implementation and Optimized_Implementation signing across all 24 directories (byte-identical prover_cst_vole_packed_secret_input_ct_ref in src/piop_circuit.c:10-41; Category I physically measured on an isolated Cortex-M4 loop, Categories III and V analyzed algebraically)
@@ -8,7 +8,7 @@ Discovery: Non-trivial
 Exploitation: Published single-trace profiled Cortex-M4 power attack on the isolated witness-embedding loop (100/100 witnesses at -Os with 4,000 profiling traces, 91/100 at -O3 with 16,000 profiling traces); local reproduction verifies the 24-directory unmasked C target and runs the quotient-syndrome meet-in-the-middle decoder to recover 616-bit cat1_fast witnesses from noisy mux-digit rankings and forge fresh signatures
 Remediation: Moderate
 Credit: Profiled power attack and quotient-syndrome decoder by Jaeyeon Lee, Jaeho Jeon, and Young-Sik Kim (ePrint 2026/2760); Round-3 24-directory source verification and local quotient-syndrome recovery and forgery reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
-Date: 2026-12-11
+Date: 2026-12-12
 
 ## Target operation in the Round-3 C package
 
@@ -125,11 +125,15 @@ several true block positions fall outside small per-block candidate lists:
 
 ## Experimental limits and classification
 
-High / Confirmed / Side-channel. Under the public harness security methodology, an
-end-to-end side-channel key recovery on a scheme that makes no explicit
-physical power-analysis resistance claim — or a physically demonstrated recovery
-with an explicit target-integration boundary — is rated **High** (rather than
-Critical). Three scope boundaries apply:
+Informational / Confirmed / Side-channel. Under the project's
+[classification policy](https://github.com/ngcc-dev/ngcc-harness/blob/main/nist/classification.md) for non-timing physical
+side channels, power-analysis attacks against submitted reference or unmasked
+software implementations that include no physical masking countermeasures and
+make no power-analysis resistance claim are rated **Informational** (even when
+the published power recovery and algebraic decoder are verified end to end).
+Only submitted code that explicitly claims resistance beyond digital timing
+side-channel resistance is graded against those physical claims. Three scope
+boundaries also apply:
 
 1. **Isolated MCU loop:** Bit-packed `H'` at Category I occupies `~524 KiB`,
    exceeding the STM32F405's `192 KiB` SRAM. The published physical experiment

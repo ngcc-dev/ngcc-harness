@@ -181,8 +181,19 @@ Low / Confirmed / Design, matching [FAEST-1](/nist/reports/FAEST-1.html):
 Bind an explicit domain-separation header encoding `(q, v, o, l, r, m_1,
 public_expansion_id)`, a usage tag (`"SNOVA-T12"` vs. `"SNOVA-VINEGAR"`), and
 `s_public` / `pkd` into both `expand_T12` (Algorithm 4) and the vinegar XOF
-(Algorithm 14), and qualify Section 1.5.3 to forbid reusing `s_secret` across
-keys (and reusing `salt` across related keys or >64-byte internal-API digests).
+(Algorithm 14) — analogous to
+[NIST FIPS 204 (ML-DSA)](https://doi.org/10.6028/NIST.FIPS.204) Algorithm 6,
+which appends parameter dimensions `(k, l)` to the 32-byte seed in `SHAKE256`
+to distinguish variants — and qualify Section 1.5.3 to forbid reusing
+`s_secret` across keys (and reusing `salt` across related keys or >64-byte
+internal-API digests). As documented in [UOV-11](/nist/reports/UOV-11.html) and
+[MAYO-7](/nist/reports/MAYO-7.html), the same unlabelled `SHAKE256(s_secret)` stream
+in `expand_T12` also overlaps byte-for-byte with `UOV` (`Is/Ip/III/V`) and
+`MAYO3` under a shared 32-byte private seed: publishing a same-seed `MAYO3` or
+`UOV-pkc` public key directly exposes the first 16 bytes (`128` bits) of
+SNOVA's `T12`, and `T12` recovered via `SNOVA-17` linearly completes `UOV` and
+transfers fresh-message signing across `UOV`, `MAYO3`, and all nine recommended
+`SNOVA` profiles.
 
 ## Reproduction
 

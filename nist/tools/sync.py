@@ -119,6 +119,8 @@ PREREQUISITES = {
     "UOV-9": "Python 3; C compiler; OpenSSL development files; linker with --wrap",
     "MQOM-6": "Python 3; numpy; pycryptodome; C compiler; OpenSSL development files; optional numba",
     "UOV-10": "Python 3; C compiler; OpenSSL development files; optional x86-64 CPU with AVX2, AES-NI, and PCLMUL",
+    "MAYO-7": "Python 3; C compiler; OpenSSL development files; official MAYO, UOV, SNOVA, and QR-UOV sources (`make -C nist fetch`)",
+    "UOV-11": "Python 3; C compiler; OpenSSL development files; official UOV, MAYO, SNOVA, and QR-UOV sources (`make -C nist fetch`)",
 }
 
 
