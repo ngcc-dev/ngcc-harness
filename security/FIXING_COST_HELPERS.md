@@ -22,8 +22,8 @@ All of them follow the same conventions:
   BAG-Piglet-256 one.
 
 Run times are for the default command, measured on 2026-11-23 or 2026-11-24
-on a 28-core x86-64 machine, or for helpers added on 2026-12-11 on a 14-core
-or 28-core one, unless marked as stated by the helper.
+on a 28-core x86-64 machine, or for helpers added on or after 2026-12-11 on a
+14-core or 28-core one, unless marked as stated by the helper.
 
 | Helper | Prints | Run time |
 |---|---|---|
@@ -53,7 +53,7 @@ or 28-core one, unless marked as stated by the helper.
 | `kem-34/fixing_cost_params.py` | kem-34-5: Rudraksh2 size formulas against Table 2, a Gaussian failure model against the six recorded values, and XOF and multiplication counts grouped to bound each whole operation | 18 s |
 | `kem-36/fixing_cost_params.py` | kem-36-9: TRIKE sizes, inversion counts and failure-rate bounds from the specification's §3.1 law at the costed parameters, checked against Tables 3 and 8 | under 1 s |
 | `kem-41/fixing_cost_key_density.py` | kem-41-6: ZEN-512 deficits under ZGSA and CN11; the key-density scaling law, its check on the two n = 512 rows of Table 1, and its factor for five (Dg, Df) choices; the averaged §5.3 failure rate of ZEN-512 and ZEN-512-backup for each (the kem-41-1 model, recomputed without NumPy); key-generation hash blocks with an ideal XOF and SM3 compressions as built | 23 s on 14 cores |
-| `kex-03/fixing_cost_hash_count.py` | kex-03-2, kex-03-4 and kex-03-9: bytes hashed and SM3 calls of the CreTAKE-S2K initiator's Der step, and the BiT-128 public-key and signature sizes stated for the BiT team's revision | under 1 s |
+| `kex-03/fixing_cost_hash_count.py` | kex-03-2, kex-03-4, kex-03-9 and kex-03-19: bytes hashed and SM3 calls of the CreTAKE-S2K initiator's Der step, also with the revised BiT sizes; the BiT public-key and signature sizes stated for the BiT team's revision at all three levels and the messages of Tables 6–8 that carry a signature; the revision's stated SM3-build signing, key-generation and verification ratios with the wider mask seed's added XOF and DRBG bytes, and the K2S responder step's signing share judged from Tables 6–8 | under 1 s |
 | `kex-08/fixing_cost_lv512_key_range.py` | kex-08-2: whether the two hard-coded NIIKE-lv512 secret vectors lie in the range that Algorithm 4 samples from | under 1 s |
 | `sign-04/fixing_cost_encoding_count.py` | sign-04-1: constant-sum encoding counts and encoder work for the 160-bit CEDRUS-alpha sets | under 1 s |
 | `sign-05/fixing_cost_counts.py` | Chinith signature-size control and Vistrutith multiplication counts; for sign-05-1 and sign-05-9, the BAVC.Open acceptance (Monte Carlo, with the exact mean opening), expected chall3 attempts, SM3 compressions per attempt and per signature with the longer chall3 output counted as an ideal XOF (as-built `pseudoXOF` counts for context), hash shares from Figs. 5 to 9 and Tables 19 and 20, and signing changes with ã0 and with λF + ⌈log2 d⌉ chall3 bits | 68 s |
@@ -81,6 +81,7 @@ or 28-core one, unless marked as stated by the helper.
 | `sign-32/fixing_cost_sampler.py` | sign-32-3: UVW signature-size control, the weight-loop success probability of Theorem 2, and the matrix and loop work with a decoding gap, keeping one information set or drawing one per trial | 55 s |
 | `sign-33/fixing_cost_sign_work.py` | sign-33-6: expected VDOO signing work with the submitted and the specified oil-term filter | under 1 s |
 | `sign-33/fixing_cost_wedge_params.py` | sign-33-9: the smallest VDOO-512 change that brings the wedge estimate to 2^512 | 12 s |
+| `sign-33/fixing_cost_minrank_params.py` | sign-33-9: the cheapest set on the wedge threshold line that also keeps the MinRank estimate of ePrint 2026/2178 at 2^512 | 10 s |
 
 Further modes, cited in the notes:
 

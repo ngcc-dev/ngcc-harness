@@ -3,10 +3,18 @@
 
 Counts the bytes hashed and the SM3 compression calls of the CreTAKE-S2K
 initiator's Der step before and after the repairs of kex-03-2 (signature
-bytes in the KDF) and kex-03-4 (bit length of the G input), and for kex-03-9
-the BiT-128 sizes that the BiT team's 2026-10-12 forum post states for its
-revision.  All other lengths are transcribed from the submitted headers named
-below; nothing is executed.
+bytes in the KDF) and kex-03-4 (bit length of the G input).  For kex-03-9 it
+prints the BiT public-key and signature sizes that the BiT team states for its
+revision (2026-10-12 forum post for BiT-128; specification v2.1 of 2026-11-06,
+Tables 1 and 9, for all three levels), the CreTAKE messages that carry a BiT
+signature (BW column of Tables 6-8, physical pp. 30-31), the Der-step counts
+with the revised sizes, and the ratio of the revision's stated SM3-build
+reference signing, key-generation and verification cycles to the BiT
+submission's (as costed in sign-02/fixing_cost.md); for kex-03-19 the bound on
+the added XOF and DRBG bytes of a 2-kappa-bit mask seed (sign-02-3, same note).
+The share of signing in the K2S responder step is read off Tables 6-8 as the
+difference from the K2K responder step (judgment).  All other lengths are
+transcribed from the submitted headers named below; nothing is executed.
 
 Sources (under Implementations/Reference_Implementation/):
   Common/primitives/sig/BiT-*/params.h          BIT_PUBLICKEYBYTES, BIT_SECRETKEYBYTES, BIT_SIGNBYTES
@@ -127,18 +135,74 @@ print("K2K-PLAC512 seed expansion (kex-03-7): SM3 calls %d -> %d per 2Encaps or 
     pseudoxof(3 * 64, 16), pseudoxof(3 * 64, 128)))
 
 print()
-print("kex-03-9 with the BiT team's revised BiT-128 sizes (2026-10-12 post, as reported, not evaluated):")
-REV_PK, REV_SIG = 1264, 1440
-bpk, bsk, bsig = BIT[128]
-print("  BiT-128 public key %d -> %d (%+.1f%%), signature %d -> %d (%+.1f%%)" % (
-    bpk, REV_PK, 100.0 * (REV_PK - bpk) / bpk, bsig, REV_SIG, 100.0 * (REV_SIG - bsig) / bsig))
+print("kex-03-9 with the BiT team's revised sizes (as reported, not evaluated):")
+# Revised BiT sizes: BiT-128 from the 2026-10-12 post and v2.1 Table 1; BiT-256 and BiT-512 from v2.1 Tables 1 and 9.
+REV = {128: (1264, 1440), 256: (2528, 2976), 512: (5824, 7474)}
+for lvl in (128, 256, 512):
+    bpk, bsk, bsig = BIT[lvl]
+    rpk, rsig = REV[lvl]
+    print("  BiT-%d public key %d -> %d (%+.1f%%), signature %d -> %d (%+.1f%%, %+d bytes)" % (
+        lvl, bpk, rpk, 100.0 * (rpk - bpk) / bpk, bsig, rsig, 100.0 * (rsig - bsig) / bsig, rsig - bsig))
+
+# Messages that carry one BiT signature: (instance, party, BW bytes) from Tables 6-8.
+SIGMSG = {
+    128: [("K2S-PolarLAC-BiT", "R", 2784), ("K2S-ZEN-BiT", "R", 2528), ("S2K-BiT-PolarLAC", "I", 2674),
+          ("S2K-BiT-ZEN", "I", 2631), ("S2S-BiT-ePolarLAC", "I", 2034), ("S2S-BiT-ePolarLAC", "R", 2144),
+          ("S2S-BiT-eZEN", "I", 2119), ("S2S-BiT-eZEN", "R", 2016)],
+    256: [("K2S-PolarLAC-BiT", "R", 6016), ("K2S-ZEN-BiT", "R", 5504), ("S2K-BiT-PolarLAC", "I", 5796),
+          ("S2K-BiT-ZEN", "I", 5709), ("S2S-BiT-ePolarLAC", "I", 4516), ("S2S-BiT-ePolarLAC", "R", 4736),
+          ("S2S-BiT-eZEN", "I", 4685), ("S2S-BiT-eZEN", "R", 4480)],
+    512: [("K2S-PolarLAC-BiT", "R", 11815), ("K2S-ZEN-BiT", "R", 10791), ("S2K-BiT-PolarLAC", "I", 11371),
+          ("S2K-BiT-ZEN", "I", 11201), ("S2S-BiT-ePolarLAC", "I", 8811), ("S2S-BiT-ePolarLAC", "R", 9255),
+          ("S2S-BiT-eZEN", "I", 9153), ("S2S-BiT-eZEN", "R", 8743)],
+}
+# Controls: S2S messages are one ephemeral public key or ciphertext plus one signature.
+assert 530 + BIT[128][2] == 2034 and 640 + BIT[128][2] == 2144 and 1060 + BIT[256][2] == 4516
+assert 2116 + BIT[512][2] == 8811 and 2560 + BIT[512][2] == 9255 and 2458 + BIT[512][2] == 9153
+assert 2048 + BIT[512][2] == 8743
+print("  Messages carrying a BiT signature, with the revised signature size:")
+for lvl in (128, 256, 512):
+    d = REV[lvl][1] - BIT[lvl][2]
+    row = ", ".join("%s-%d %s %d -> %d (%+.1f%%)" % (n, lvl, p, bw, bw + d, 100.0 * d / bw) for n, p, bw in SIGMSG[lvl])
+    print("    " + row)
+
 print("  S2K initiator Der step with kex-03-2, -4 and the revised sizes (secret key length kept):")
-for fam in ("PLAC", "ZEN"):
-    pk, cpa_ct, kem_ct, klen, wgen, wgen_out = KEM[(fam, 128)]
-    out = 2 * klen
-    kdf_before = pk + bpk + pk + cpa_ct + kem_ct + 2 * klen
-    before = pseudohash512((64 + bsk) // 8) + wgen + pseudoxof(out, kdf_before)
-    kdf_rev = pk + REV_PK + pk + cpa_ct + kem_ct + 2 * klen + REV_SIG
-    after = pseudohash512(64 + bsk) + wgen + pseudoxof(out, kdf_rev)
-    print("    S2K-BiT128-%s128: KDF %d -> %d bytes; SM3 calls %d -> %d (%+.0f%%)" % (
-        fam, kdf_before, kdf_rev, before, after, 100.0 * (after - before) / before))
+for lvl in (128, 256, 512):
+    bpk, bsk, bsig = BIT[lvl]
+    rpk, rsig = REV[lvl]
+    for fam in ("PLAC", "ZEN"):
+        pk, cpa_ct, kem_ct, klen, wgen, wgen_out = KEM[(fam, lvl)]
+        out = 2 * klen
+        kdf_before = pk + bpk + pk + cpa_ct + kem_ct + 2 * klen
+        before = pseudohash512((64 + bsk) // 8) + wgen + pseudoxof(out, kdf_before)
+        kdf_rev = pk + rpk + pk + cpa_ct + kem_ct + 2 * klen + rsig
+        after = pseudohash512(64 + bsk) + wgen + pseudoxof(out, kdf_rev)
+        print("    S2K-BiT%d-%s%d: KDF %d -> %d bytes; SM3 calls %d -> %d (%+.0f%%)" % (
+            lvl, fam, lvl, kdf_before, kdf_rev, before, after, 100.0 * (after - before) / before))
+
+# BiT reference cycles, SM3 build: submission Table 7 and revision v2.1 Table 9 (as costed in sign-02).
+SIGN = {128: (2903445, 4858681), 256: (3899580, 10889171), 512: (16052002, 29133219)}
+KEYG = {128: (579986, 827208), 256: (1600281, 1822733), 512: (4653932, 5574446)}
+VERF = {128: (586399, 614801), 256: (1696159, 1412218), 512: (4630660, 4210340)}
+# kex-03-19: at most this share added to the XOF and DRBG bytes of signing by a 2-kappa-bit seed_y and rnd (sign-02-3).
+SEED = {128: (272, 5524), 256: (544, 11732), 512: (1088, 27796)}
+print("  BiT revision, SM3-build reference cycles (as reported for the BiT submission, not evaluated):")
+for lvl in (128, 256, 512):
+    s = SIGN[lvl][1] / SIGN[lvl][0]
+    k = KEYG[lvl][1] / KEYG[lvl][0]
+    v = VERF[lvl][1] / VERF[lvl][0]
+    sd = 1.0 + SEED[lvl][0] / SEED[lvl][1]
+    print("    BiT-%d: signing x%.3f (%+.1f%%), with the wider mask seed x%.3f (%+.1f%%); key generation %+.1f%%; verification %+.1f%%" % (
+        lvl, s, 100 * (s - 1), s * sd, 100 * (s * sd - 1), 100 * (k - 1), 100 * (v - 1)))
+
+# K2S responder online step (Tables 6-8, reference, microseconds) against the K2K responder step of the same KEM family,
+# which makes the same kind of KEM calls and does not sign (judgment).
+K2S_R = {(128, "PLAC"): (648.52, 173.18), (128, "ZEN"): (605.27, 127.91),
+         (256, "PLAC"): (891.53, 407.02), (256, "ZEN"): (808.85, 260.23),
+         (512, "PLAC"): (3389.21, 1086.68), (512, "ZEN"): (2630.68, 663.72)}
+print("  K2S responder step: signing share judged from the K2K responder step, and the step's growth:")
+for (lvl, fam), (k2s, k2k) in sorted(K2S_R.items()):
+    share = (k2s - k2k) / k2s
+    s = SIGN[lvl][1] / SIGN[lvl][0] * (1.0 + SEED[lvl][0] / SEED[lvl][1])
+    print("    K2S-%s-BiT-%d: share %.2f; step %+.0f%% (revised signer and wider seed)" % (
+        fam, lvl, share, 100 * share * (s - 1)))

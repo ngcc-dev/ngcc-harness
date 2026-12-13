@@ -54,6 +54,8 @@ print(f"  state bits reaching the digest within these beats: {len(earliest)}/153
 ctrl_idx = sorted(by_idx)
 if VARIANT == 1024:
     assert len(ctrl_idx) == 133 and ctrl_idx == list(range(133))
+if VARIANT == 768:
+    assert len(ctrl_idx) == 199 and ctrl_idx == list(range(199))
 print(f"  digest indices having >=1 fresh state bit (structurally controllable): {len(ctrl_idx)}")
 print(f"  of which in the first 66 / contiguous prefix: {sum(1 for i in ctrl_idx if i < 66)} / "
       f"{next(i for i in range(len(outs)+1) if i not in by_idx)}")
@@ -83,6 +85,7 @@ def solve(target):
 
 ntr = 3
 fully_solved = 0
+nsolved = []
 for trial in range(ntr):
     target = [random.getrandbits(1) for _ in range(D)]
     t0 = time.time(); X, solved = solve(target)
@@ -90,6 +93,7 @@ for trial in range(ntr):
     ok_ctrl = all(full[i] == target[i] for i in solved)
     assert ok_ctrl
     fully_solved += len(solved) == len(ctrl_idx)
+    nsolved.append(len(solved))
     match_all = sum(full[i] == target[i] for i in range(D))
     pre = next(i for i in range(D + 1) if i == D or full[i] != target[i])
     print(f"  trial {trial}: solved {len(solved)} indices (all verified on full digest: {ok_ctrl}); "
@@ -102,5 +106,10 @@ for trial in range(ntr):
     print(f"           Y = blank^-1(X) recomputed forward: digest bits equal = {fwd == full}")
     assert fwd == full
 assert fully_solved >= 1
-print("STRUCTURAL hash-02-4 CONFIRMED: 133 structurally available positions; 132–133 fixed in the trials")
-print("FULL PREIMAGE hash-02-4 NOT RUN: 2^891–2^892 cost is a heuristic estimate")
+lo, hi = min(nsolved), max(nsolved)
+print(f"STRUCTURAL hash-02-4 CONFIRMED: {len(ctrl_idx)} structurally available positions; {lo}–{hi} fixed in the trials")
+if VARIANT == 1024:
+    print("FULL PREIMAGE hash-02-4 NOT RUN: 2^891–2^892 cost is a heuristic estimate")
+else:
+    print(f"FULL PREIMAGE hash-02-4 NOT RUN: about 2^{D - hi}–2^{D - lo} digest-state trials remain "
+          f"(heuristic estimate) before the meet-in-the-middle")

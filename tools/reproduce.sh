@@ -2021,6 +2021,91 @@ run_target sign-26 sign-26-9 sh sign-26/reproduce_condition_a.sh
 run_target sign-26 sign-26-10 sh sign-26/reproduce_kernel_rule.sh
 run_target sign-26 sign-26-11 sh sign-26/reproduce_signing_sigfpe.sh
 
+echo "== 2026-12-12: GitHub issues #191-#249 and other sources =="
+run_target hash-03 hash-03-2 sh hash-03/reproduce_length_wrap.sh
+run_target hash-17 hash-17-3 sh hash-17/reproduce_length_wrap.sh
+run_target hash-20 hash-20-7 sh hash-20/reproduce_xof_int_overflow.sh
+run_target hash-24 hash-24-4 sh hash-24/reproduce_length_wrap.sh
+run_target hash-25 hash-25-3 sh hash-25/reproduce_length_wrap.sh
+run_target hash-27 hash-27-2 sh hash-27/reproduce_length_wrap.sh
+run_target hash-31 "hash-31-1 all pairs" make -C hash-31 exploit-all
+run_target hash-17 hash-17-4 sh hash-17/reproduce_round_constant_order.sh
+run_target hash-19 "hash-19-5 short requests" sh hash-19/reproduce_xof_short_output.sh
+run_target sign-27 sign-27-11 sh sign-27/reproduce_aux_reroute.sh
+run_target kem-03 kem-03-7 sh kem-03/reproduce_rejection_status.sh
+run_target kem-26 kem-26-11 sh kem-26/reproduce_rejection_status.sh
+run_target kem-19 "kem-19-5 kem-19-6 kem-19-7" sh kem-19/reproduce_sparse_secret_ct.sh
+run_target kem-40 kem-40-9 sh kem-40/reproduce_sign_branch.sh
+run_target kem-24 "kem-24-6 kem-24-7" sh kem-24/reproduce_message_coding.sh
+run_target kem-22 kem-22-3 sh kem-22/reproduce_component_order.sh
+run_target kex-07 kex-07-7 sh kex-07/reproduce_pt2noise_parity.sh
+run_target kem-25 kem-25-9 sh kem-25/reproduce_pt2noise_parity.sh
+run_target kem-19 "kem-19-8 kem-19-9" sh kem-19/reproduce_sm3_alloc_failure.sh
+run_target kem-22 kem-22-4 sh kem-22/reproduce_stale_encaps_key.sh
+run_target kem-30 kem-30-5 sh kem-30/reproduce_xof_status.sh
+run_target kem-40 kem-40-10 sh kem-40/reproduce_encrypt_drng_init.sh
+run_target sign-01 sign-01-14 sh sign-01/reproduce_keygen_kdf_fault.sh
+run_target sign-11 sign-11-11 sh sign-11/reproduce_thash_alloc_graft.sh
+run_target sign-12 sign-12-10 sh sign-12/reproduce_h3_stale_rootkey.sh
+run_target sign-19 sign-19-12 sh sign-19/reproduce_ref_mgf1_status.sh
+run_target sign-32 sign-32-6 sh sign-32/reproduce_matrix_drbg_fault.sh
+run_target kem-01 "kem-01-5 keygen" sh kem-01/reproduce_keygen_noise_kdf.sh
+run_target kem-11 "kem-11-3 keygen" sh kem-11/reproduce_keygen_stale_seed.sh
+run_target kem-13 "kem-13-5 keygen" sh kem-13/reproduce_keygen_hash_g.sh
+run_target kex-01 "kex-01-6 keygen" sh kex-01/reproduce_keygen_hash_g.sh
+run_target kex-04 "kex-04-7 keygen" sh kex-04/reproduce_keygen_hash_g.sh
+run_target kem-40 "kem-40-6 decapsulation" sh kem-40/reproduce_decaps_final_hash.sh
+run_target sign-07 "sign-07-12 verification" sh sign-07/reproduce_verify_challenge_fault.sh
+run_target sign-08 "sign-08-11 verification" sh sign-08/reproduce_verify_challenge_fault.sh
+run_target kex-05 kex-05-14 sh kex-05/reproduce_mask_seed.sh
+run_target kex-03 kex-03-19 sh kex-03/reproduce_bit_seed_search.sh
+run_target kex-03 "kex-03-9 higher sets" sh kex-03/reproduce_bit_higher_sets.sh
+run_target sign-25 sign-25-10 sh sign-25/reproduce_aux_reroute.sh
+run_target hash-17 hash-17-5 sh hash-17/reproduce_inverse_constants.sh
+run_target hash-05 hash-05-7 sh hash-05/reproduce_final_tweak.sh
+run_target hash-04 hash-04-8 sh hash-04/reproduce_digest_byte_order.sh
+run_target hash-19 hash-19-8 sh hash-19/reproduce_xof256_continuation.sh
+run_target hash-18 hash-18-6 sh hash-18/reproduce_round_count.sh
+run_target hash-27 hash-27-3 sh hash-27/reproduce_psi_direction.sh
+if [ -z "$only" ] || [ "$only" = kex-09 ]; then
+    if ep=$(find_python 'import numpy, scipy'); then
+        run_target kex-09 kex-09-11 env NGCC_ESTIMATOR_PYTHON="$ep" sh kex-09/reproduce_multi_instance.sh
+    else
+        echo "SKIP   kex-09 kex-09-11 estimator (numpy/scipy unavailable)"
+        skipped=$((skipped + 1))
+    fi
+fi
+run_sage_estimate kex-03 kex-03-20 kex-03/reproduce_zen512_zshape.py
+run_target kem-02 kem-02-10 sh kem-02/reproduce_short_inputs.sh
+run_target kem-41 kem-41-11 sh kem-41/reproduce_short_inputs.sh
+run_target sign-23 sign-23-8 sh sign-23/reproduce_message_cap.sh
+run_target kem-06 "kem-06-6 kem_enc" sh kem-06/reproduce_short_public_key.sh
+run_target kem-07 "kem-07-4 kem_enc" sh kem-07/reproduce_short_public_key.sh
+run_target kem-10 "kem-10-5 kem_enc" sh kem-10/reproduce_short_public_key.sh
+run_target kem-24 "kem-24-2 kem_enc" sh kem-24/reproduce_short_public_key.sh
+run_target kem-39 "kem-39-9 kem_enc" sh kem-39/reproduce_short_public_key.sh
+run_target kex-07 "kex-07-2 responder" sh kex-07/reproduce_short_messages.sh
+run_target hash-02 "hash-02-3 hash-02-4 AXIS-768" sh hash-02/reproduce_message_window.sh
+run_target hash-12 hash-12-3 sh hash-12/reproduce_final_block_replay.sh
+run_target hash-13 hash-13-2 sh hash-13/reproduce_final_block_replay.sh
+run_target kem-35 kem-35-3 sh kem-35/reproduce_dfr_ball.sh
+run_target sign-01 "sign-01-1 sign-01-2 AVX2" sh sign-01/reproduce_hint_trees.sh
+run_target sign-15 "sign-15-2 position order" sh sign-15/reproduce_hint_order.sh
+run_target sign-29 "sign-29-3 inserted nodes" sh sign-29/reproduce_path_insert.sh
+run_target sign-08 "sign-08-5 NEON" sh sign-08/reproduce_sign_byte_neon.sh
+run_target sign-05 sign-05-11 sh sign-05/reproduce_sign_race.sh
+run_target sign-22 sign-22-12 sh sign-22/reproduce_first_verify_race.sh
+run_target sign-24 "sign-24-6 signing" sh sign-24/reproduce_sign_race.sh
+run_target kex-02 "kex-02-1 peer seed" sh kex-02/reproduce_peer_seed.sh
+run_target sign-04 "sign-04-2 instance rebuild" sh sign-04/reproduce_forc_rebuild.sh
+run_target sign-04 "sign-04-2 higher-set cost" python3 -B sign-04/reproduce_forc_rebuild_cost.py
+run_target sign-19 sign-19-13 python3 -B sign-19/reproduce_tfors_itsr.py
+run_target sign-01 sign-01-15 sh sign-01/reproduce_avx2_stack_tails.sh
+run_target kem-19 kem-19-10 python3 -B kem-19/reproduce_cpa_hybrid_gap.py
+run_target hash-13 hash-13-3 sh hash-13/reproduce_mds_dimension.sh
+run_target sign-19 "sign-19-12 graft" sh sign-19/reproduce_ref_mgf1_graft.sh
+run_target sign-11 sign-11-9 sh sign-11/reproduce_digest_alloc.sh
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"

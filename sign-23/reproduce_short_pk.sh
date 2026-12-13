@@ -5,10 +5,14 @@
 # flags (without -flto) plus AddressSanitizer. A valid public key in a heap
 # buffer one byte short, declared at that length, must be read past the
 # buffer in unpack_pk; the full-length buffer must verify cleanly. The AVX2
-# and AVX-512 trees are skipped on CPUs without those features.
+# and AVX-512 trees are skipped on CPUs without those features. sig_sign
+# likewise discards sk_len_bytes and unpack_sk reads the fixed-size secret
+# key: a secret key one byte short, declared at that length, must be read
+# past the buffer in unpack_sk (packing.c:281) from sig_sign, and the
+# full-length secret key must sign and verify cleanly.
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 2
-cd "$here/.." || exit 2
+cd "${NGCC_ROOT:-$here/..}" || exit 2
 command -v gcc >/dev/null 2>&1 || { echo 'SKIP sign-23: gcc unavailable'; exit 77; }
 bad() { echo "NOT CONFIRMED sign-23: $1"; exit 1; }
 drv=$here/reproduce_short_pk.c
@@ -32,6 +36,8 @@ for t in Reference Optimized Additional; do
         v=${s%%:*}; q=${s#*:}
         d="$impl/${t}_Implementation/SHUTTLE-$v"
         tr -d '\r' < "$d/SIG_AlgorithmInstance.c" | sed -n '/^int sig_verify/,/^}/p' | tr -d ' \n' | grep -Fq '(void)pk_len_bytes;' &&
+            tr -d '\r' < "$d/SIG_AlgorithmInstance.c" | sed -n '/^int sig_sign/,/^}/p' | tr -d ' \n' | grep -Fq '(void)sk_len_bytes;' &&
+            grep -Fq 'if (unpack_sk(seedA, b, masterK, tr, s, ep, sk) != 0)' "$d/sign.c" &&
             grep -Fq 'memcpy(seedA, pk, SEEDBYTES);' "$d/packing.c" || bad "$t SHUTTLE-$v differs from the archive"
         # the archived Makefile's CFLAGS and SIMD_SRCS (identical at the three levels);
         # checked against the Makefile when one is present (the harness copy has none)
@@ -58,9 +64,19 @@ for t in Reference Optimized Additional; do
         echo "$short" | grep -q 'heap-buffer-overflow' && echo "$short" | grep -q 'unpack_pk .*packing\.c' &&
             echo "$short" | grep -q 'located 0 bytes after' || { echo "$short" | head -20; bad "$t SHUTTLE-$v short pk not read past"; }
         echo "$t SHUTTLE-$v: full pk verifies cleanly; $(echo "$short" | grep -m1 -o 'READ of size [0-9]*') via unpack_pk ($(echo "$short" | grep 'unpack_pk' | grep -m1 -o 'packing\.c:[0-9]*')), $(echo "$short" | grep -m1 -o 'located 0 bytes after [0-9]*-byte region')"
+        full=$("$scratch/x" skfull 2>&1)
+        echo "$full" | grep -q '^sign rc=0$' && echo "$full" | grep -q '^verify rc=0$' && ! echo "$full" | grep -q AddressSanitizer ||
+            { echo "$full"; bad "$t SHUTTLE-$v full-length secret-key control failed"; }
+        sl=$(echo "$full" | sed -n 's/^sk=\([0-9]*\) .*/\1/p')
+        short=$("$scratch/x" skshort 2>&1)
+        echo "$short" | grep -Eq 'ERROR: AddressSanitizer: (heap-buffer-overflow|unknown-crash)' &&
+            echo "$short" | grep -q 'unpack_sk .*packing\.c:281' && echo "$short" | grep -q 'in sig_sign ' &&
+            echo "$short" | grep -q "located 0 bytes after $((sl - 1))-byte region" ||
+            { echo "$short" | head -20; bad "$t SHUTTLE-$v short sk not read past"; }
+        echo "$t SHUTTLE-$v: full sk signs and verifies cleanly; $((sl - 1))-byte sk: $(echo "$short" | grep -m1 -o 'READ of size [0-9]*') via unpack_sk (packing.c:281) from sig_sign, 0 bytes after the buffer"
         n=$((n + 1))
     done
 done
 [ $n -ge 3 ] || bad "no tree tested"
-echo "ATTACK sign-23-4: sig_verify ignores pk_len_bytes and reads past a one-byte-short public key ($n of 9 trees run): CONFIRMED"
+echo "ATTACK sign-23-4: sig_verify ignores pk_len_bytes and sig_sign sk_len_bytes, and they read past a one-byte-short public or secret key ($n of 9 trees run): CONFIRMED"
 exit 0

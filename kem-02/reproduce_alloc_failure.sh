@@ -4,9 +4,14 @@
 # return 0 with the all-zero 64-byte key. Builds the ten trees with the CMake flags (-O3 -march=native
 # -fPIC, GCC) and malloc wrapped. It also checks two key-generation failures in a process whose
 # first KEM call is kem_keygen: the s/e seed pseudoXOF (cpapke.c:196, helper allocation) must give
-# the same working secret key in two fresh processes at Amoeba-576 and -2304, and PolyMul's own
+# the same working secret key in two fresh processes at Amoeba-576 and -2304 (one of up to eight
+# pairs; at Amoeba-576 about one process in four gets another key), and PolyMul's own
 # malloc (poly.c:43) must give a key that s = 0 decapsulates at Amoeba-864, -1728 and -2304 (one
-# of up to three fresh processes). Other sets are reported only. Never writes into the tree. About 25 s.
+# of up to three fresh processes). Other sets are reported only. In a fresh process whose first KEM call
+# is kem_enc, the own malloc of ForwardNussbamuer(b, pk->b) or PolyMul(v, r, b) (cpapke.c:223, :225) must
+# give a ciphertext from which an outsider holding pk and ct computes the session key, in all ten trees,
+# with an unfaulted and an earlier-call control (second binary, -DAMOEBA_ENC). Never writes into the tree.
+# About 35 s.
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 2
 cd "${NGCC_ROOT:-$here/..}" || exit 2
@@ -20,6 +25,8 @@ for T in Reference Optimized; do for n in 576 864 1152 1728 2304; do
     grep -Fq 'pseudoXOF(RLWE_KEY_LEN << 3, state, (RLWE_CCA_CT_LEN + RLWE_SEED_LEN) << 3, key);' "$s/backend/ccakem.c" &&
     grep -Fq '    pseudoXOF(RLWE_SEED_LEN << 3, state, (RLWE_SEED_LEN + 1) << 3, seed);' "$s/backend/cpapke.c" &&
     grep -Fq '    PolyMul(b, a, s);' "$s/backend/cpapke.c" &&
+    grep -Fq '    ForwardNussbamuer(b, pk->b);' "$s/backend/cpapke.c" &&
+    grep -Fq '    PolyMul(v, r, b);' "$s/backend/cpapke.c" &&
     grep -Fq '    if (TMP) {' "$s/backend/poly.c" &&
     grep -Fq 'MEMORY_ALLOCATION_FAILED;' "$s/symmetric/auxfunc.c" || bad "$s differs from the archive"
 done; done
@@ -30,7 +37,10 @@ build() {
     s=$impl/$1_Implementation/Amoeba-$2/src
     gcc -O3 -march=native -fPIC -w -DSECURITY_LEVEL="$3" -I"$s/api" -I"$s/backend" -I"$s/symmetric" \
         -Wl,--wrap=malloc,--wrap=pseudoXOF,--wrap=PolyMul -o "$scratch/w$1$2" "$here/reproduce_alloc_failure.c" \
-        "$s"/api/*.c "$s"/backend/*.c "$s"/symmetric/*.c -lm 2>"$scratch/cc$1$2"
+        "$s"/api/*.c "$s"/backend/*.c "$s"/symmetric/*.c -lm 2>"$scratch/cc$1$2" &&
+    gcc -O3 -march=native -fPIC -w -DSECURITY_LEVEL="$3" -DAMOEBA_ENC -I"$s/api" -I"$s/backend" -I"$s/symmetric" \
+        -Wl,--wrap=malloc,--wrap=pseudoXOF,--wrap=PolyMul,--wrap=ForwardNussbamuer -o "$scratch/we$1$2" \
+        "$here/reproduce_alloc_failure.c" "$s"/api/*.c "$s"/backend/*.c "$s"/symmetric/*.c -lm 2>>"$scratch/cc$1$2"
 }
 for p in 576:128 864:192 1152:256 1728:384 2304:512; do
     n=${p%%:*}; L=${p##*:}
@@ -49,7 +59,14 @@ for T in Reference Optimized; do for n in 576 864 1152 1728 2304; do
         echo "NOT CONFIRMED $id: $T Amoeba-$n"; fail=1
     fi
     # key generation as the first KEM call of a fresh process
-    "$w" seed 1 "$scratch/a" >/dev/null 2>&1; o1=$("$w" seed 2 "$scratch/b" "$scratch/a" 2>/dev/null) && r1=seen || r1='not seen'
+    # the stale seed is the same in most fresh processes but not all (address-layout dependent at
+    # Amoeba-576), so up to eight pairs of processes are tried
+    r1='not seen'; o1=''
+    for k in 1 2 3 4 5 6 7 8; do
+        "$w" seed $((2 * k - 1)) "$scratch/a" >/dev/null 2>&1
+        o1=$("$w" seed $((2 * k)) "$scratch/b" "$scratch/a" 2>/dev/null) && { r1=seen; break; }
+    done
+    [ -n "$o1" ] || o1='run ended without output'
     o2=$("$w" none 2 "$scratch/d" "$scratch/a" 2>/dev/null) || { echo "NOT CONFIRMED $id: $T Amoeba-$n unfaulted key-generation control: $o2"; fail=1; }
     r3='not seen'; o3=''
     for k in 3 4 5; do o3=$("$w" mul $k 2>/dev/null) && { r3=seen; break; }; done
@@ -63,5 +80,16 @@ for T in Reference Optimized; do for n in 576 864 1152 1728 2304; do
         if [ "$r3" = seen ]; then echo "ATTACK $id $T-Amoeba-$n keygen-polymul CONFIRMED: a failed PolyMul buffer gives a published key whose encapsulations s = 0 decapsulates"
         else echo "NOT CONFIRMED $id: $T Amoeba-$n PolyMul key generation"; fail=1; fi ;;
     esac
+    # encapsulation as the first KEM call of a fresh process (key pair from another process)
+    we=$scratch/we$T$n
+    "$we" gen 7 "$scratch/pk" "$scratch/sk" || { echo "NOT CONFIRMED $id: $T Amoeba-$n key pair for enc"; fail=1; continue; }
+    ok=1; line=''
+    for m in none fwd mul +mul; do
+        o=$("$we" enc 13 $m "$scratch/pk" "$scratch/sk" 2>/dev/null) || ok=0
+        line="$line | $o"
+    done
+    echo "$T Amoeba-$n fresh-process encapsulation$line"
+    if [ $ok -eq 1 ]; then echo "ATTACK $id $T-Amoeba-$n enc-poly CONFIRMED: after a failed ForwardNussbamuer or PolyMul buffer kem_enc returned 0 and an outsider computed the sender's session key from pk and ct; not in the unfaulted and earlier-call controls"
+    else echo "NOT CONFIRMED $id: $T Amoeba-$n PolyMul/Nussbaumer encapsulation"; fail=1; fi
 done; done
 exit $fail

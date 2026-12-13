@@ -94,6 +94,9 @@ for d in 512 1024 2048; do
     out=$("$tmp/b$d/wrap" $n 3 $eta)
     echo "== YuanYang.DSA-$d reference, $n signatures (Table 3 eta = $eta)"
     echo "$out" | sed 's/^/  /'
+    sdv=$(echo "$out" | sed -n 's/^sd_cos_error=\([^ ]*\).*/\1/p')
+    case $d in 512) t4="129 21592.9 0.06 1.125" ;; 1024) t4="293 1908.6 0.69 1.0078125" ;; 2048) t4="653 168.7 7.75 1.00006103515625" ;; esac
+    echo "$t4" | awk -v sd="$sdv" '{ lam=$1; a=$2; loss=$3; ratio=$4; V=sd*sd; l2=a*V/(2*log(2)); T=lam-loss-1; C=(lam-T*a/(a-1))/l2; Cb=2*log(2)*(sqrt(lam)-sqrt(T))^2/V; printf "  Theorem 5.2 G3->G4 with this error: log2 R_ap = %.2e per sample (internal-state bound); more than 1 bit beyond Table 4 after Qs = 2^%.1f at a_p = %s, 2^%.1f at the best order\n", l2, log(C/ratio)/log(2), a, log(Cb/ratio)/log(2) }'
     b=$(echo "$out" | sed -n 's/^firstsig=\([0-9a-f]*\).*/\1/p')
     echo "  identity: unwrapped build first signature $a"
     ok=1

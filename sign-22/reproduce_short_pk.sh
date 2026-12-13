@@ -1,6 +1,7 @@
 #!/bin/sh
 # sign-22-9: sig_verify discards pk_len_bytes, so a short public key is read
-# out of bounds by unpack_pk.
+# out of bounds by unpack_pk; sig_sign likewise discards sk_len_bytes, so a
+# short secret key is read out of bounds by unpack_sk.
 #
 # Checks the wrapper in all sixteen trees, then builds each with
 # AddressSanitizer and passes sig_verify a heap public-key buffer allocated at
@@ -11,10 +12,12 @@
 # heap-buffer-overflow in unpack_pk as well (src/packing.c:44). Controls: the
 # full-length buffer runs cleanly; at the 128-bit level an honest key pair and
 # signature verify with the full-length key and overflow with the key one byte
-# short.
+# short. In every tree, a secret key one byte short, in a heap buffer of the
+# declared length, must give an over-read in unpack_sk (src/packing.c:74)
+# from sig_sign; the full-length secret key must sign and verify cleanly.
 set -u
 here=$(cd "$(dirname "$0")" && pwd) || exit 2
-cd "$here/.." || exit 2
+cd "${NGCC_ROOT:-$here/..}" || exit 2
 command -v gcc >/dev/null 2>&1 || { echo 'SKIP sign-22-9: gcc unavailable'; exit 77; }
 bad() { echo "NOT CONFIRMED sign-22-9: $1"; exit 1; }
 
@@ -40,12 +43,14 @@ for t in Reference Optimized; do
         for l in 128 256 384 512; do
             d="$impl/${t}_Implementation/Rhyme-$f/Rhyme-$f-$l"
             tr -d '\r' <"$d/SIG_AlgorithmInstance.c" | grep -Fxq '	(void)pk_len_bytes;' &&
+                tr -d '\r' <"$d/SIG_AlgorithmInstance.c" | grep -Fxq '	(void)sk_len_bytes;' &&
+                tr -d '\r' <"$d/src/packing.c" | grep -Fxq '    memcpy(key, sk + off, SEEDBYTES); off += SEEDBYTES;' &&
                 tr -d '\r' <"$d/src/packing.c" | grep -Fxq '    memcpy(seedA, pk, SEEDBYTES);' ||
                 bad "$t $f-$l wrapper or unpack_pk differs from the archive"
         done
     done
 done
-echo 'source: all 16 sig_verify wrappers discard pk_len_bytes; unpack_pk reads CRYPTO_PUBLICKEYBYTES'
+echo 'source: all 16 sig_verify wrappers discard pk_len_bytes and all 16 sig_sign wrappers sk_len_bytes; unpack_pk and unpack_sk read the fixed sizes'
 
 core='SIG_AlgorithmInstance.c src/poly.c src/ntt.c src/ntt_tables.c src/sampler.c src/encoding.c
       src/packing.c src/sign.c src/zpntt.c src/symmetric-shake.c rhyme_xof.c src/keygen/kg_main.c
@@ -105,12 +110,22 @@ verify=-1") ;; *) bad "$t $f-$l full-length control: $out" ;; esac
                     { cat "$scratch/out"; bad "$t $f-$l: no overflow for an honest $short-byte key"; }
                 msg="$msg; honest key: full verify=0, $short bytes overflow"
             fi
+            skfull=$("$b" sk full 2>&1) || bad "$t $f-$l full-length secret-key control: $skfull"
+            case "$skfull" in *"sign=0 verify=0") ;; *) bad "$t $f-$l full-length secret-key control: $skfull" ;; esac
+            sl=$(echo "$skfull" | sed -n 's/^sk_len=\([0-9]*\) .*/\1/p')
+            "$b" sk $((sl - 1)) >"$scratch/out" 2>&1 && bad "$t $f-$l: secret key one byte short not detected"
+            grep -Eq 'ERROR: AddressSanitizer: (heap-buffer-overflow|unknown-crash)' "$scratch/out" &&
+                grep -Eq "is located 0 bytes after $((sl - 1))-byte region" "$scratch/out" &&
+                grep -q "in rhyme[0-9]*_unpack_sk src/packing.c:74" "$scratch/out" &&
+                grep -q 'in sig_sign .*SIG_AlgorithmInstance.c' "$scratch/out" ||
+                { cat "$scratch/out"; bad "$t $f-$l: no unpack_sk over-read for a $((sl - 1))-byte secret key"; }
+            msg="$msg; secret key $sl: sign=0 verify=0 clean, $((sl - 1)) bytes: overflow in unpack_sk (packing.c:74)"
             echo "$t Rhyme-$f-$l: $msg"
             n=$((n + 1))
         done
     done
 done
 [ $avx2 = 1 ] || echo 'optimized trees not run: CPU lacks AVX2 (source checks above still cover them)'
-echo "$n builds: an exact-length short public key is read out of bounds; full-length controls are clean"
-echo "ATTACK sign-22-9: sig_verify ignores pk_len_bytes and unpack_pk over-reads a short heap public key: CONFIRMED"
+echo "$n builds: an exact-length short public or secret key is read out of bounds; full-length controls are clean"
+echo "ATTACK sign-22-9: sig_verify ignores pk_len_bytes and sig_sign sk_len_bytes; unpack_pk and unpack_sk over-read short heap keys: CONFIRMED"
 exit 0

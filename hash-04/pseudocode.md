@@ -128,7 +128,7 @@ Discrepancies:
   (`digest[32*(k-1)+j+1] = (vals[k] >> (8*(31-j))) & 0xff`). Both C instances
   serialise each entry **little-endian**, limb 0 first and least-significant
   byte first inside each limb: CHAMP-512
-  `CryptHash_AlgorithmInstance.c:309-321`, CHAMP-1024 `:335-348`. So the C
+  `CryptHash_AlgorithmInstance.c:309-321`, CHAMP-1024 `:338-350`. So the C
   digest is the byte-reversal of each 128/256-bit field entry relative to the
   spec's reference code. The KATs were generated from the C code, so the KATs
   are self-consistent, but any independent implementation written from the

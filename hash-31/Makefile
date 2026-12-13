@@ -54,3 +54,7 @@ include ../api/link_finish.mk
 .PHONY: exploit
 exploit: lib/libZC-DMC-1536-512.so lib/libZC-DMC-1536-768.so
 	python3 reproduce_cross_domain.py
+
+.PHONY: exploit-all
+exploit-all: $(foreach i,1280-512 1280-768 1280-1024 1536-512 1536-768 1536-1024,lib/libZC-DMC-$(i).so)
+	python3 reproduce_cross_profile_all.py

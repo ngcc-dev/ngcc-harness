@@ -3,6 +3,10 @@
  * A key pair and a signature are generated; the public key is copied into a
  * heap buffer of exactly argv[1] bytes ("short": CRYPTO_PUBLICKEYBYTES - 1,
  * "full": CRYPTO_PUBLICKEYBYTES) and verified with that declared length.
+ * sig_sign likewise discards sk_len_bytes and unpack_sk reads the fixed
+ * CRYPTO_SECRETKEYBYTES layout: "skshort" / "skfull" copy the secret key
+ * into a heap buffer of CRYPTO_SECRETKEYBYTES - 1 / CRYPTO_SECRETKEYBYTES
+ * bytes, sign with that declared length and verify with the full public key.
  * Built with AddressSanitizer.
  */
 #include <stdio.h>
@@ -25,6 +29,19 @@ int main(int argc, char **argv)
     for (int i = 0; i < 48; i++) seed[i] = (unsigned char)(19 * i + 1);
     for (int i = 0; i < 33; i++) m[i] = (unsigned char)(3 * i);
     init_random_number(&drng_algorithm, seed, 48);
+    if (argc > 1 && !strncmp(argv[1], "sk", 2)) {
+        if (sig_keygen(pk, &a, sk, &b)) return 3;
+        unsigned long long sd = !strcmp(argv[1], "skshort") ? SL - 1 : SL, sl = NL;
+        unsigned char *u = malloc(sd);
+        memcpy(u, sk, sd);
+        printf("sk=%llu declared=%llu\n", SL, sd);
+        fflush(stdout);
+        int rs = sig_sign(u, sd, m, sizeof m, sig, &sl);
+        printf("sign rc=%d\n", rs);
+        if (rs == 0) printf("verify rc=%d\n", sig_verify(pk, PL, sig, sl, m, sizeof m));
+        free(u);
+        return 0;
+    }
     if (sig_keygen(pk, &a, sk, &b) || sig_sign(sk, SL, m, sizeof m, sig, &a)) return 3;
     unsigned long long dl = (argc > 1 && !strcmp(argv[1], "short")) ? PL - 1 : PL;
     unsigned char *t = malloc(dl);

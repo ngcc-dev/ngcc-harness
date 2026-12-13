@@ -7,7 +7,7 @@ Secret-bearing values: private decapsulation key, recovered message/error state,
 - Source trace: `Implementations/Reference_Implementation/yuanyang-512/kem.c:224` — Decapsulation computes a private `overflow` from the key and ciphertext, then indexes `finvint[(i-overflow+h)%h]`; the memory address depends on that secret intermediate.
 - Branches, indexed accesses and division/remainder: this first pass classifies only the traced operand above. Public-seed rejection and fixed-divisor arithmetic are not treated as leaks; absence of other leaks has not been proved.
 
-Assessment: Source-confirmed secret-indexed address pattern in all three levels of the reference and optimized trees (`kem.c` is byte-identical in the six directories); `kem-40-2` records it as Low/Confirmed because no measured cache trace or full-key recovery is available and the fix is local.
+Assessment: Source-confirmed secret-indexed address pattern in all three levels of the reference and optimized trees (`kem.c` is byte-identical in the six directories); `kem-40-2` records it as Low/Confirmed because no measured cache trace or full-key recovery is available and the fix is local. Machine code: at the Makefile's `-Ofast -fopenmp` (and `-O3`), GCC 15.2 compiles the sign selection of the encryption noise in `ring_samp` (`kem.c:86`) into `and $0x1; je` in yuanyang-512, and memcheck reports it inside `kem_dec`; yuanyang-1024 and -2048, `-O2` and Clang 21 use conditional moves. This is filed as `kem-40-9` (Low).
 
 Reproduction is source/dataflow inspection at the cited location. A remote timing claim needs repeated same-public-input tests with changed secret state and an independent public-value control.
 
