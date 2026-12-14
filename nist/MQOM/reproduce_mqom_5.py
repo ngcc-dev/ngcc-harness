@@ -43,6 +43,7 @@ HERE = Path(__file__).resolve().parent
 PACKAGE = HERE / "submission/submission_package_v3"
 SPEC = HERE / "MQOM-spec.pdf"
 SPEC_SHA256 = "489942de99a8001b77f8abc46bf93524aeb4719c46f23f8f6cb139d9eaeaac45"
+SIGN_C_SHA256 = "c39565e40a87bbef179bb5b8eaef7bfed4f6c1526499bd1f550ab0451ff6b04c"
 
 CANDIDATE = "MQOM-5"
 EVIDENCE = (
@@ -94,9 +95,12 @@ LOG2_GATES_PER_QUERY = {128: 15, 192: 15, 256: 16}
 
 # Whitespace-free strings expected in the pdftotext output of each physical page.
 SPEC_MARKERS = {
+    17: ["Itleadstoτcommitmentdigests,noglobalcommitmentarecomputed"],
+    43: ["Hash1:hashcommitment", "Hash4:Fiat-Shamirhash", "Hash7:hashcommitmentofleafseedcommitments", "XOF8:generationofthebatchingchallenge"],
     74: ["Theorem5.1", "EUF-KO", "(4N+1)·QRO·QIC", "QRO≤2λ", "QIC≤2λ−1", "QSign≤264"],
-    76: ["4N·QRO·QIC", "(2λ−2λ−1)2", "(15)", "(16)"],
-    77: ["4N·QRO·QIC", "2−4·", "(18)", "(19)"],
+    75: ["q2=(pk,com1,com2)", "q4=(pk,presigid,msghash)", "q7=(e,salt,lscom[e],...)toHash6", "3·Q2+Q3+3·Q4+Q6+Q9", "(14)"],
+    76: ["4N·QRO·QIC", "(2λ−2λ−1)2", "(15)", "(16)", "onequery(6,·,·)ofQHash"],
+    77: ["4N·QRO·QIC", "2−4·", "(18)", "(19)", "q4=(pk,presigid,msghash)toHash7", "q7[e]=(e,salt,lscom[e],...)toHash7givingthehashdigestcom1[e]"],
     91: ["TAESis215or216"],
 }
 
@@ -133,7 +137,7 @@ def parse_header(text: str) -> dict:
     }
 
 
-def bound(p: dict, q_ro: int, q_ic: int, with_term: bool = True):
+def bound(p: dict, q_ro: int, q_ic: int, with_term: bool = True, bad_coeff: int = 3):
     """Theorem 5.1 without eps_mq, as (total, value of the (4N+1) term)."""
     lam = p["lambda"]
     two_lam = Fraction(1, 1 << lam)
@@ -141,7 +145,7 @@ def bound(p: dict, q_ro: int, q_ic: int, with_term: bool = True):
     total = (
         Fraction(q_ro, 1 << (p["log2_K"] * p["eta"]))
         + Fraction(1, 1 << p["w"]) * Fraction(2, p["N"]) ** p["tau"] * Fraction(4 * q_ic, 3)
-        + Fraction(3 * q_ro * q_ro, 1 << (2 * lam))
+        + Fraction(bad_coeff * q_ro * q_ro, 1 << (2 * lam))
         + (term if with_term else 0)
         + Fraction(1, 64) * q_ic * two_lam
         + Fraction(1, 1 << 68) * q_ro * two_lam
@@ -150,13 +154,13 @@ def bound(p: dict, q_ro: int, q_ic: int, with_term: bool = True):
     return total, term
 
 
-def last_query_count_below_one(p: dict, with_term: bool = True) -> int:
+def last_query_count_below_one(p: dict, with_term: bool = True, bad_coeff: int = 3) -> int:
     """Largest Q with bound(Q, Q) < 1; the bound is increasing in Q."""
     low, high = 0, 1 << p["lambda"]            # bound(0) = 2^-lambda < 1 <= bound(2^lambda)
-    assert bound(p, low, low, with_term)[0] < 1 <= bound(p, high, high, with_term)[0]
+    assert bound(p, low, low, with_term, bad_coeff)[0] < 1 <= bound(p, high, high, with_term, bad_coeff)[0]
     while high - low > 1:
         middle = (low + high) // 2
-        if bound(p, middle, middle, with_term)[0] < 1:
+        if bound(p, middle, middle, with_term, bad_coeff)[0] < 1:
             low = middle
         else:
             high = middle
@@ -203,13 +207,30 @@ def main() -> int:
         for name in HEADER_SHA256
     )
     checks["specification_pdf_matches_pinned_sha256"] = SPEC.is_file() and sha256(SPEC) == SPEC_SHA256
+    sign_c_paths = [
+        tree / f"mqom3_{name}" / "sign.c"
+        for tree in (reference, optimized)
+        for name in HEADER_SHA256
+    ]
+    checks["sign_c_matches_pinned_sha256_across_36_dirs"] = all(
+        path.is_file() and sha256(path) == SIGN_C_SHA256 for path in sign_c_paths
+    )
+    sign_c_text = sign_c_paths[0].read_text() if sign_c_paths[0].is_file() else ""
+    hash4_block = re.search(r"/\* sig_id = Hash_4\(presig_id, msg_hash\) \*/.*?\n\n", sign_c_text, re.S)
+    checks["sign_c_hashes_tau_com1_digests_and_omits_pk_from_hash4"] = (
+        "xof_update(xof_ctx, &com1[0][0], MQOM3_PARAM_TAU * MQOM3_PARAM_DIGEST_SIZE)" in sign_c_text
+        and hash4_block is not None
+        and "xof_update(xof_ctx, presig_id, MQOM3_PARAM_DIGEST_SIZE)" in hash4_block.group(0)
+        and "xof_update(xof_ctx, msg_hash, MQOM3_PARAM_DIGEST_SIZE)" in hash4_block.group(0)
+        and "pk" not in hash4_block.group(0)
+    )
 
     pdftotext = shutil.which("pdftotext")
     missing = spec_text_check(pdftotext) if pdftotext and checks["specification_pdf_matches_pinned_sha256"] else None
     if missing is None:
         measurements["specification_text_lookup"] = "not run: pdftotext not available"
     else:
-        measurements["specification_text_lookup"] = "run with pdftotext on physical pages 74, 76, 77, 91"
+        measurements["specification_text_lookup"] = "run with pdftotext on physical pages 17, 43, 74, 75, 76, 77, 91"
         measurements["specification_text_markers_missing"] = missing
         checks["transcribed_terms_found_in_specification_text"] = not missing
 
@@ -227,11 +248,18 @@ def main() -> int:
         total, term = bound(p, q_last + 1, q_last + 1)         # ... and >= 1 here
         without_term_there, _ = bound(p, q_last + 1, q_last + 1, with_term=False)
         q_last_without = last_query_count_below_one(p, with_term=False)
+        # Corrected Eq. (14) Bad-list coefficient: tau+2 (and conservative tau+4 sensitivity).
+        q_last_tau2 = last_query_count_below_one(p, with_term=True, bad_coeff=p["tau"] + 2)
+        q_last_tau4 = last_query_count_below_one(p, with_term=True, bad_coeff=p["tau"] + 4)
+        q_last_without_tau2 = last_query_count_below_one(p, with_term=False, bad_coeff=p["tau"] + 2)
         # Smallest Q at which the term alone is at least one.
         q_term = math.isqrt((1 << (2 * lam)) // (4 * n + 1))
         while (4 * n + 1) * q_term * q_term < (1 << (2 * lam)):
             q_term += 1
         log2_q = math.log2(q_last + 1)
+        log2_q_tau2 = math.log2(q_last_tau2 + 1)
+        log2_q_tau4 = math.log2(q_last_tau4 + 1)
+        log2_q_without_tau2 = math.log2(q_last_without_tau2 + 1)
         # As the query count approaches the boundary the bound approaches one,
         # so queries/bound approaches the boundary query count itself.  The
         # review report's "lambda - 7 to lambda - 4.2" is this ratio at the last
@@ -258,6 +286,11 @@ def main() -> int:
             "bits_below_2^lambda_term_alone": round(lam - math.log2(q_term), 3),
             "control_bound_without_term_at_same_queries": round(float(without_term_there), 4),
             "control_bits_below_2^lambda_without_term": round(lam - math.log2(q_last_without + 1), 3),
+            "eq14_tau_plus_2_bits_below_2^lambda": round(lam - log2_q_tau2, 4),
+            "eq14_tau_plus_2_full_shift_bits": round(log2_q - log2_q_tau2, 4),
+            "eq14_tau_plus_4_full_shift_bits": round(log2_q - log2_q_tau4, 4),
+            "eq14_tau_plus_2_control_bits_below_2^lambda_without_term": round(lam - log2_q_without_tau2, 3),
+            "eq14_tau_plus_2_control_log2_gates_without_term": round(log2_q_without_tau2 + LOG2_GATES_PER_QUERY[lam], 3),
             "log2_gates_at_bound_one": round(log2_q + LOG2_GATES_PER_QUERY[lam], 3),
             "log2_queries_over_bound_at_last_power_of_two_below": round(ratio_at_power_of_two, 3),
             "nist_log2_gates": NIST_LOG2_GATES[lam],
@@ -306,6 +339,23 @@ def main() -> int:
         )
         checks["control_without_the_term_bound_reaches_one_1.7_bits_below_2^lambda"] = all(
             one_decimal(row["control_bits_below_2^lambda_without_term"]) == 1.7 for row in rows
+        )
+        full_shifts = [row["eq14_tau_plus_2_full_shift_bits"] for row in rows]
+        full_shifts_t4 = [row["eq14_tau_plus_4_full_shift_bits"] for row in rows]
+        wo_tau2_offsets = [row["eq14_tau_plus_2_control_bits_below_2^lambda_without_term"] for row in rows]
+        cat1_wo_tau2_gates = sorted(
+            {row["eq14_tau_plus_2_control_log2_gates_without_term"] for row in cat1}
+        )
+        checks["eq14_tau_plus_2_full_bound_shift_is_0.0002_to_0.0233_bits"] = (
+            min(full_shifts) == 0.0002 and max(full_shifts) == 0.0233 and max(full_shifts_t4) <= 0.025
+        )
+        checks["eq14_tau_plus_2_without_term_control_is_2.273_to_2.897_bits"] = (
+            min(wo_tau2_offsets) == 2.273 and max(wo_tau2_offsets) == 2.897
+        )
+        checks["eq14_tau_plus_2_cat1_without_term_gates_are_140.492_to_140.727"] = (
+            bool(cat1_wo_tau2_gates)
+            and cat1_wo_tau2_gates[0] == 140.492
+            and cat1_wo_tau2_gates[-1] == 140.727
         )
 
         def single(values):
@@ -368,6 +418,23 @@ def main() -> int:
             {round(128 - row["control_bits_below_2^lambda_without_term"] + LOG2_GATES_PER_QUERY[128], 3)
              for row in cat1}
         )
+        measurements["eq14_tau_plus_2_summary"] = {
+            "tau_range": [min(row["tau"] for row in rows), max(row["tau"] for row in rows)],
+            "full_bound_shift_bits_min_max": [min(full_shifts), max(full_shifts)],
+            "full_bound_shift_bits_tau_plus_4_max": max(full_shifts_t4),
+            "control_without_term_bits_below_2^lambda_min_max": [min(wo_tau2_offsets), max(wo_tau2_offsets)],
+            "category_1_without_term_log2_gates_distinct": cat1_wo_tau2_gates,
+            "by_parameter_set": {
+                row["parameter_set"]: {
+                    "tau": row["tau"],
+                    "N": row["N"],
+                    "full_shift_bits": row["eq14_tau_plus_2_full_shift_bits"],
+                    "control_without_term_bits_below_2^lambda": row["eq14_tau_plus_2_control_bits_below_2^lambda_without_term"],
+                    "control_without_term_log2_gates": row["eq14_tau_plus_2_control_log2_gates_without_term"],
+                }
+                for row in rows
+            },
+        }
         measurements["category_1_log2_queries_over_bound_at_last_power_of_two_below_by_N"] = {
             str(row["N"]): row["log2_queries_over_bound_at_last_power_of_two_below"]
             for row in sorted(cat1, key=lambda row: -row["N"])
@@ -392,6 +459,7 @@ def main() -> int:
         "measurements": measurements,
         "source_sha256": {
             "MQOM-spec.pdf": SPEC_SHA256,
+            "submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign.c": SIGN_C_SHA256,
             **{
                 f"submission/submission_package_v3/Reference_Implementation/mqom3_{name}/"
                 f"mqom3_parameters_{name}.h": digest

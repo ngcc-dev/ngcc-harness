@@ -121,6 +121,13 @@ PREREQUISITES = {
     "UOV-10": "Python 3; C compiler; OpenSSL development files; optional x86-64 CPU with AVX2, AES-NI, and PCLMUL",
     "MAYO-7": "Python 3; C compiler; OpenSSL development files; official MAYO, UOV, SNOVA, and QR-UOV sources (`make -C nist fetch`)",
     "UOV-11": "Python 3; C compiler; OpenSSL development files; official UOV, MAYO, SNOVA, and QR-UOV sources (`make -C nist fetch`)",
+    "MQOM-7": "Python 3; C compiler; make; linker with --wrap",
+    "MQOM-8": "Python 3; C compiler; make",
+    "MQOM-9": "Python 3; C compiler; make",
+    "MQOM-10": "Python 3; optional pdftotext",
+    "SDitH-9": "Python 3; GCC with -flto; optional objdump",
+    "SDitH-10": "Python 3; GCC with POSIX pthread; optional x86-64 CPU with AVX2, AES-NI, and PCLMULQDQ",
+    "SDitH-11": "Python 3; pdftotext; optional cryptographic-estimators 2.1.1 for --with-cryptographic-estimators",
 }
 
 
