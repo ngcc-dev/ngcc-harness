@@ -54,11 +54,14 @@ remaining gap; failure of a proof alone is not High.
 A live, candidate-specific security-relevant defect is normally Low or above,
 following the NGCC classification policy, when its consequence is
 demonstrated in a submitted or supported build or through the submitted API.
-In particular, an ignored randomness, allocation or primitive failure, a
-crash or hang reachable through the submitted API, a canonicality or
-key-validation gap, and a specification/code mismatch that breaks
-interoperability are Low when that consequence is shown and no stronger one
-is. A behaviour shown to have no effect, a condition of negligible
+In particular, a fail-open ignored randomness, allocation or primitive failure,
+a resource leak in normal execution, an attacker-triggerable crash or hang
+reachable through the submitted API, a canonicality or key-validation gap, and a
+specification/code mismatch that breaks interoperability are Low when that
+consequence is shown and no stronger one is. By contrast, a fail-closed
+`NULL`-dereference crash on an unchecked fixed-size allocation (out-of-memory
+failure with no attacker-controlled allocation size, no silent success, and no
+resource leak), a behaviour shown to have no effect, a condition of negligible
 probability for honest use, or a property that needs inputs an honest party
 never produces stays Informational until such a consequence is demonstrated.
 A candidate-specific false premise or invalid proof step is Low / Proof gap

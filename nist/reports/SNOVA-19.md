@@ -114,7 +114,7 @@ Informational / Confirmed / Implementation:
   fallible `int randombytes` implementation.
 - The reporter proposed Low for `Reference_Implementation`. Under our
   methodology (and consistent with the 15 November 2026 disposition of
-  `SE-SNOVA-4` and [SQIsign-16](/nist/reports/SQIsign-16.html)), an unchecked status
+  `SE-SNOVA-4` and [SQIsign-11](/nist/reports/SQIsign-11.html)), an unchecked status
   that is unreachable with the bundled provider is rated Informational.
 
 Check `if (randombytes(...) != 0)` in `sign.c:25,48` and

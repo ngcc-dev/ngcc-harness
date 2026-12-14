@@ -128,6 +128,12 @@ PREREQUISITES = {
     "SDitH-9": "Python 3; GCC with -flto; optional objdump",
     "SDitH-10": "Python 3; GCC with POSIX pthread; optional x86-64 CPU with AVX2, AES-NI, and PCLMULQDQ",
     "SDitH-11": "Python 3; pdftotext; optional cryptographic-estimators 2.1.1 for --with-cryptographic-estimators",
+    "MQOM-11": "Python 3; C compiler; make; optional pdftotext",
+    "SDitH-12": "Python 3; GCC; linker with --wrap; 64-bit Linux glibc >= 2.32 with tcache enabled",
+    "SDitH-13": "Python 3; cmake; GCC; objdump; linker with --wrap; x86-64 Linux host",
+    "SDitH-14": "Python 3; GCC; linker with --wrap; pdftotext",
+    "SDitH-15": "Python 3; GCC; linker with --wrap; optional x86-64 CPU with AVX2, AES-NI, and PCLMULQDQ",
+    "SDitH-16": "Python 3; GCC; linker with --wrap; pdftotext",
 }
 
 

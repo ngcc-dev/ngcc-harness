@@ -57,7 +57,7 @@ unconditionally links
 (starting with `vpxor %ymm0,%ymm0,%ymm0` at `KeccakP1600_Initialize`, byte-identical
 across all 12 `Optimized_Implementation` directories) whenever `X86_LINUX` is
 set and `USE_REFERENCE_CODE_ONLY` is not enabled
-([ngcc-harness#261](https://github.com/ngcc-dev/ngcc-harness/issues/261)).
+([SDitH-13](/nist/reports/SDitH-13.html), [ngcc-harness#261](https://github.com/ngcc-dev/ngcc-harness/issues/261)).
 Because `sdith_keygen` does not call SHAKE, key generation in default
 `Optimized_Implementation` builds on non-AVX2 x86-64 CPUs still falls back to
 and executes `div_rem_u32_ct_ref` (so those systems remain affected by this
