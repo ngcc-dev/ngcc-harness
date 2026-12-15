@@ -56,11 +56,10 @@ int snova_crypto_sign_keypair(uint8_t *pk, uint8_t *sk) {
 }
 ```
 
-When an integrator links a fallible `int randombytes` implementation (for
-example wrapping `getrandom`, `BCryptGenRandom`, or an HSM/DRBG health check, as
-needed because SNOVA ships no OS CSPRNG; see [SNOVA-18](/nist/reports/SNOVA-18.html)), two
-failure modes occur depending on how the failing provider handles its output
-buffer:
+When an integrator supplies a fallible `int randombytes` implementation for a
+non-KAT build (for example wrapping `getrandom`, `BCryptGenRandom`, or an
+HSM/DRBG health check), two failure modes occur depending on how the failing
+provider handles its output buffer:
 
 - **Zero-filling failure (`memset(x, 0, xlen); return -1;`):**
   `crypto_sign_keypair` returns `0` and derives the fixed all-zero-seed keypair;

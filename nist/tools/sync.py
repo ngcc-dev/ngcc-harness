@@ -134,6 +134,8 @@ PREREQUISITES = {
     "SDitH-14": "Python 3; GCC; linker with --wrap; pdftotext",
     "SDitH-15": "Python 3; GCC; linker with --wrap; optional x86-64 CPU with AVX2, AES-NI, and PCLMULQDQ",
     "SDitH-16": "Python 3; GCC; linker with --wrap; pdftotext",
+    "MQOM-12": "Python 3; GCC; make; objdump; linker with --wrap; UndefinedBehaviorSanitizer (-fsanitize=alignment); 64-bit Linux glibc host with AVX-512F and AVX-512VL",
+    "SDitH-17": "Python 3; C compiler; UndefinedBehaviorSanitizer; optional x86-64 CPU with AVX2, AES-NI, and PCLMULQDQ",
 }
 
 

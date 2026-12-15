@@ -5,9 +5,9 @@ Status: Confirmed
 Layer: Design
 Affected: On-Ramp Round 3 specification Algorithms 3, 4, 7, 10, 12, and 19 and all 12 parameter sets across all 24 Reference_Implementation and Optimized_Implementation directories (byte-identical src/sdith_signature.c, src/sdith_prng.c, src/rsd.c, src/vole_expansion.c, and src/sdith_signature_parameters.c); fixed-key EUF-CMA and post-gamma Hash_piop key binding remain intact
 Discovery: Moderate
-Exploitation: Adaptive-pk Proof-of-Possession weakness only: because gamma is derived from h_lines before pk enters Hash_piop, a prover can choose pk' = (seed_pk, y XOR e) with H'-independent e in ker(gamma) satisfying wt(e) > 2w (304 / 400 / 544-bit kernel across Categories I / III / V) after gamma and produce accepted signatures on arbitrary fresh messages (3/3 confirmed live under unmodified sdith_verify with wt(e) = 194 > 112) using the original x (which is not a witness for pk', H*x != y') without knowing or computing any witness for pk'; under the ideal/uniform matrix-PRG model for systematic H = [I | H'], the exact union bound ((n/w)^w / 2^codim <= 0.123732%) shows >= 99.876268% of such keys have no regular RSD witness at all (no exhaustive check over all (n/w)^w vectors was run), and no fixed-key EUF-CMA forgery or key substitution follows
+Exploitation: Adaptive-pk Proof-of-Possession weakness only: because gamma is derived from h_lines before pk enters Hash_piop, a prover can choose pk' = (seed_pk, y XOR e) with H'-independent e in ker(gamma) satisfying wt(e) > 2w (304 / 400 / 544-bit kernel across Categories I / III / V) after gamma and produce accepted signatures on arbitrary fresh messages (3/3 confirmed live under unmodified sdith_verify for both a full-kernel witness with wt(e) = 194 > 112 and an inversion-free 2-limb witness e = (gamma_1, gamma_0, 0, ...) with wt(e) = 118 > 112) using the original x (which is not a witness for pk', `H*x != y'`) without knowing or computing any witness for pk'; under the ideal/uniform matrix-PRG model for systematic H = [I | H'], the exact union bound ((n/w)^w / 2^codim <= 0.123732%) shows >= 99.876268% of such keys have no regular RSD witness at all (no exhaustive check over all (n/w)^w vectors was run), and no fixed-key EUF-CMA forgery or key substitution follows
 Remediation: Local
-Credit: Bhabani Sankar Das (@007bsd); independent verification, adaptive-pk Proof-of-Possession witness and union-bound check, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
+Credit: Bhabani Sankar Das (@007bsd) and Freeman Slaughter (independent discovery and inversion-free 2-limb kernel construction); independent verification, adaptive-pk Proof-of-Possession witness and union-bound check, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
 
 ## Defect
@@ -82,6 +82,22 @@ regular RSD witness exists for `pk'` is at most `(n/w)^w / 2^codim`:
 - Category V (`n = 19,864, w = 104, codim = 800, ker = 544` bits, `2w = 208`):
   `191^104 / 2^800 = 2^(-11.9474) = 0.025321%` (`>= 99.974679%` have no regular witness).
 
+An even simpler inversion-free alternative uses only the first two limbs:
+because `2*lambda < codim` across all three categories (`256 < 432`, `384 < 592`,
+and `512 < 800`), setting `e_2limb = (gamma_1, gamma_0, 0, ...)` fits inside
+`y`, is nonzero whenever `(gamma_0, gamma_1) != (0, 0)` (failure probability
+`2^(-2*lambda)`), and satisfies
+`<e_2limb, gamma> = gamma_1 * gamma_0 + gamma_0 * gamma_1 = 0` over
+characteristic-2 `GF(2^lambda)` with no field inversion. Under uniform
+`(gamma_0, gamma_1)`, the simple `wt(e_2limb) > 2w` check holds with probability
+`97.376416%` at Category I (`2.623584%` need resampling or extra limbs) and
+`99.999846%` / `99.998723%` (`> 99.998%`) at Categories III / V. Moreover, for
+*regular* weight-`w` vectors `x, x'` agreeing on `H'`, only
+`ceil(codim / (n/w))` regular chunks (`3 / 3 / 5` chunks for Categories
+I / III / V) intersect `I_codim`, each contributing weight at most `2` to
+`(x XOR x')_I`, so `wt(e) > 6 / 6 / 10` already algebraically excludes every
+such `x'`.
+
 ## Evidence
 
 `reproduce_sdith_14.py` pins `SDitH-spec.pdf` and byte-identical
@@ -90,10 +106,12 @@ regular RSD witness exists for `pk'` is at most `(n/w)^w / 2^codim`:
 directories, checks all seven specification anchors in Algorithms 3, 4, 7, 10,
 12, 19 and §5.3 via `pdftotext`, parses all 12 parameter sets from
 `src/sdith_signature_parameters.c` to verify and PASS-gate the Category I / III / V
-kernel dimensions (`304 / 400 / 544` bits) and exact rational union bounds
+kernel dimensions (`304 / 400 / 544` bits), exact rational union bounds
 (`0.082539% / 0.123732% / 0.025321%`, hence `>= 99.917461% / 99.876268% /
 99.974679%` non-witness probability under the ideal/uniform `H'` model when
-`wt(e) > 2w`), compiles unmodified `Reference_Implementation/cat1_fast`
+`wt(e) > 2w`), and 2-limb metrics (`2*lambda < codim`, `Pr[wt(e_2limb) > 2w] =
+97.376416% / 99.999846% / 99.998723%`, and `ceil(codim / (n/w)) = 3 / 3 / 5`
+chunks intersecting `I_codim`), compiles unmodified `Reference_Implementation/cat1_fast`
 (`-O3 -DNDEBUG`) in a temporary directory (using only a read-only
 `--wrap=rsd_public_key_times_challenge_ref` observation hook to read `chall_a`
 without modifying execution), and demonstrates:
@@ -117,6 +135,16 @@ without modifying execution), and demonstrates:
   pre-`gamma` commitment on **3 distinct fresh messages** produces **3 distinct
   signatures**, all **`3/3`** accepted (`sdith_verify == 1`) by unmodified
   `sdith_verify` under `pk'`.
+- **Inversion-free 2-limb witness (`e_2limb = (gamma_1, gamma_0, 0, ...)`):**
+  setting `e_2limb = (gamma_1, gamma_0, 0, 0)` without field inversion satisfies
+  `(gamma_0, gamma_1) != (0, 0)`, `<e_2limb, gamma> = 0`,
+  `wt(e_2limb) = 118 > 2w = 112` (and `> 6`), and
+  `pk'' = (seed_pk, y XOR e_2limb)` distinct from both `pk` and `pk'`.
+  Completing `sdith_sign` with the fixed pre-`gamma` commitment on the same 3
+  fresh messages yields 3 distinct signatures, all **`3/3`** accepted
+  (`sdith_verify == 1`) by unmodified `sdith_verify` under `pk''`, while
+  verifying them under original `pk` rejects **`3/3`** and cross-message
+  verification (`sig2_1` on `msg_2` under `pk''`) rejects (`verdict = 0`).
 - **Negative controls:**
   - Key-substitution control: verifying the 3 `pk'` signatures under the
     original `pk` rejects **`3/3`** (`verdict = 0`), confirming `Hash_piop`

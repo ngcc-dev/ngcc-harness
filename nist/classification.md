@@ -202,6 +202,21 @@ demonstrated attack makes it security relevant. Entropy estimates count
 reachable states under the scheme's actual derivation and domain separation
 rather than just buffer widths.
 
+### Stock NIST KAT random-number generators
+
+Stock NIST Known-Answer Test (KAT) DRBG files (such as `rng.c` implementing
+`AES256_CTR_DRBG` per `NIST-API-notes.pdf`) are deterministic test fixtures
+provided to reproduce KAT vectors (`PQCgenKAT_sign`), not production entropy
+sources. They are not intended to be used in production, must remain
+deterministic rather than calling an operating-system CSPRNG, and neither
+their unguarded KAT contract nor the absence of a bundled operating-system
+entropy backend in a NIST submission package is treated as an implementation
+vulnerability in the submission. Only candidate-specific defects — such as an
+author-written deterministic DRBG compiled into core library targets for
+ordinary builds (for example, `SNOVA-18`), or candidate wrapper code that
+mishandles `randombytes` failure or weakens entropy derivation — are
+registered as findings.
+
 NIST's call §4.B.4 (physical p.18) identifies resistance to isolated coding
 errors, random-number-generator malfunction, and nonce reuse as a desirable
 property, rather than a minimum acceptability requirement. This project rates

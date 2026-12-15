@@ -3,7 +3,7 @@
 Hash_piop, after the PIOP batching challenge gamma is derived, enabling an
 adaptive-pk witness that verifies fresh messages under unmodified sdith_verify
 without knowing or using a witness for pk' (with an exact union bound showing
-> 99.87% of H-independent kernel shifts yield a pk' with no regular RSD witness).
+> 99.87% of H'-independent kernel shifts yield a pk' with no regular RSD witness).
 
 Checks:
   1. Pins SDitH-spec.pdf and byte-identical src/sdith_signature.c, src/sdith_prng.c,
@@ -12,11 +12,15 @@ Checks:
   2. Verifies specification anchors in Algorithms 3, 4, 7, 10, 12, 19 and §5.3 via
      pdftotext, and source anchors showing pk is omitted until Hash_piop.
   3. Parses all 12 parameter sets from src/sdith_signature_parameters.c and checks
-     exact ker(gamma) dimensions (304 / 400 / 544 bits for Categories I / III / V)
-     and exact rational union bounds (n/w)^w / 2^codim <= 0.123732% under the
+     exact ker(gamma) dimensions (304 / 400 / 544 bits for Categories I / III / V),
+     exact rational union bounds (n/w)^w / 2^codim <= 0.123732% under the
      ideal/uniform matrix-PRG model for systematic H = [I | H'] when wt(e) > 2w
      (so >= 99.876268% of H'-independent e in ker(gamma) leave pk' with no
-     regular weight-w RSD witness at all; >= 99.917461% at Category I).
+     regular weight-w RSD witness at all; >= 99.917461% at Category I), and the
+     inversion-free 2-limb construction e = (gamma_1, gamma_0, 0, ...) metrics:
+     2*lambda < codim, exact Pr[wt(e) > 2w] (97.376416% / 99.999846% / 99.998723%),
+     and regular-chunk I_codim overlap ceil(codim / (n/w)) = 3 / 3 / 5 chunks
+     (so wt(e) > 6 / 6 / 10 already excludes all regular x' agreeing on H').
   4. Compiles unmodified Reference_Implementation/cat1_fast (-O3 -DNDEBUG) in a
      temporary directory (using a read-only --wrap=rsd_public_key_times_challenge_ref
      observation hook that does not alter execution) and verifies:
@@ -24,11 +28,15 @@ Checks:
            (genuine pk, flipped seed_pk, flipped y, unrelated pk2), while flipping
            one byte of corr_u changes gamma;
        (b) Adaptive-pk witness without using a witness for pk': choosing a nonzero
-           H-independent kernel vector e in ker(gamma) (<e, gamma> = 0 in GF(2^128))
+           H'-independent kernel vector e in ker(gamma) (<e, gamma> = 0 in GF(2^128))
            and setting pk' = (seed_pk, y XOR e) confirms directly that H*x != y'
            (the original x is not a witness for pk') and that unmodified sdith_sign
            + sdith_verify accept 3/3 distinct fresh messages under pk';
-       (c) Negative controls: verifying those signatures under original pk rejects
+       (c) Inversion-free 2-limb witness e_2limb = (gamma_1, gamma_0, 0, ...):
+           verifies <e_2limb, gamma> = 0, wt(e_2limb) > 2w, 3/3 fresh-message
+           acceptance under pk'' = (seed_pk, y XOR e_2limb), 3/3 rejection under
+           original pk, and cross-message rejection;
+       (d) Negative controls: verifying those signatures under original pk rejects
            (3/3, Hash_piop still prevents key substitution), verifying sig_1 on msg_2
            under pk' rejects, and perturbing e by 1 bit outside ker(gamma) rejects.
 
@@ -329,6 +337,54 @@ int main(void) {
   sdith_sign(P, sig_bad, fresh_msgs[0], strlen(fresh_msgs[0]), sk_bad, sign_ent, tmp);
   int outside_ker_verdict = sdith_verify(P, sig_bad, fresh_msgs[0], strlen(fresh_msgs[0]), pk_bad, tmp);
 
+  /* Part C: Inversion-free 2-limb kernel witness e_2limb = (gamma_1, gamma_0, 0, ...).
+   * Fits in 2*lambda = 256 < codim = 432 bits, requires no field inversion, and satisfies
+   * <e_2limb, gamma> = gamma_1*gamma_0 + gamma_0*gamma_1 = 0 in characteristic 2. */
+  uint8_t e2_limbs[64] __attribute__((aligned(32)));
+  memset(e2_limbs, 0, sizeof e2_limbs);
+  memcpy(e2_limbs, g_limbs + 16, 16);
+  memcpy(e2_limbs + 16, g_limbs, 16);
+
+  int e2_nonzero = 0;
+  for (int i = 0; i < 32; i++) if (e2_limbs[i] != 0) e2_nonzero = 1;
+  uint8_t check_dot2[16] __attribute__((aligned(32)));
+  par.vole_params.flambda_dot_product(check_dot2, e2_limbs, g_limbs, 4);
+  int e2_dot_zero = 1;
+  for (int i = 0; i < 16; i++) if (check_dot2[i] != 0) e2_dot_zero = 0;
+  int e2_hw = popcount_bytes(e2_limbs, par.rsd_codim_bytes);
+
+  uint8_t* pk2_adapt = zalloc64(pkb);
+  uint8_t* sk2_adapt = zalloc64(skb);
+  memcpy(pk2_adapt, pk1, pkb);
+  memcpy(sk2_adapt, sk1, skb);
+  for (uint64_t i = 0; i < par.rsd_codim_bytes; i++) {
+    pk2_adapt[lb + i] ^= e2_limbs[i];
+    sk2_adapt[lb + i] ^= e2_limbs[i];
+  }
+  int pk2_diff = (memcmp(pk2_adapt, pk1, pkb) != 0);
+  int pk2_diff_pk1_adapt = (memcmp(pk2_adapt, pk_adapt, pkb) != 0);
+
+  uint8_t* sigs2[3];
+  int adapt2_accepts = 0, orig_pk_rejects2 = 0, gamma_matches2 = 0;
+  for (int m = 0; m < 3; m++) {
+    sigs2[m] = zalloc64(sgb);
+    observed_gamma_valid = 0;
+    sdith_sign(P, sigs2[m], fresh_msgs[m], strlen(fresh_msgs[m]), sk2_adapt, sign_ent, tmp);
+    int g_eq_s = observed_gamma_valid && (memcmp(observed_gamma, gamma_sign, 64) == 0);
+
+    observed_gamma_valid = 0;
+    int v_adapt = sdith_verify(P, sigs2[m], fresh_msgs[m], strlen(fresh_msgs[m]), pk2_adapt, tmp);
+    int g_eq_v = observed_gamma_valid && (memcmp(observed_gamma, gamma_sign, 64) == 0);
+    int v_orig = sdith_verify(P, sigs2[m], fresh_msgs[m], strlen(fresh_msgs[m]), pk1, tmp);
+    if (v_adapt == 1) adapt2_accepts++;
+    if (v_orig == 0) orig_pk_rejects2++;
+    if (g_eq_s && g_eq_v) gamma_matches2++;
+  }
+  int sigs2_distinct = (memcmp(sigs2[0], sigs2[1], sgb) != 0) &&
+                       (memcmp(sigs2[0], sigs2[2], sgb) != 0) &&
+                       (memcmp(sigs2[1], sigs2[2], sgb) != 0);
+  int cross_msg_verdict2 = sdith_verify(P, sigs2[0], fresh_msgs[1], strlen(fresh_msgs[1]), pk2_adapt, tmp);
+
   printf("rsd_codim_bits=%lu\n", (unsigned long)par.rsd_codim);
   printf("rsd_w=%lu\n", (unsigned long)par.rsd_w);
   printf("two_w=%lu\n", (unsigned long)(2 * par.rsd_w));
@@ -346,17 +402,32 @@ int main(void) {
   printf("control_orig_pk_rejects=%d\n", orig_pk_rejects);
   printf("control_cross_msg_verdict=%d\n", cross_msg_verdict);
   printf("control_outside_kernel_verdict=%d\n", outside_ker_verdict);
+  printf("e2_nonzero=%d\n", e2_nonzero);
+  printf("e2_dot_gamma_zero=%d\n", e2_dot_zero);
+  printf("e2_hamming_weight=%d\n", e2_hw);
+  printf("e2_hw_gt_two_w=%d\n", e2_hw > (int)(2 * par.rsd_w));
+  printf("pk2_adapt_differs_from_pk1=%d\n", pk2_diff);
+  printf("pk2_adapt_differs_from_pk_adapt=%d\n", pk2_diff_pk1_adapt);
+  printf("adapt2_fresh_msgs_accepted=%d\n", adapt2_accepts);
+  printf("adapt2_gamma_matches=%d\n", gamma_matches2);
+  printf("adapt2_sigs_distinct=%d\n", sigs2_distinct);
+  printf("control2_orig_pk_rejects=%d\n", orig_pk_rejects2);
+  printf("control2_cross_msg_verdict=%d\n", cross_msg_verdict2);
   printf("gamma_hex=");
   print_hex(gamma_sign, 64);
   printf("\n");
   printf("e_hex=");
   print_hex(e_limbs, par.rsd_codim_bytes);
   printf("\n");
+  printf("e2_hex=");
+  print_hex(e2_limbs, par.rsd_codim_bytes);
+  printf("\n");
 
-  for (int m = 0; m < 3; m++) free(sigs[m]);
+  for (int m = 0; m < 3; m++) { free(sigs[m]); free(sigs2[m]); }
   free(sk1); free(pk1); free(sk2); free(pk2); free(sig0); free(ent); free(tmp);
   free(pk_seedflip); free(pk_yflip); free(sig_corru);
   free(pk_adapt); free(sk_adapt); free(pk_bad); free(sk_bad); free(sig_bad);
+  free(pk2_adapt); free(sk2_adapt);
   return 0;
 }
 """
@@ -437,16 +508,20 @@ def main() -> int:
             "rsd.c, vole_expansion.c, and sdith_signature_parameters.c across all 24 "
             "directories; verifies specification anchors (Algorithms 3, 4, 7, 10, 12, 19 "
             "and §5.3); parses all 12 parameter sets to PASS-gate Category I/III/V "
-            "ker(gamma) dimensions (304/400/544 bits) and exact rational union bounds "
+            "ker(gamma) dimensions (304/400/544 bits), exact rational union bounds "
             "under the ideal/uniform matrix-PRG model for systematic H = [I | H'] when "
             "wt(e) > 2w (alt-witness probability <= 0.082539% / 0.123732% / 0.025321%, "
-            "hence >= 99.917461% / 99.876268% / 99.974679% have no regular RSD witness); "
+            "hence >= 99.917461% / 99.876268% / 99.974679% have no regular RSD witness), "
+            "and 2-limb inversion-free metrics (2*lambda < codim, Pr[wt(e_2limb) > 2w] = "
+            "97.376416% / 99.999846% / 99.998723%, and regular I_codim chunk overlap "
+            "3 / 3 / 5 chunks so wt(e) > 6 / 6 / 10 excludes all regular x' agreeing on H'); "
             "and demonstrates on unmodified Reference cat1_fast that gamma is "
-            "pk-independent across 4 keys, that an adaptive pk' = (seed_pk, y XOR e) "
-            "with gamma_0 != 0, e in ker(gamma), wt(e) = 194 > 2w = 112, and H*x != y' "
-            "verifies 3/3 distinct fresh messages under unmodified sdith_verify without "
-            "using a witness for pk', while original-pk, cross-message, and 1-bit "
-            "outside-kernel controls reject."
+            "pk-independent across 4 keys, that both a full-kernel witness (gamma_0 != 0, "
+            "wt(e) = 194 > 2w = 112) and the inversion-free 2-limb witness e_2limb = "
+            "(gamma_1, gamma_0, 0, ...) (wt(e_2limb) = 118 > 2w = 112) satisfy <e, gamma> = 0 "
+            "and H*x != y' and verify 3/3 distinct fresh messages under unmodified "
+            "sdith_verify without using a witness for the adaptive pk, while original-pk, "
+            "cross-message, and 1-bit outside-kernel controls reject."
         ),
         "checks": {},
         "measurements": {},
@@ -552,6 +627,15 @@ def main() -> int:
             alt_prob_upper = float(alt_frac)
             no_witness_lower = float(1 - alt_frac)
             log2_alt_prob = w * math.log2(b) - codim
+            # Inversion-free 2-limb witness e_2limb = (gamma_1, gamma_0, 0, ...) metrics:
+            # 2*lambda < codim; under uniform (gamma_0, gamma_1), wt(e_2limb) ~ Binomial(2*lambda, 1/2).
+            two_lam = 2 * lam
+            two_limb_gt_2w_frac = Fraction(
+                sum(math.comb(two_lam, k) for k in range(2 * w + 1, two_lam + 1)),
+                1 << two_lam,
+            )
+            chunks_in_codim = math.ceil(codim / b)
+            max_reg_i_diff_wt = 2 * chunks_in_codim
             parsed_sets[name] = {
                 "lambda": lam,
                 "n": n,
@@ -560,6 +644,11 @@ def main() -> int:
                 "block_size": b,
                 "codim": codim,
                 "kernel_dim_bits": kdim,
+                "two_lambda_bits": two_lam,
+                "two_limb_gt_2w_pct": round(float(two_limb_gt_2w_frac) * 100.0, 6),
+                "two_limb_le_2w_pct": round(float(1 - two_limb_gt_2w_frac) * 100.0, 6),
+                "regular_chunks_in_codim": chunks_in_codim,
+                "regular_same_hprime_max_wt": max_reg_i_diff_wt,
                 "log2_alt_witness_upper_bound": round(log2_alt_prob, 4),
                 "alt_witness_prob_upper_bound_pct": round(alt_prob_upper * 100.0, 6),
                 "no_witness_prob_lower_bound_pct": round(no_witness_lower * 100.0, 6),
@@ -567,6 +656,8 @@ def main() -> int:
         by_lam = {v["lambda"]: v for v in parsed_sets.values()}
         expected_no_wit_pct = {128: 99.917461, 192: 99.876268, 256: 99.974679}
         expected_alt_pct = {128: 0.082539, 192: 0.123732, 256: 0.025321}
+        expected_2limb_gt_2w = {128: 97.376416, 192: 99.999846, 256: 99.998723}
+        expected_reg_chunks = {128: 3, 192: 3, 256: 5}
         checks["all_12_sets_kernel_dims_and_exact_union_bounds"] = (
             len(parsed_sets) == 12
             and set(by_lam.keys()) == {128, 192, 256}
@@ -578,6 +669,19 @@ def main() -> int:
                 and abs(v["no_witness_prob_lower_bound_pct"] - expected_no_wit_pct[v["lambda"]]) <= 1e-6
                 for v in parsed_sets.values()
             )
+        )
+        checks["all_12_sets_2limb_bounds_and_regular_chunk_overlap"] = (
+            len(parsed_sets) == 12
+            and all(
+                v["two_lambda_bits"] < v["codim"]
+                and abs(v["two_limb_gt_2w_pct"] - expected_2limb_gt_2w[v["lambda"]]) <= 1e-6
+                and v["regular_chunks_in_codim"] == expected_reg_chunks[v["lambda"]]
+                and v["regular_same_hprime_max_wt"] == 2 * expected_reg_chunks[v["lambda"]]
+                for v in parsed_sets.values()
+            )
+            and abs(by_lam[128]["two_limb_le_2w_pct"] - 2.623584) <= 1e-6
+            and by_lam[192]["two_limb_gt_2w_pct"] > 99.998
+            and by_lam[256]["two_limb_gt_2w_pct"] > 99.998
         )
 
         # Check source anchors in sdith_signature.c.
@@ -636,6 +740,19 @@ def main() -> int:
             and kv.get("control_cross_msg_verdict") == "0"
             and kv.get("control_outside_kernel_verdict") == "0"
         )
+        checks["adaptive_pk_2limb_inversion_free_witness_accepts_3_of_3_and_controls_reject"] = (
+            kv.get("e2_nonzero") == "1"
+            and kv.get("e2_dot_gamma_zero") == "1"
+            and kv.get("e2_hw_gt_two_w") == "1"
+            and int(kv.get("e2_hamming_weight", "0")) > int(kv.get("two_w", "9999"))
+            and kv.get("pk2_adapt_differs_from_pk1") == "1"
+            and kv.get("pk2_adapt_differs_from_pk_adapt") == "1"
+            and kv.get("adapt2_fresh_msgs_accepted") == "3"
+            and kv.get("adapt2_gamma_matches") == "3"
+            and kv.get("adapt2_sigs_distinct") == "1"
+            and kv.get("control2_orig_pk_rejects") == "3"
+            and kv.get("control2_cross_msg_verdict") == "0"
+        )
 
         measurements["spec_anchors"] = spec_anchors
         measurements["all_12_parameter_sets"] = parsed_sets
@@ -651,9 +768,12 @@ def main() -> int:
     result["measurements"]["seconds"] = round(time.monotonic() - started, 2)
     text = json.dumps(result, indent=2, sort_keys=True)
     print(text)
+    status = str(result["status"])
+    print(f"{status} {CANDIDATE}")
     if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(text + "\n")
-    return {"PASS": 0, "FAIL": 1, "SKIP": 77}[str(result["status"])]
+    return {"PASS": 0, "FAIL": 1, "SKIP": 77}[status]
 
 
 if __name__ == "__main__":

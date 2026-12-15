@@ -57,7 +57,11 @@ For KATs the specified `randombytes` is AES CTR DRBG. Its seed function takes
 48 entropy bytes, an optional personalization string, and strength 256
 (API notes pp.2–3). Each library uses the submission's own KAT RNG or a
 clearly documented compatible adapter. Library shims expose this to the
-common runner, without imposing NGCC's API or DRNG on the schemes.
+common runner, without imposing NGCC's API or DRNG on the schemes. Stock NIST
+KAT `rng.c` files are deterministic test fixtures for vector reproduction, not
+production RNGs; neither their unguarded KAT contract nor the absence of a
+bundled operating-system entropy backend is an implementation vulnerability in
+a submission.
 
 The compact manifests preserve submitted inputs and SHA-256 hashes of
 submitted output bytes. The runner checks deterministic KeyGen/Sign,
