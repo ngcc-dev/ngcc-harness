@@ -250,6 +250,7 @@ kem-17-6;Confirmed;runtime;Every seed expansion passes through a 208-bit XOF sta
 kem-17-7;Confirmed;runtime;The 3-DQCSD-P assumption leaves the second syndrome's fixed parity unrestricted
 kem-17-8;Confirmed;runtime;Every encapsulation and decapsulation leaks the mask matrix, and decapsulation reads past a short ciphertext
 kem-17-9;Confirmed;runtime;Failed helper allocations give a fixed key pair or a session key computable from the ciphertext
+kem-17-10;Proof gap;runtime;Propositions 6.2.4 and 6.2.5 do not certify the failure rates claimed for HEP-QC-1, -3 and -5
 kem-18-1;Confirmed;runtime;Partial rejection mask leaks the candidate shared secret
 kem-18-2;Lead;static;Reducible rings project LoongKEM into much smaller SLWE instances
 kem-18-3;Confirmed;runtime;Public consistency equations recover Loong128, Loong256 and Loong384 shared secrets
@@ -293,6 +294,7 @@ kem-23-3;Confirmed;runtime;The KEM API ignores declared input lengths and over-r
 kem-23-4;Confirmed;runtime;The implicit-rejection key hashes uninitialised stack bytes
 kem-23-5;Confirmed;runtime;Failed hash or seeding allocations give an all-zero encapsulated key or a publicly computable key pair
 kem-23-6;Confirmed;review;The declared hash output lengths fit neither the encapsulation algorithm nor the submitted code
+kem-23-7;Proof gap;runtime;Counted for every message, Mito-1's failure bound no longer certifies 2^-512 for Mito-1-512
 kem-24-1;Confirmed;review;Encryption omits the specified rounding constant
 kem-24-2;Confirmed;runtime+static;Unvalidated ciphertext and public-key lengths overrun buffers or bypass the comparison
 kem-24-3;Probable;runtime;The failure analysis omits the floored `v` residual
@@ -366,6 +368,7 @@ kem-33-7;Confirmed;runtime;Optimized QUBE-256, -384 and -512 decoding overruns s
 kem-33-8;Confirmed;runtime;A failed hash leaves optimized QUBE-384 and -512 encapsulation with zero coins and decapsulation with a zero rejection key
 kem-33-9;Confirmed;runtime;Concurrent calls share the optimized PRNG context and PKE workspaces, leaving encapsulations that any eavesdropper decodes
 kem-33-10;Confirmed;runtime;Optimized QUBE-256, -384 and -512 send the end of the encapsulated message unmasked
+kem-33-11;Proof gap;runtime;With exact ties counted as failures, Propositions 4 and 5 no longer certify a failure rate below 2^-λ for QUBE-256, -384 and -512
 kem-34-1;Proof gap;runtime;Rudraksh2-128 has a 2^64-iteration generic search before oracle costs
 kem-34-2;Confirmed;runtime;Cortex-M4 uses an incompatible Minal decoder constant
 kem-34-3;Confirmed;runtime;KEM entry points ignore caller-declared buffer lengths
@@ -397,6 +400,7 @@ kem-37-3;Confirmed;runtime;Same-key multi-instance decoding puts all TriQ-KEM se
 kem-37-4;Confirmed;runtime;A wrong Barrett constant drops positions from the TriQ-KEM-256 and -384 secret vectors
 kem-37-5;Confirmed;runtime;The optimized TriQ-KEM-128 Reed–Muller decoder can return the farther codeword inside its decoding radius
 kem-37-6;Confirmed;runtime;Concurrent calls share the static PRNG context and PKE workspaces, giving two callers one key pair or another recipient the session key
+kem-37-7;Proof gap;runtime;With exact ties counted as failures, the Table 8 chain no longer certifies a CDFR below 2^-32 for TriQ-KEM-128
 kem-38-1;Confirmed;static;UVW-512 derives its encryption pair from only 256 bits
 kem-38-2;Confirmed;runtime+static;UVW exposes a stable list-decoding failure oracle
 kem-38-3;Probable;review;Stateful timing reactions recover UVW-KEM-128 shared secrets

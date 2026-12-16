@@ -2106,6 +2106,13 @@ run_target hash-13 hash-13-3 sh hash-13/reproduce_mds_dimension.sh
 run_target sign-19 "sign-19-12 graft" sh sign-19/reproduce_ref_mgf1_graft.sh
 run_target sign-11 sign-11-9 sh sign-11/reproduce_digest_alloc.sh
 
+echo "== 2026-12-16: the inner-decoder tie rule and other sources =="
+run_target kem-17 kem-17-10 python3 -B kem-17/reproduce_dfr_union_bound.py
+run_target kem-26 "kem-26-8 tie rule" sh kem-26/reproduce_tie_rule.sh
+run_target kem-23 kem-23-7 sh kem-23/reproduce_mito_tie_dfr.sh
+run_target kem-33 kem-33-11 sh kem-33/reproduce_tie_dfr.sh
+run_target kem-37 kem-37-7 sh kem-37/reproduce_tie_dfr.sh
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"
