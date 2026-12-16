@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""FAEST-8: AVX2 and AArch64 signing leaves secret_key<P> and seeds on the stack.
+"""FAEST-8: AVX2 and AArch64 signing leaves secret keys, witness, and VOLE heap buffers unwiped.
 
 Checks:
   1. Pinned SHA-256 hashes across all 24 AVX2 and AArch64 parameter-set
-     directories for api.hpp, faest.inc, faest_keys.hpp, faest_keys.inc, and
-     vole_commit.hpp, and absence of zeroization calls anywhere in those files
-     (contrasted with Reference_Implementation's faest_explicit_bzero on
-     unpacked_sk).
+     directories for api.hpp, faest.inc, faest_keys.hpp, faest_keys.inc,
+     vole_commit.hpp, vole_commit.inc, and vector_com.inc, and absence of
+     zeroization calls anywhere in those files (contrasted with
+     Reference_Implementation's faest_explicit_bzero on unpacked_sk).
   2. Runtime dead-stack residue witness on unmodified AVX2 faest_128f:
        - prefilled 0x5A pthread stack before crypto_sign has 0 matches;
        - after crypto_sign returns on the pthread stack, pthread_join completes,
@@ -15,13 +15,28 @@ Checks:
          and 120-byte extended witness, recovers sk_recovered = pk[0..16) || k
          using only public pk + dead stack bytes, and signs + verifies a fresh
          message with unmodified crypto_sign_open.
-  3. Controls:
+  3. Runtime heap-residue witness on unmodified AVX2 faest_128f (64-bit Linux
+     glibc >= 2.26 with tcache enabled):
+       - after crypto_sign returns on the main thread and the caller's sk is
+         wiped, reclaiming 160-byte aligned_alloc/malloc chunks recovers the
+         freed vole_commit_data::u_ VOLE mask tail (104/104 bytes XORed with
+         public sig.d matching the extended witness), algebraically inverts
+         witness[16..31] = (W[4], W[8], W[12], W[16]) to the exact 16-byte OWF
+         secret key, and signs + verifies a fresh message with crypto_sign_open.
+  4. Controls:
        - Reference_Implementation/faest_128f faest_128f_sign_with_randomness on
          an identical 0x5A-prefilled pthread stack leaves 0 matches for the
          extended witness in unpacked_sk (wiped by faest_explicit_bzero);
        - a repaired temporary AVX2 copy adding explicit_bzero wipes in
-         faest_sign and crypto_sign produces the identical valid signature while
-         leaving 0 matches on the dead stack.
+         faest_sign, crypto_sign, faest_keys.inc, and ~vole_commit_data()
+         produces the byte-identical valid signature while leaving 0 stack
+         matches, 0 heap tail matches, and 0 recoveries.
+
+Prerequisites:
+  64-bit Linux glibc >= 2.26 with tcache enabled (exits 77 / SKIP otherwise,
+  including when GLIBC_TUNABLES sets glibc.malloc.tcache_count=0), an x86-64
+  CPU supporting AVX2/AES-NI/PCLMULQDQ, gcc, g++ with -std=c++23, and OpenSSL
+  libcrypto development headers.
 """
 
 from __future__ import annotations
@@ -30,8 +45,11 @@ import argparse
 import concurrent.futures
 import hashlib
 import json
+import os
+import platform
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import time
@@ -71,6 +89,10 @@ PINNED_SHA256 = {
         "1eb042e9142fc0a72bd0b18757cf1494c9f61c130d2043266d4642d4b178c9d6",
     "Additional_Implementations/avx2/*/vole_commit.hpp":
         "836b6737f4dd5a57b3f18d8b4c017b1359feaf3cd3973df302cf88af4df2c813",
+    "Additional_Implementations/avx2/*/vole_commit.inc":
+        "4a235998387c21a32a3a6b306faf128c5a68794cc0aaa2be0dd125d52610e12a",
+    "Additional_Implementations/avx2/*/vector_com.inc":
+        "9605c965bf2c5b38f03d0d7dea33cb72c38f17fa8ae891c37a850463594bcb41",
     "Additional_Implementations/aarch64/*/api.hpp":
         "907d80abf9cfec2868225820e34b2c4828f7dcde3a896724ac0fb4aba85f76da",
     "Additional_Implementations/aarch64/*/faest.inc":
@@ -81,6 +103,10 @@ PINNED_SHA256 = {
         "1eb042e9142fc0a72bd0b18757cf1494c9f61c130d2043266d4642d4b178c9d6",
     "Additional_Implementations/aarch64/*/vole_commit.hpp":
         "836b6737f4dd5a57b3f18d8b4c017b1359feaf3cd3973df302cf88af4df2c813",
+    "Additional_Implementations/aarch64/*/vole_commit.inc":
+        "4a235998387c21a32a3a6b306faf128c5a68794cc0aaa2be0dd125d52610e12a",
+    "Additional_Implementations/aarch64/*/vector_com.inc":
+        "9605c965bf2c5b38f03d0d7dea33cb72c38f17fa8ae891c37a850463594bcb41",
     "Reference_Implementation/faest_128f/faest_128f.c":
         "65e29537bf587a46ff35f1392f29729655a0ddb611a246f635f50829e2fd4880",
 }
@@ -165,6 +191,46 @@ FAEST_KEYS_UNPACK_NEW = """\
     explicit_bzero(&unpacked, sizeof(unpacked));
     return ret;"""
 
+VOLE_COMMIT_DTOR_OLD = """\
+    ~vole_commit_data()
+    {
+        std::free(this->forest_);
+        std::free(this->hashed_leaves_);
+        std::free(this->u_);
+        std::free(this->vq_columns_);
+        std::free(this->vq_);
+        std::free(this->u_mask_);
+        std::free(this->vq_mask_);
+    }"""
+
+VOLE_COMMIT_DTOR_NEW = """\
+    ~vole_commit_data()
+    {
+        using CP = P::CONSTS;
+        constexpr auto S = P::secpar_v;
+        if (this->forest_)
+            explicit_bzero(this->forest_, P::bavc_t::COMMIT_NODES * sizeof(block_secpar<S>));
+        if (this->hashed_leaves_)
+            explicit_bzero(this->hashed_leaves_, P::bavc_t::COMMIT_LEAVES * P::leaf_hash_t::hash_len);
+        if (this->u_)
+            explicit_bzero(this->u_, CP::VOLE_COL_BLOCKS * sizeof(vole_block));
+        if (this->vq_columns_)
+            explicit_bzero(this->vq_columns_, P::secpar_bits * CP::VOLE_COL_BLOCKS * sizeof(vole_block));
+        if (this->vq_)
+            explicit_bzero(this->vq_, CP::VOLE_ROWS_PADDED * sizeof(block_secpar<S>));
+        if (this->u_mask_)
+            explicit_bzero(this->u_mask_, CP::CRT_NUM_MASK * sizeof(block_secpar<S>));
+        if (this->vq_mask_)
+            explicit_bzero(this->vq_mask_, CP::CRT_NUM_MASK * sizeof(block_secpar<S>));
+        std::free(this->forest_);
+        std::free(this->hashed_leaves_);
+        std::free(this->u_);
+        std::free(this->vq_columns_);
+        std::free(this->vq_);
+        std::free(this->u_mask_);
+        std::free(this->vq_mask_);
+    }"""
+
 AVX2_DRIVER_C = r"""
 #define _GNU_SOURCE
 #include <openssl/evp.h>
@@ -206,6 +272,71 @@ static const uint8_t SBOX[256] = {
   0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,
   0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16
 };
+
+static const uint8_t INV_SBOX[256] = {
+  0x52,0x09,0x6a,0xd5,0x30,0x36,0xa5,0x38,0xbf,0x40,0xa3,0x9e,0x81,0xf3,0xd7,0xfb,
+  0x7c,0xe3,0x39,0x82,0x9b,0x2f,0xff,0x87,0x34,0x8e,0x43,0x44,0xc4,0xde,0xe9,0xcb,
+  0x54,0x7b,0x94,0x32,0xa6,0xc2,0x23,0x3d,0xee,0x4c,0x95,0x0b,0x42,0xfa,0xc3,0x4e,
+  0x08,0x2e,0xa1,0x66,0x28,0xd9,0x24,0xb2,0x76,0x5b,0xa2,0x49,0x6d,0x8b,0xd1,0x25,
+  0x72,0xf8,0xf6,0x64,0x86,0x68,0x98,0x16,0xd4,0xa4,0x5c,0xcc,0x5d,0x65,0xb6,0x92,
+  0x6c,0x70,0x48,0x50,0xfd,0xed,0xb9,0xda,0x5e,0x15,0x46,0x57,0xa7,0x8d,0x9d,0x84,
+  0x90,0xd8,0xab,0x00,0x8c,0xbc,0xd3,0x0a,0xf7,0xe4,0x58,0x05,0xb8,0xb3,0x45,0x06,
+  0xd0,0x2c,0x1e,0x8f,0xca,0x3f,0x0f,0x02,0xc1,0xaf,0xbd,0x03,0x01,0x13,0x8a,0x6b,
+  0x3a,0x91,0x11,0x41,0x4f,0x67,0xdc,0xea,0x97,0xf2,0xcf,0xce,0xf0,0xb4,0xe6,0x73,
+  0x96,0xac,0x74,0x22,0xe7,0xad,0x35,0x85,0xe2,0xf9,0x37,0xe8,0x1c,0x75,0xdf,0x6e,
+  0x47,0xf1,0x1a,0x71,0x1d,0x29,0xc5,0x89,0x6f,0xb7,0x62,0x0e,0xaa,0x18,0xbe,0x1b,
+  0xfc,0x56,0x3e,0x4b,0xc6,0xd2,0x79,0x20,0x9a,0xdb,0xc0,0xfe,0x78,0xcd,0x5a,0xf4,
+  0x1f,0xdd,0xa8,0x33,0x88,0x07,0xc7,0x31,0xb1,0x12,0x10,0x59,0x27,0x80,0xec,0x5f,
+  0x60,0x51,0x7f,0xa9,0x19,0xb5,0x4a,0x0d,0x2d,0xe5,0x7a,0x9f,0x93,0xc9,0x9c,0xef,
+  0xa0,0xe0,0x3b,0x4d,0xae,0x2a,0xf5,0xb0,0xc8,0xeb,0xbb,0x3c,0x83,0x53,0x99,0x61,
+  0x17,0x2b,0x04,0x7e,0xba,0x77,0xd6,0x26,0xe1,0x69,0x14,0x63,0x55,0x21,0x0c,0x7d
+};
+
+static void aes128_g_fwd(uint8_t out[4], const uint8_t in[4], uint8_t rcon) {
+  out[0] = SBOX[in[1]] ^ rcon;
+  out[1] = SBOX[in[2]];
+  out[2] = SBOX[in[3]];
+  out[3] = SBOX[in[0]];
+}
+
+static void aes128_g_inv(uint8_t out[4], const uint8_t in[4], uint8_t rcon) {
+  out[1] = INV_SBOX[in[0] ^ rcon];
+  out[2] = INV_SBOX[in[1]];
+  out[3] = INV_SBOX[in[2]];
+  out[0] = INV_SBOX[in[3]];
+}
+
+static void invert_aes128_from_w4_w8_w12_w16(uint8_t key_out[16], const uint8_t wit16_31[16]) {
+  const uint8_t* w4  = wit16_31 + 0;
+  const uint8_t* w8  = wit16_31 + 4;
+  const uint8_t* w12 = wit16_31 + 8;
+  const uint8_t* w16 = wit16_31 + 12;
+  uint8_t d2[4], d3[4], d4[4], w7[4], w11[4], w15[4], w6[4], w5[4];
+  for (int i = 0; i < 4; i++) {
+    d2[i] = w8[i] ^ w4[i];
+    d3[i] = w12[i] ^ w8[i];
+    d4[i] = w16[i] ^ w12[i];
+  }
+  aes128_g_inv(w7,  d2, 0x02);
+  aes128_g_inv(w11, d3, 0x04);
+  aes128_g_inv(w15, d4, 0x08);
+  for (int i = 0; i < 4; i++) {
+    w6[i] = w15[i] ^ w12[i] ^ w11[i];
+    w5[i] = w11[i] ^ w8[i] ^ w7[i] ^ w6[i];
+  }
+  uint8_t w0[4], w1[4], w2[4], w3[4], g1w3[4];
+  for (int i = 0; i < 4; i++) {
+    w3[i] = w7[i] ^ w6[i];
+    w2[i] = w6[i] ^ w5[i];
+    w1[i] = w5[i] ^ w4[i];
+  }
+  aes128_g_fwd(g1w3, w3, 0x01);
+  for (int i = 0; i < 4; i++) w0[i] = w4[i] ^ g1w3[i];
+  memcpy(key_out + 0,  w0, 4);
+  memcpy(key_out + 4,  w1, 4);
+  memcpy(key_out + 8,  w2, 4);
+  memcpy(key_out + 12, w3, 4);
+}
 
 static void aes128_expand_ref(uint8_t rk[176], const uint8_t key[16]) {
   static const uint8_t rcon[10] = {0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1b,0x36};
@@ -271,7 +402,109 @@ static void* sign_thread(void* arg) {
   return NULL;
 }
 
-int main(void) {
+static int run_heap_mode(void) {
+  /* For AVX2 faest_128f: vole_commit_data::u_ is aligned_alloc(16, 160),
+   * witness is 120 bytes, sig.d sits at offset 2374 inside the signature. */
+  const size_t u_alloc_size = 160;
+  const size_t witness_bytes = 120;
+  const size_t sig_d_off = 2374;
+
+  unsigned char pk[CRYPTO_PUBLICKEYBYTES];
+  unsigned char sk[CRYPTO_SECRETKEYBYTES];
+  if (crypto_sign_keypair(pk, sk) != 0) return 2;
+
+  uint8_t expected_key[16];
+  uint8_t expected_rk[176];
+  uint8_t expected_wit56[56];
+  memcpy(expected_key, sk + 16, 16);
+  aes128_expand_ref(expected_rk, expected_key);
+  build_expected_witness_prefix(expected_wit56, expected_rk);
+
+  const unsigned char msg1[] = "FAEST-8 AVX2 heap-residue message";
+  unsigned char sm1[sizeof(msg1) + CRYPTO_BYTES];
+  unsigned long long sm1_len = 0;
+  int sign1_rc = crypto_sign(sm1, &sm1_len, msg1, sizeof(msg1) - 1, sk);
+  explicit_bzero(sk, sizeof(sk));
+
+  /* Immediately reclaim 160-byte chunks freed by ~vole_commit_data()
+   * (vq_mask_, u_mask_, and u_ share the 160-byte glibc tcache bin). */
+  enum { PROBE_N = 16 };
+  uint8_t* chunks[PROBE_N];
+  for (int i = 0; i < PROBE_N; i++) {
+    chunks[i] = (uint8_t*)malloc(u_alloc_size);
+  }
+
+  const uint8_t* sig_d = sm1 + (sizeof(msg1) - 1) + sig_d_off;
+  int u_wit40_matches = 0;
+  int u_recovered = 0;
+  int u_exact_match = 0;
+  int u_chunk_idx = -1;
+  int zeroed_chunks_tail = 0;
+  uint8_t recovered_sk[CRYPTO_SECRETKEYBYTES];
+  memset(recovered_sk, 0, sizeof(recovered_sk));
+
+  for (int i = 0; i < PROBE_N; i++) {
+    if (!chunks[i]) continue;
+    int all_zero = 1;
+    for (size_t b = 16; b < u_alloc_size; b++) {
+      if (chunks[i][b] != 0) { all_zero = 0; break; }
+    }
+    if (all_zero) zeroed_chunks_tail++;
+
+    uint8_t cand_wit[120];
+    for (size_t b = 16; b < witness_bytes; b++) {
+      cand_wit[b] = chunks[i][b] ^ sig_d[b];
+    }
+    if (memcmp(cand_wit + 16, expected_wit56 + 16, 40) == 0) {
+      u_wit40_matches++;
+      if (u_chunk_idx < 0) u_chunk_idx = i;
+    }
+    if (!u_recovered) {
+      uint8_t cand_key[16];
+      invert_aes128_from_w4_w8_w12_w16(cand_key, cand_wit + 16);
+      if ((cand_key[0] & 0x03) != 0x03 && aes128_ecb_check(cand_key, pk, pk + 16)) {
+        u_recovered = 1;
+        u_exact_match = (memcmp(cand_key, expected_key, 16) == 0);
+        memcpy(recovered_sk, pk, 16);
+        memcpy(recovered_sk + 16, cand_key, 16);
+      }
+    }
+  }
+  for (int i = 0; i < PROBE_N; i++) free(chunks[i]);
+
+  unsigned char mout[sizeof(msg1) + CRYPTO_BYTES + 64];
+  unsigned long long m1_len = 0;
+  int open1_rc = crypto_sign_open(mout, &m1_len, sm1, sm1_len, pk);
+
+  int forge_sign_rc = -1, forge_open_rc = -1, forge_msg_ok = 0;
+  if (u_recovered) {
+    const unsigned char msg2[] = "FAEST-8 fresh message forged from AVX2 heap u_";
+    unsigned char sm2[sizeof(msg2) + CRYPTO_BYTES];
+    unsigned long long sm2_len = 0, m2_len = 0;
+    forge_sign_rc = crypto_sign(sm2, &sm2_len, msg2, sizeof(msg2) - 1, recovered_sk);
+    forge_open_rc = crypto_sign_open(mout, &m2_len, sm2, sm2_len, pk);
+    forge_msg_ok = (forge_open_rc == 0 && m2_len == sizeof(msg2) - 1 &&
+                    memcmp(mout, msg2, sizeof(msg2) - 1) == 0);
+  }
+
+  unsigned char sig_digest[32];
+  EVP_Digest(sm1, sm1_len, sig_digest, NULL, EVP_sha256(), NULL);
+  printf("heap_sig_sha256=");
+  for (int i = 0; i < 32; i++) printf("%02x", sig_digest[i]);
+  printf("\n");
+  printf("heap_sign1_rc=%d\nheap_open1_rc=%d\n", sign1_rc, open1_rc);
+  printf("heap_u_wit40_matches=%d\nheap_u_chunk_idx=%d\nheap_zeroed_chunks_tail=%d\n",
+         u_wit40_matches, u_chunk_idx, zeroed_chunks_tail);
+  printf("heap_u_recovered=%d\nheap_u_exact_match=%d\n", u_recovered, u_exact_match);
+  printf("heap_forge_sign_rc=%d\nheap_forge_open_rc=%d\nheap_forge_msg_ok=%d\n",
+         forge_sign_rc, forge_open_rc, forge_msg_ok);
+  return 0;
+}
+
+int main(int argc, char** argv) {
+  if (argc > 1 && strcmp(argv[1], "--heap") == 0) {
+    return run_heap_mode();
+  }
   unsigned char pk[CRYPTO_PUBLICKEYBYTES];
   unsigned char sk[CRYPTO_SECRETKEYBYTES];
   if (crypto_sign_keypair(pk, sk) != 0) return 2;
@@ -501,6 +734,38 @@ def host_flags() -> set[str]:
     return set()
 
 
+def require_linux_64bit_glibc_tcache() -> str:
+    if platform.system() != "Linux":
+        raise Skip(
+            "64-bit Linux glibc >= 2.26 with tcache enabled is required "
+            f"(detected platform {platform.system()!r})"
+        )
+    if struct.calcsize("P") != 8:
+        raise Skip(
+            "64-bit Linux glibc >= 2.26 with tcache enabled is required "
+            f"(detected {struct.calcsize('P') * 8}-bit pointer width)"
+        )
+    libc_name, libc_ver = platform.libc_ver()
+    if libc_name != "glibc":
+        raise Skip(
+            "64-bit Linux glibc >= 2.26 with tcache enabled is required "
+            f"(detected libc {libc_name!r})"
+        )
+    m = re.match(r"^(\d+)\.(\d+)", libc_ver)
+    ver_tuple = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+    if ver_tuple < (2, 26):
+        raise Skip(
+            "64-bit Linux glibc >= 2.26 with tcache enabled is required "
+            f"(detected glibc {libc_ver!r})"
+        )
+    if re.search(r"glibc\.malloc\.tcache_count=0(?::|$)", os.environ.get("GLIBC_TUNABLES", "")):
+        raise Skip(
+            "64-bit Linux glibc >= 2.26 with tcache enabled is required "
+            "(GLIBC_TUNABLES disables tcache via glibc.malloc.tcache_count=0)"
+        )
+    return f"{libc_name} {libc_ver}"
+
+
 def check_sources() -> tuple[dict[str, bool], dict[str, str]]:
     checks: dict[str, bool] = {}
     hashes: dict[str, str] = {}
@@ -527,10 +792,23 @@ def check_sources() -> tuple[dict[str, bool], dict[str, str]]:
     no_wipes = True
     for root in (AVX2_ROOT, AARCH64_ROOT):
         for s in SETS:
-            for rel in ("api.hpp", "faest.inc", "faest_keys.inc", "vole_commit.hpp"):
+            for rel in (
+                "api.hpp", "faest.inc", "faest_keys.inc",
+                "vole_commit.hpp", "vole_commit.inc", "vector_com.inc",
+            ):
                 if wipe_re.search((root / s / rel).read_text()):
                     no_wipes = False
     checks["source_24_avx2_aarch64_dirs_have_zero_wipes"] = no_wipes
+
+    vc_hpp = (AVX2_128F / "vole_commit.hpp").read_text()
+    vc_inc = (AVX2_128F / "vole_commit.inc").read_text()
+    vec_inc = (AVX2_128F / "vector_com.inc").read_text()
+    checks["source_24_avx2_aarch64_heap_frees_unwiped"] = (
+        VOLE_COMMIT_DTOR_OLD in vc_hpp
+        and "free(leaves);" in vc_inc
+        and "free(hashed_leaves);" in vc_inc
+        and "free(tree);" in vec_inc
+    )
 
     ref_c = (REF_128F / "faest_128f.c").read_text()
     checks["source_reference_clears_unpacked_sk_with_explicit_bzero"] = (
@@ -638,6 +916,12 @@ def make_repaired_avx2_tree(dst: Path) -> Path:
         .replace(FAEST_KEYS_OLD, FAEST_KEYS_NEW, 1)
         .replace(FAEST_KEYS_UNPACK_OLD, FAEST_KEYS_UNPACK_NEW)
     )
+
+    vc_p = dst / "vole_commit.hpp"
+    vc_txt = vc_p.read_text()
+    if VOLE_COMMIT_DTOR_OLD not in vc_txt:
+        raise RuntimeError("expected vole_commit.hpp dtor snippet missing")
+    vc_p.write_text(vc_txt.replace(VOLE_COMMIT_DTOR_OLD, VOLE_COMMIT_DTOR_NEW, 1))
     return dst
 
 
@@ -650,12 +934,18 @@ def main() -> int:
         "candidate": CANDIDATE,
         "evidence": (
             "Demonstrates on unmodified AVX2 faest_128f that after crypto_sign "
-            "returns on a 0x5A-prefilled pthread stack (and the caller's sk is "
-            "zeroed), the dead stack retains the 16-byte OWF secret key, 176-byte "
-            "AES-128 round keys, and extended witness, enabling full key recovery "
-            "from public pk + dead-stack bytes and fresh-message forgery; "
-            "Reference faest_128f wipes unpacked_sk (0 witness matches), and a "
-            "repaired temporary AVX2 copy with explicit_bzero leaves 0 matches."
+            "returns (and the caller's sk is zeroed), (1) a 0x5A-prefilled dead "
+            "pthread stack retains the 16-byte OWF secret key, 176-byte AES-128 "
+            "round keys, and extended witness, enabling full key recovery from "
+            "public pk + dead-stack bytes and fresh-message forgery; and (2) on "
+            "64-bit Linux glibc >= 2.26 with tcache enabled, reclaiming freed "
+            "160-byte heap chunks from ~vole_commit_data() recovers "
+            "vole_commit_data::u_ XOR public sig.d (witness[16..55] "
+            "key-schedule words), inverts AES-128 to the exact signing key, and "
+            "forges a fresh message. Reference faest_128f wipes unpacked_sk on "
+            "the stack (0 witness matches), and a repaired temporary AVX2 copy "
+            "adding explicit_bzero wipes on stack locals and ~vole_commit_data() "
+            "leaves 0 stack matches, 0 heap matches, and 0 recoveries."
         ),
         "checks": {},
         "measurements": {},
@@ -663,6 +953,7 @@ def main() -> int:
     }
     started = time.monotonic()
     try:
+        libc_info = require_linux_64bit_glibc_tcache()
         gcc, gxx = shutil.which("gcc"), shutil.which("g++")
         if gcc is None or gxx is None:
             raise Skip("gcc and g++ are required")
@@ -676,6 +967,7 @@ def main() -> int:
         assert isinstance(checks, dict) and isinstance(measurements, dict)
         checks.update(s_checks)
         result["source_sha256"] = hashes
+        measurements["libc"] = libc_info
 
         with tempfile.TemporaryDirectory(prefix="faest_8_") as td:
             tmp = Path(td)
@@ -693,6 +985,11 @@ def main() -> int:
                 raise RuntimeError(f"unmodified AVX2 witness failed: {res_avx2.stderr}")
             kv_avx2 = parse_kv(res_avx2.stdout)
 
+            res_heap = run([str(exe_avx2), "--heap"], timeout=TIMEOUT)
+            if res_heap.returncode != 0:
+                raise RuntimeError(f"unmodified AVX2 heap witness failed: {res_heap.stderr}")
+            kv_avx2_heap = parse_kv(res_heap.stdout)
+
             exe_ref = build_reference(gcc, tmp / "build_ref")
             res_ref = run([str(exe_ref)], timeout=TIMEOUT)
             if res_ref.returncode != 0:
@@ -705,6 +1002,11 @@ def main() -> int:
             if res_fix.returncode != 0:
                 raise RuntimeError(f"repaired AVX2 control failed: {res_fix.stderr}")
             kv_fix = parse_kv(res_fix.stdout)
+
+            res_fix_heap = run([str(exe_fix), "--heap"], timeout=TIMEOUT)
+            if res_fix_heap.returncode != 0:
+                raise RuntimeError(f"repaired AVX2 heap control failed: {res_fix_heap.stderr}")
+            kv_fix_heap = parse_kv(res_fix_heap.stdout)
 
         checks["control_prefilled_stack_has_zero_matches"] = (
             kv_avx2.get("pre_key_matches") == "0"
@@ -739,6 +1041,30 @@ def main() -> int:
             and kv_fix.get("post_wit56_matches") == "0"
             and kv_fix.get("recovered_from_pk_and_stack") == "0"
         )
+        checks["unmodified_avx2_heap_u_recovers_signing_key_and_forges"] = (
+            kv_avx2_heap.get("heap_sign1_rc") == "0"
+            and kv_avx2_heap.get("heap_open1_rc") == "0"
+            and int(kv_avx2_heap.get("heap_u_wit40_matches", "0")) >= 1
+            and kv_avx2_heap.get("heap_u_recovered") == "1"
+            and kv_avx2_heap.get("heap_u_exact_match") == "1"
+            and kv_avx2_heap.get("heap_forge_sign_rc") == "0"
+            and kv_avx2_heap.get("heap_forge_open_rc") == "0"
+            and kv_avx2_heap.get("heap_forge_msg_ok") == "1"
+        )
+        checks["control_repaired_avx2_wipes_heap_u_and_matches_signature"] = (
+            kv_fix_heap.get("heap_sign1_rc") == "0"
+            and kv_fix_heap.get("heap_open1_rc") == "0"
+            and kv_fix_heap.get("heap_sig_sha256") == kv_avx2_heap.get("heap_sig_sha256")
+            and kv_fix_heap.get("heap_u_wit40_matches") == "0"
+            and kv_fix_heap.get("heap_u_recovered") == "0"
+            and int(kv_fix_heap.get("heap_zeroed_chunks_tail", "0")) >= 3
+        )
+        measurements["unmodified_avx2_heap"] = {
+            k: (v if k == "heap_sig_sha256" else int(v)) for k, v in kv_avx2_heap.items()
+        }
+        measurements["repaired_avx2_heap_control"] = {
+            k: (v if k == "heap_sig_sha256" else int(v)) for k, v in kv_fix_heap.items()
+        }
 
         measurements["unmodified_avx2"] = {
             k: (v if k == "sig_sha256" else int(v)) for k, v in kv_avx2.items()

@@ -1,19 +1,33 @@
 #!/usr/bin/env python3
-"""Reproduce SDitH-4: the branch of div_rem_u32_ct_ref at the rsd.c:264
-call site (rsd_encode_solution_ref) determines the SDitH secret witness.
+"""Reproduce SDitH-4: division branch in div_rem_u32_ct_ref at rsd.c:264
+determines the witness under an ideal branch trace and produces a measured
+fixed-vs-random timing channel in shipped CMake Release key generation.
 
-The script builds the submitted Reference_Implementation (cat1_fast,
-cat3_fast, cat5_fast) into a temporary directory with an instrumented copy of
-ct_utils.c. The copy only records, per loop round of div_rem_u32_ct_ref,
-whether the `if (rem >= public_d)` branch was taken (an emulated perfect
-branch trace). Honest key generation is run for three fixed seeds per
-category. From the trace of the rsd.c:264 call, the public key and the public
-matrix H (expanded from the public seed by the submitted code), pure-Python
-GF(2) linear algebra recovers the secret witness positions. Without the trace
-the same linear system is underdetermined (control).
+Checks:
+  1. Pinned SHA-256 digests across all 12 Reference_Implementation and 12
+     Optimized_Implementation directories, plus source anchors for ct_utils.c:33,
+     rsd.c:63, rsd.c:264, and the branch-free AVX2 helper ct_utils_avx2.c.
+  2. Emulated ideal branch-trace recovery on Reference_Implementation (cat1_fast,
+     cat3_fast, cat5_fast; 3 seeds each = 9 keys): the rsd.c:264 outcomes equal
+     pos // mu_1 and, with y = Hx, determine the full witness (kernel dim 0),
+     whereas the no-trace control system is underdetermined.
+  3. Shipped CMake Release (-DBUILD_KATS=OFF) object-code check on x86-64 Linux:
+     objdump confirms div_rem_u32_ct_ref in libsdith.a retains a secret cmp+jb
+     conditional branch under gcc (and clang if present), whereas the branch-free
+     value-barrier control (NC) eliminates the secret branch.
+  4. Measured fixed-vs-random crypto_sign_keypair timing witness on x86-64 Linux
+     pinned to a single CPU via os.sched_getaffinity/os.sched_setaffinity
+     (rdtsc/lfence, pooled 95th-percentile crop, Welch t-test, 2 independent seeds):
+     - T-gcc (shipped Release, both call sites): |t_crop95| > 4.5 in both seeds,
+     - S264 (only rsd.c:264 branchy; rsd.c:63 branch-free): |t_crop95| > 4.5 in both seeds,
+     - NC (both call sites branch-free via value barrier): |t_crop95| < 4.5 in both seeds,
+     - PC (NC + injected secret branch): |t_crop95| > 4.5 in both seeds.
 
-No timing or physical measurement is made. Only the reference helper is
-affected; the AVX2 helper div_rem_u32_ct_avx uses cmp/sbb masks.
+No key or witness is recovered from timings alone.
+Default timing mode requires Linux single-CPU affinity pinning
+(os.sched_getaffinity/os.sched_setaffinity); if pinning is unavailable or fails,
+the script exits 77 (SKIP) instead of running unpinned.
+Exit status: 0 PASS, 1 FAIL, 77 SKIP (missing prerequisites or unavailable CPU pinning).
 """
 
 from __future__ import annotations
@@ -21,6 +35,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import platform
+import re
 import shutil
 import subprocess
 import tempfile
@@ -35,6 +52,10 @@ REF = PKG / "Reference_Implementation"
 OPT = PKG / "Optimized_Implementation"
 SETS = ("cat1_fast", "cat3_fast", "cat5_fast")
 SEEDS = (101, 102, 103)
+TIMING_SEEDS = ("0x4D31A001", "0x4D31A002")
+TIMING_N = 40000
+PC_INJECT_ITERS = 300
+T_THRESHOLD = 4.5
 
 # Pinned submission files (byte-identical across all sets of a tree).
 PINNED_SHA256 = {
@@ -46,12 +67,12 @@ PINNED_SHA256 = {
         "ae609d4ae4880fa8ea40be75db204da72a8624d785a21274763553306855c11f",
 }
 
-LIB_SRC = (
+LIB_COMMON_SRC = (
     "src/commons.c src/sdith_prng.c src/gf256.c src/gf192.c "
     "src/matrix_vector_products_f2.c src/matrix_transpose_f2.c src/ggm.c "
     "src/vole_expansion.c src/piop_circuit.c src/gf128.c src/rsd.c "
     "src/sdith_signature.c src/sdith_signature_parameters.c src/vole_to_piop.c "
-    "src/vole_parameters.c generator/sign.c "
+    "src/vole_parameters.c "
     "lib/aes/rijndael256.c lib/aes/aes_ansi_littleendian_ref.c "
     "lib/aes/aes128_ctrle_special_ref.c lib/aes/rijndael256_ctrle_special_ref.c "
     "lib/sha3/KeccakHash.c lib/sha3/KeccakSponge.c lib/sha3/KeccakSpongetimes4.c "
@@ -83,6 +104,19 @@ CT_PATCHES = [
      "  *q = quo;\n"),
 ]
 
+BRANCH_OLD = (
+    "    if (rem >= public_d) {\n"
+    "      rem -= public_d;\n"
+    "      quo |= (uint32_t)1 << i;\n"
+    "    }\n"
+)
+BRANCH_NEW = (
+    "    uint64_t mask = -((((rem - (uint64_t)public_d) >> 63) ^ 1));  /* ~0 iff rem >= d */\n"
+    '    __asm__("" : "+r"(mask));\n'
+    "    rem -= (uint64_t)public_d & mask;\n"
+    "    quo |= (uint32_t)(mask & 1) << i;\n"
+)
+
 DRIVER = r"""
 #include <stdio.h>
 #include <stdlib.h>
@@ -107,7 +141,7 @@ int randombytes(unsigned char* x, unsigned long long n) { while (n--) *x++ = (un
  * public divisor and the 32 branch outcomes (MSB-first loop order); the
  * dividend is printed separately as ground truth for the checks only. */
 static FILE* tf; static int tracing;
-static uint32_t c_n, c_d, c_bits, c_iters, c_taken_this_iter;
+static uint32_t c_n, c_d, c_bits, c_iters;
 void sdith_trace_call(uint32_t n, uint32_t d) { if (!tracing) return; c_n = n; c_d = d; c_bits = 0; c_iters = 0; }
 void sdith_trace_iter(void) { if (!tracing) return; c_bits <<= 1; c_iters++; }
 void sdith_trace_taken(void) { if (!tracing) return; c_bits |= 1; }
@@ -148,6 +182,149 @@ int main(int argc, char** argv) {
 }
 """
 
+TIMING_DRIVER = r"""
+/* dudect-style fixed-vs-random timing driver for SDitH crypto_sign_keypair.
+ * rdtsc fenced with lfence; classes interleaved in random order; pooled top-5%
+ * crop; Welch t-test. Class 0 = fixed sk_seed, class 1 = fresh random sk_seed;
+ * public pk_seed is identical across both classes. Own keys only; no recovery. */
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "api.h"
+#include "sdith_signature.h"
+
+static inline uint64_t cyc(void) {
+  uint32_t lo, hi;
+  __asm__ __volatile__("lfence\n\trdtsc\n\tlfence" : "=a"(lo), "=d"(hi) :: "memory");
+  return ((uint64_t)hi << 32) | lo;
+}
+
+static uint64_t sm_state;
+static uint64_t sm64(void) {
+  uint64_t z = (sm_state += UINT64_C(0x9e3779b97f4a7c15));
+  z = (z ^ (z >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+  z = (z ^ (z >> 27)) * UINT64_C(0x94d049bb133111eb);
+  return z ^ (z >> 31);
+}
+static void rbytes(uint8_t *p, size_t n) {
+  while (n) {
+    uint64_t v = sm64();
+    size_t k = n < 8 ? n : 8;
+    memcpy(p, &v, k);
+    p += k;
+    n -= k;
+  }
+}
+
+#define ENT_MAX 64
+static uint8_t ent_pub[ENT_MAX / 2], sk_fixed[ENT_MAX / 2], sk_rand[ENT_MAX / 2], ent[ENT_MAX];
+static size_t LB;
+static unsigned char pk[CRYPTO_PUBLICKEYBYTES], sk[CRYPTO_SECRETKEYBYTES];
+
+int randombytes(unsigned char *x, unsigned long long n) {
+  memcpy(x, ent, (size_t)n);
+  return 0;
+}
+
+static void tgt_setup(void) {
+  LB = (size_t)sdith_keygen_entropy_bytes(&SIGNATURE_PARAMS) / 2;
+  if (2 * LB > ENT_MAX) abort();
+  rbytes(ent_pub, LB);
+  rbytes(sk_fixed, LB);
+}
+
+static void tgt_prepare(int cls) {
+  rbytes(sk_rand, LB);
+  memcpy(ent, ent_pub, LB);
+  memcpy(ent + LB, cls ? sk_rand : sk_fixed, LB);
+}
+
+static void __attribute__((noinline)) inj_work(int k) {
+  volatile uint64_t x = 0;
+  for (int j = 0; j < k; j++) x += (uint64_t)j * x + 1;
+}
+
+static int cmpu64(const void *a, const void *b) {
+  uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+  return x < y ? -1 : x > y;
+}
+
+static double welch_t(const uint64_t *c, const uint8_t *cls, size_t n, uint64_t thr,
+                      double mean[2], size_t cnt[2]) {
+  double s[2] = {0.0, 0.0}, q[2] = {0.0, 0.0};
+  cnt[0] = cnt[1] = 0;
+  for (size_t i = 0; i < n; i++) {
+    if (c[i] > thr) continue;
+    double x = (double)c[i];
+    s[cls[i]] += x;
+    q[cls[i]] += x * x;
+    cnt[cls[i]]++;
+  }
+  double v[2];
+  for (int k = 0; k < 2; k++) {
+    mean[k] = cnt[k] ? s[k] / cnt[k] : 0.0;
+    v[k] = cnt[k] > 1 ? (q[k] - cnt[k] * mean[k] * mean[k]) / (cnt[k] - 1) : 0.0;
+  }
+  if (!cnt[0] || !cnt[1]) return 0.0;
+  double se = sqrt(v[0] / cnt[0] + v[1] / cnt[1]);
+  return se > 0.0 ? (mean[0] - mean[1]) / se : 0.0;
+}
+
+static uint64_t pct95(const uint64_t *c, size_t n) {
+  uint64_t *t = malloc(n * sizeof *t);
+  if (!t) abort();
+  memcpy(t, c, n * sizeof *t);
+  qsort(t, n, sizeof *t, cmpu64);
+  uint64_t r = t[(size_t)(0.95 * (double)(n - 1))];
+  free(t);
+  return r;
+}
+
+int main(int argc, char **argv) {
+  if (argc < 3) return 2;
+  size_t N = strtoull(argv[1], 0, 0);
+  sm_state = strtoull(argv[2], 0, 0);
+  int inject = argc > 3 ? atoi(argv[3]) : 0;
+  uint64_t *c = malloc(N * sizeof *c);
+  uint8_t *cls = malloc(N);
+  if (!c || !cls) return 3;
+  tgt_setup();
+  size_t warm = N / 50 + 10;
+  for (size_t i = 0; i < warm; i++) {
+    tgt_prepare((int)(sm64() & 1));
+    crypto_sign_keypair(pk, sk);
+  }
+  for (size_t i = 0; i < N; i++) {
+    int k = (int)(sm64() & 1);
+    tgt_prepare(k);
+    uint64_t t0 = cyc();
+    crypto_sign_keypair(pk, sk);
+    if (inject && (ent[LB] & 1)) inj_work(inject);
+    uint64_t t1 = cyc();
+    c[i] = t1 - t0;
+    cls[i] = (uint8_t)k;
+  }
+  double m[2], mr[2];
+  size_t cnt[2], cntr[2];
+  uint64_t thr = pct95(c, N);
+  double t95 = welch_t(c, cls, N, thr, m, cnt);
+  double traw = welch_t(c, cls, N, UINT64_MAX, mr, cntr);
+  printf("{\"n_fixed\":%zu,\"n_random\":%zu,\"crop95_thr\":%llu,"
+         "\"mean_fixed\":%.1f,\"mean_random\":%.1f,\"diff\":%.1f,"
+         "\"t_crop95\":%.2f,\"t_raw\":%.2f}\n",
+         cnt[0], cnt[1], (unsigned long long)thr, m[0], m[1], m[0] - m[1], t95, traw);
+  free(c);
+  free(cls);
+  return 0;
+}
+"""
+
+
+class Skip(Exception):
+    pass
+
 
 def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -168,32 +345,271 @@ def emit(result: dict, output: Path | None) -> None:
     print(encoded, end="")
 
 
-def build(gcc: str, work: Path, name: str) -> Path:
-    tree = REF / name
-    src = work / name
-    shutil.copytree(tree, src)
-    ct = src / "src/ct_utils.c"
+def find_host_compiler(name: str, require_x86_64: bool) -> str | None:
+    cands: list[str] = []
+    for path_hint in ("/usr/bin", None):
+        p = shutil.which(name, path=path_hint) if path_hint else shutil.which(name)
+        if p and p not in cands:
+            cands.append(p)
+    for p in cands:
+        if not require_x86_64:
+            return p
+        r = subprocess.run([p, "--version"], capture_output=True, text=True, timeout=15)
+        dm = subprocess.run([p, "-dumpmachine"], capture_output=True, text=True, timeout=15)
+        info = (r.stdout + "\n" + dm.stdout).lower()
+        if r.returncode == 0 and any(tok in info for tok in ("x86_64", "amd64")):
+            return p
+    return None
+
+
+def build_all_traces(gcc: str, work: Path, workers: int) -> dict[str, Path]:
+    base_src = work / "trace_common"
+    shutil.copytree(REF / SETS[0], base_src)
+    ct = base_src / "src/ct_utils.c"
     text = ct.read_text()
     for old, new in CT_PATCHES:
         if text.count(old) != 1:
             raise RuntimeError(f"anchor not unique in ct_utils.c: {old!r}")
         text = text.replace(old, new)
     ct.write_text(text)
-    (src / "driver.c").write_text(DRIVER)
-    inc = [f"-I{src}/src", f"-I{src}/generator", f"-I{src}/lib/aes", f"-I{src}/lib/sha3",
-           f"-I{src}/lib/sha3/opt64"]
-    flags = ["-O2", "-std=gnu11", "-DNDEBUG", "-DONLY_REF_IMPLEMENTATION", *inc]
-    objs = []
-    jobs = []
-    for rel in LIB_SRC + ["src/ct_utils.c", "driver.c"]:
-        obj = src / (rel.replace("/", "_") + ".o")
-        objs.append(obj)
-        jobs.append([gcc, *flags, "-c", str(src / rel), "-o", str(obj)])
-    with ThreadPoolExecutor(max_workers=3) as ex:
-        list(ex.map(run, jobs))
-    exe = work / f"keygen_{name}"
-    run([gcc, *map(str, objs), "-o", str(exe), "-lm"])
+    drv_c = work / "trace_driver.c"
+    drv_c.write_text(DRIVER)
+
+    common_inc = [f"-I{base_src}/src", f"-I{base_src}/lib/aes",
+                  f"-I{base_src}/lib/sha3", f"-I{base_src}/lib/sha3/opt64"]
+    common_flags = ["-O2", "-std=gnu11", "-DNDEBUG", "-DONLY_REF_IMPLEMENTATION", *common_inc]
+
+    common_objs: list[Path] = []
+    compile_jobs: list[list[str]] = []
+    for rel in LIB_COMMON_SRC + ["src/ct_utils.c"]:
+        obj = base_src / (rel.replace("/", "_") + ".o")
+        common_objs.append(obj)
+        compile_jobs.append([gcc, *common_flags, "-c", str(base_src / rel), "-o", str(obj)])
+
+    per_set_objs: dict[str, list[Path]] = {}
+    for name in SETS:
+        tree = REF / name
+        sdir = work / f"trace_{name}"
+        sdir.mkdir()
+        inc = [f"-I{tree}/src", f"-I{tree}/generator", f"-I{tree}/lib/aes",
+               f"-I{tree}/lib/sha3", f"-I{tree}/lib/sha3/opt64"]
+        flags = ["-O2", "-std=gnu11", "-DNDEBUG", "-DONLY_REF_IMPLEMENTATION", *inc]
+        sign_o = sdir / "sign.o"
+        drv_o = sdir / "driver.o"
+        per_set_objs[name] = [sign_o, drv_o]
+        compile_jobs.append([gcc, *flags, "-c", str(tree / "generator/sign.c"), "-o", str(sign_o)])
+        compile_jobs.append([gcc, *flags, "-c", str(drv_c), "-o", str(drv_o)])
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        list(ex.map(run, compile_jobs))
+
+    exes: dict[str, Path] = {}
+    link_jobs = []
+    for name in SETS:
+        exe = work / f"keygen_{name}"
+        exes[name] = exe
+        link_jobs.append([gcc, *map(str, common_objs + per_set_objs[name]), "-o", str(exe), "-lm"])
+    with ThreadPoolExecutor(max_workers=len(SETS)) as ex:
+        list(ex.map(run, link_jobs))
+    return exes
+
+
+def patch_variant(src: Path, variant: str) -> None:
+    ct = src / "src/ct_utils.c"
+    rsd = src / "src/rsd.c"
+    s = ct.read_text()
+    if s.count(BRANCH_OLD) != 1:
+        raise RuntimeError("expected unique division branch in ct_utils.c")
+    if variant == "nc":
+        s = s.replace(BRANCH_OLD, BRANCH_NEW, 1)
+    elif variant == "s264":
+        start = s.index("EXPORT void div_rem_u32_ct_ref(")
+        end = s.index("\n}\n", start) + 3
+        fn = s[start:end].replace("EXPORT void div_rem_u32_ct_ref(", "void div_rem_u32_ct_barrier(", 1)
+        fn = fn.replace(BRANCH_OLD, BRANCH_NEW, 1)
+        s = s[:end] + "\n" + fn + s[end:]
+        r = rsd.read_text()
+        call = "    vole_params->ct.div_rem_u32(&quo, &solution[i], pos, npw);\n"
+        repl = "    div_rem_u32_ct_barrier(&quo, &solution[i], pos, npw);\n"
+        if r.count(call) != 1:
+            raise RuntimeError("expected unique rsd.c:63 division call")
+        r = r.replace(call, repl, 1)
+        inc = r.index("\n", r.rindex("#include")) + 1
+        decl = "void div_rem_u32_ct_barrier(uint32_t* q, uint32_t* r, uint32_t secret_n, uint32_t public_d);\n"
+        r = r[:inc] + decl + r[inc:]
+        rsd.write_text(r)
+    else:
+        raise ValueError(f"unknown variant {variant}")
+    ct.write_text(s)
+
+
+def build_cmake_libsdith(
+    work: Path,
+    name: str,
+    cc: str,
+    cmake: str,
+    make_bin: str,
+    variant: str | None,
+    build_deps: bool,
+    jobs: int,
+) -> tuple[Path, Path, Path]:
+    src = work / f"cm_src_{name}"
+    shutil.copytree(REF / "cat1_fast", src)
+    if variant is not None:
+        patch_variant(src, variant)
+    bld = work / f"cm_bld_{name}"
+    bld.mkdir()
+    env = {**os.environ, "CC": cc}
+    run([cmake, "-DBUILD_KATS=OFF", str(src)], cwd=bld, env=env, timeout=120)
+    target = "sdith" if build_deps else "sdith/fast"
+    run([make_bin, f"-j{jobs}", target], cwd=bld, env=env, timeout=180)
+    return src, bld, bld / "libsdith.a"
+
+
+def link_timing_driver(
+    work: Path,
+    name: str,
+    cc: str,
+    src: Path,
+    bld: Path,
+    libsdith: Path,
+    deps_bld: Path,
+) -> Path:
+    drv_c = work / "timing_driver.c"
+    inc = [
+        f"-I{src}/src", f"-I{src}/generator",
+        f"-I{src}/lib/sha3", f"-I{src}/lib/sha3/opt64", f"-I{src}/lib/aes",
+    ]
+    sign_o = bld / "sign.o"
+    drv_o = bld / "drv.o"
+    exe = work / f"kg_{name}"
+    run([cc, "-O3", "-g3", "-Wall", "-Werror", "-DNDEBUG", "-DONLY_REF_IMPLEMENTATION",
+         *inc, "-c", str(src / "generator/sign.c"), "-o", str(sign_o)], timeout=120)
+    run([cc, "-O2", *inc, "-c", str(drv_c), "-o", str(drv_o)], timeout=120)
+    run([cc, str(drv_o), str(sign_o), str(libsdith),
+         str(deps_bld / "lib/sha3/libsha3.a"), str(deps_bld / "lib/aes/libaes.a"),
+         "-lm", "-o", str(exe)], timeout=120)
     return exe
+
+
+def inspect_divrem_objdump(objdump: str, archive: Path) -> dict[str, object]:
+    r = run([objdump, "-d", "--no-show-raw-insn", "--disassemble=div_rem_u32_ct_ref", str(archive)], timeout=60)
+    insns: list[tuple[str, str, str]] = []
+    in_fn = False
+    for line in r.stdout.splitlines():
+        if re.match(r"^[0-9a-f]+ <div_rem_u32_ct_ref>:$", line):
+            in_fn = True
+            continue
+        if in_fn:
+            if not line.strip() or re.match(r"^[0-9a-f]+ <.*>:$", line):
+                break
+            m = re.match(r"^\s*([0-9a-f]+):\s+([a-z0-9]+)\s*(.*)$", line)
+            if m:
+                insns.append((m.group(1), m.group(2), m.group(3).strip()))
+    jcc_re = re.compile(r"^j(?!mp)[a-z]+$")
+    cmp_jcc_ops = {"jb", "jae", "jl", "jge", "jbe", "ja", "jg", "jle", "jc", "jnc"}
+    all_jcc: list[str] = []
+    secret_cmp_branches: list[str] = []
+    for idx, (addr, op, ops) in enumerate(insns):
+        if jcc_re.match(op):
+            all_jcc.append(f"{addr}: {op} {ops}".strip())
+            if op in cmp_jcc_ops:
+                for k in range(idx - 1, max(-1, idx - 4), -1):
+                    kop = insns[k][1]
+                    if kop == "cmp":
+                        secret_cmp_branches.append(
+                            f"{insns[k][0]}: {kop} {insns[k][2]} ; {addr}: {op} {ops}".strip()
+                        )
+                        break
+                    if not kop.startswith(("mov", "lea")):
+                        break
+    return {
+        "insn_count": len(insns),
+        "all_jcc_count": len(all_jcc),
+        "all_jcc": all_jcc,
+        "secret_cmp_branch_count": len(secret_cmp_branches),
+        "secret_cmp_branches": secret_cmp_branches,
+        "has_secret_branch": bool(secret_cmp_branches),
+    }
+
+
+def select_pinned_cpu() -> int:
+    if not hasattr(os, "sched_getaffinity") or not hasattr(os, "sched_setaffinity"):
+        raise Skip(
+            "Linux CPU affinity pinning unavailable "
+            "(missing os.sched_getaffinity/os.sched_setaffinity)"
+        )
+    try:
+        orig_affinity = os.sched_getaffinity(0)
+    except OSError as exc:
+        raise Skip(f"CPU affinity discovery failed: {exc}") from exc
+    if not orig_affinity:
+        raise Skip("CPU affinity discovery returned no usable CPUs")
+    cpus = sorted(orig_affinity)
+    pin_cpu = int(cpus[os.getpid() % len(cpus)])
+    try:
+        os.sched_setaffinity(0, {pin_cpu})
+        applied = os.sched_getaffinity(0)
+    except OSError as exc:
+        raise Skip(f"CPU affinity pinning to CPU {pin_cpu} failed: {exc}") from exc
+    finally:
+        try:
+            os.sched_setaffinity(0, set(orig_affinity))
+        except OSError:
+            pass
+    if applied != {pin_cpu}:
+        raise Skip(
+            f"CPU affinity pinning to CPU {pin_cpu} did not take effect "
+            f"(got {sorted(applied) if applied else applied})"
+        )
+    return pin_cpu
+
+
+def run_timing(exe: Path, n_calls: int, seed: str, inject: int, pin_cpu: int) -> dict[str, object]:
+    if not isinstance(pin_cpu, int) or isinstance(pin_cpu, bool):
+        raise Skip("timing requires a single pinned CPU integer")
+    if not hasattr(os, "sched_getaffinity") or not hasattr(os, "sched_setaffinity"):
+        raise Skip(
+            "Linux CPU affinity pinning unavailable "
+            "(missing os.sched_getaffinity/os.sched_setaffinity)"
+        )
+    cmd = [str(exe), str(n_calls), seed]
+    if inject > 0:
+        cmd.append(str(inject))
+
+    preexec_err: list[BaseException] = []
+
+    def preexec() -> None:
+        try:
+            os.sched_setaffinity(0, {pin_cpu})
+            if os.sched_getaffinity(0) != {pin_cpu}:
+                raise OSError(f"CPU affinity pinning to CPU {pin_cpu} did not take effect")
+        except OSError as exc:
+            preexec_err.append(exc)
+            raise
+
+    t0 = time.monotonic()
+    try:
+        r = run(cmd, timeout=120, preexec_fn=preexec)
+    except OSError as exc:
+        if preexec_err:
+            raise Skip(
+                f"CPU affinity pinning to CPU {pin_cpu} failed in timing subprocess: {exc}"
+            ) from exc
+        raise
+    except subprocess.SubprocessError as exc:
+        if type(exc) is subprocess.SubprocessError and "preexec_fn" in str(exc):
+            raise Skip(
+                f"CPU affinity pinning to CPU {pin_cpu} failed in timing subprocess: {exc}"
+            ) from exc
+        raise
+    data = json.loads(r.stdout.strip().splitlines()[-1])
+    data["seed"] = seed
+    data["n_calls"] = n_calls
+    data["inject_iters"] = inject
+    data["pinned_cpu"] = pin_cpu
+    data["elapsed_s"] = round(time.monotonic() - t0, 2)
+    return data
 
 
 def divrem_trace(n: int, d: int):
@@ -339,12 +755,10 @@ def analyse(name: str, seed: int, out: Path, info: dict) -> dict:
     # control: no trace -> every position in [0, m) is a candidate
     crow = []
     nv0 = w * m
-    colcache = [col(j) for j in range(n)]
+    bit_tables = [bytes(ord("1") if (v & (1 << b)) else ord("0") for v in range(256)) for b in range(8)]
     for r in range(codim):
-        mask = 0
-        for j in range(n):
-            if (colcache[j] >> r) & 1:
-                mask |= 1 << j
+        colb = hb[r >> 3::cb][::-1]
+        mask = (int(colb.translate(bit_tables[r & 7]), 2) << codim) | (1 << r)
         crow.append((mask, (y >> r) & 1))
     for i in range(w):
         crow.append((((1 << m) - 1) << (i * m), 1))
@@ -369,101 +783,238 @@ def analyse(name: str, seed: int, out: Path, info: dict) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--skip-timing", action="store_true",
+                        help="skip shipped CMake Release objdump and x86-64 timing checks")
     args = parser.parse_args()
-    t0 = time.time()
+    t0 = time.monotonic()
     result = {
         "candidate": "SDitH-4",
-        "evidence": ("Emulated ideal branch trace in software (instrumented copy of the reference "
-                     "div_rem_u32_ct_ref, temporary build only): the outcomes of the rsd.c:264 call "
-                     "during honest key generation equal pos // mu_1 and, with y = Hx, determine the "
-                     "secret witness; no timing or physical measurement, reference helper only "
-                     "(the AVX2 table path is not affected)."),
+        "evidence": (
+            "Combines (1) emulated ideal branch-trace recovery of 9/9 keys across "
+            "cat1_fast/cat3_fast/cat5_fast at rsd.c:264 (with underdetermined no-trace "
+            "control), (2) shipped CMake Release (-DBUILD_KATS=OFF) object-code check "
+            "confirming cmp+jb in div_rem_u32_ct_ref (removed in branch-free NC), and "
+            "(3) CPU-pinned x86-64 Linux rdtsc/lfence fixed-vs-random timing measurement of "
+            "crypto_sign_keypair isolating rsd.c:264 (T-gcc, S264, NC, PC across two "
+            "independent seeds); no key recovery from timings alone."
+        ),
     }
-    gcc = shutil.which("gcc", path="/usr/bin") or shutil.which("gcc")
-    if not gcc:
-        result.update(status="SKIP", reason="gcc not found", checks={}, measurements={}, source_sha256={})
+
+    try:
+        is_linux_x86_64 = (
+            platform.system() == "Linux"
+            and platform.machine().lower() in {"x86_64", "amd64"}
+        )
+        gcc = find_host_compiler("gcc", require_x86_64=not args.skip_timing)
+        if not gcc:
+            raise Skip("gcc not found")
+
+        cmake = shutil.which("cmake")
+        make_bin = shutil.which("make")
+        objdump = shutil.which("objdump")
+        clang = find_host_compiler("clang", require_x86_64=True) if is_linux_x86_64 else None
+
+        pin_cpu: int | None = None
+        if not args.skip_timing:
+            missing = []
+            if not is_linux_x86_64:
+                missing.append(f"x86-64 Linux (host={platform.system()}/{platform.machine()})")
+            if not cmake:
+                missing.append("cmake")
+            if not make_bin:
+                missing.append("make")
+            if not objdump:
+                missing.append("objdump")
+            if missing:
+                raise Skip("missing timing prerequisites: " + ", ".join(missing))
+            pin_cpu = select_pinned_cpu()
+
+        ct_files = sorted(REF.glob("*/src/ct_utils.c"))
+        rsd_files = sorted(REF.glob("*/src/rsd.c"))
+        avx_files = sorted(OPT.glob("*/src/ct_utils_avx2.c"))
+        opt_ct_files = sorted(OPT.glob("*/src/ct_utils.c"))
+        source_sha = {
+            "Reference_Implementation/*/src/ct_utils.c": PINNED_SHA256["Reference_Implementation/*/src/ct_utils.c"],
+            "Reference_Implementation/*/src/rsd.c": PINNED_SHA256["Reference_Implementation/*/src/rsd.c"],
+            "Optimized_Implementation/*/src/ct_utils_avx2.c":
+                PINNED_SHA256["Optimized_Implementation/*/src/ct_utils_avx2.c"],
+        }
+        ct_lines = (REF / "cat1_fast/src/ct_utils.c").read_text().split("\n")
+        rsd_lines = (REF / "cat1_fast/src/rsd.c").read_text().split("\n")
+        avx_text = (OPT / "cat1_fast/src/ct_utils_avx2.c").read_text()
+        avx_fn = avx_text[avx_text.index("EXPORT void div_rem_u32_ct_avx"):]
+        avx_fn = avx_fn[:avx_fn.index("\n}\n")]
+        checks: dict[str, bool] = {
+            "sources_pinned_all_sets": (
+                len(ct_files) == len(rsd_files) == len(avx_files) == len(opt_ct_files) == 12
+                and all(sha(p) == source_sha["Reference_Implementation/*/src/ct_utils.c"] for p in ct_files + opt_ct_files)
+                and all(sha(p) == source_sha["Reference_Implementation/*/src/rsd.c"] for p in rsd_files)
+                and all(sha(p) == source_sha["Optimized_Implementation/*/src/ct_utils_avx2.c"] for p in avx_files)),
+            "source_ct_utils_33_branch": ct_lines[32].strip() == "if (rem >= public_d) {",
+            "source_rsd_264_call_on_position": (
+                rsd_lines[263].strip() == "vole_params->ct.div_rem_u32(&si, &sij, si, (uint32_t)arj);"
+                and rsd_lines[259].strip() == "uint32_t si = solution[i];"
+                and "rsd_encode_solution_ref" in "\n".join(rsd_lines[200:260])),
+            "source_rsd_63_call_on_draw": (
+                rsd_lines[62].strip() == "vole_params->ct.div_rem_u32(&quo, &solution[i], pos, npw);"),
+            "control_avx2_helper_has_no_branch": ("if (" not in avx_fn and "sbbq" in avx_fn),
+        }
+
+        per_key = []
+        objdump_info: dict[str, object] = {}
+        timing_info: dict[str, object] = {}
+        ncpu = os.cpu_count() or 4
+
+        with tempfile.TemporaryDirectory(prefix="sdith-4-") as tmp:
+            work = Path(tmp)
+            (work / "timing_driver.c").write_text(TIMING_DRIVER)
+
+            # Build ideal-trace binaries and (when enabled) CMake Release binaries concurrently
+            # before any timing measurement runs, so the CPU is idle during timing.
+            cm_built: dict[str, tuple[Path, Path, Path]] = {}
+            cm_exes: dict[str, Path] = {}
+            sub_jobs = max(2, min(8, ncpu // 3))
+
+            with ThreadPoolExecutor(max_workers=min(8, ncpu)) as ex:
+                trace_fut = ex.submit(build_all_traces, gcc, work, min(12, ncpu))
+                cm_futs = {}
+                if not args.skip_timing:
+                    assert cmake and make_bin and objdump
+                    cm_futs["t_gcc"] = ex.submit(
+                        build_cmake_libsdith, work, "t_gcc", gcc, cmake, make_bin, None, True, sub_jobs)
+                    cm_futs["s264"] = ex.submit(
+                        build_cmake_libsdith, work, "s264", gcc, cmake, make_bin, "s264", False, sub_jobs)
+                    cm_futs["nc"] = ex.submit(
+                        build_cmake_libsdith, work, "nc", gcc, cmake, make_bin, "nc", False, sub_jobs)
+                    if clang:
+                        cm_futs["t_clang"] = ex.submit(
+                            build_cmake_libsdith, work, "t_clang", clang, cmake, make_bin, None, False, sub_jobs)
+                trace_exes = trace_fut.result()
+                for name, fut in cm_futs.items():
+                    cm_built[name] = fut.result()
+                if not args.skip_timing:
+                    deps_bld = cm_built["t_gcc"][1]
+                    link_futs = {
+                        name: ex.submit(link_timing_driver, work, name, gcc, *cm_built[name], deps_bld)
+                        for name in ("t_gcc", "s264", "nc")
+                    }
+                    for name, fut in link_futs.items():
+                        cm_exes[name] = fut.result()
+
+            # Ideal branch-trace runs (9 keys across 3 categories)
+            for name in SETS:
+                exe = trace_exes[name]
+                for seed in SEEDS:
+                    out = work / f"{name}_{seed}"
+                    out.mkdir()
+                    r = run([str(exe), str(seed), str(out)], timeout=120)
+                    t = r.stdout.split()
+                    info = {"lambda": int(t[1]), "n": int(t[3]), "w": int(t[5]), "codim": int(t[7]),
+                            "arities": [int(x) for x in t[11:11 + int(t[9])]]}
+                    res = analyse(name, seed, out, info)
+                    res.update({"lambda": info["lambda"], "n": info["n"], "w": info["w"],
+                                "m": info["n"] // info["w"], "codim": info["codim"],
+                                "arities": info["arities"]})
+                    per_key.append(res)
+
+            if not args.skip_timing:
+                assert objdump is not None
+                assert isinstance(pin_cpu, int) and not isinstance(pin_cpu, bool)
+                od_gcc = inspect_divrem_objdump(objdump, cm_built["t_gcc"][2])
+                od_nc = inspect_divrem_objdump(objdump, cm_built["nc"][2])
+                objdump_info["t_gcc"] = od_gcc
+                objdump_info["nc"] = od_nc
+                checks["objdump_shipped_gcc_retains_secret_branch"] = bool(od_gcc["has_secret_branch"])
+                checks["objdump_nc_value_barrier_removes_secret_branch"] = not bool(od_nc["has_secret_branch"])
+                if "t_clang" in cm_built:
+                    od_clang = inspect_divrem_objdump(objdump, cm_built["t_clang"][2])
+                    objdump_info["t_clang"] = od_clang
+                    checks["objdump_shipped_clang_retains_secret_branch"] = bool(od_clang["has_secret_branch"])
+
+                t_gcc_exe = cm_exes["t_gcc"]
+                s264_exe = cm_exes["s264"]
+                nc_exe = cm_exes["nc"]
+
+                runs_t_gcc = [run_timing(t_gcc_exe, TIMING_N, s, 0, pin_cpu) for s in TIMING_SEEDS]
+                runs_s264 = [run_timing(s264_exe, TIMING_N, s, 0, pin_cpu) for s in TIMING_SEEDS]
+                runs_nc = [run_timing(nc_exe, TIMING_N, s, 0, pin_cpu) for s in TIMING_SEEDS]
+                runs_pc = [run_timing(nc_exe, TIMING_N, s, PC_INJECT_ITERS, pin_cpu) for s in TIMING_SEEDS]
+
+                timing_info = {
+                    "parameter_set": "cat1_fast",
+                    "n_calls_per_run": TIMING_N,
+                    "seeds": list(TIMING_SEEDS),
+                    "threshold_abs_t_crop95": T_THRESHOLD,
+                    "pc_inject_iters": PC_INJECT_ITERS,
+                    "pinned_cpu": pin_cpu,
+                    "t_gcc": runs_t_gcc,
+                    "s264": runs_s264,
+                    "nc": runs_nc,
+                    "pc": runs_pc,
+                }
+                checks["timing_pinned_cpu_set"] = (
+                    isinstance(pin_cpu, int)
+                    and not isinstance(pin_cpu, bool)
+                    and all(
+                        r.get("pinned_cpu") == pin_cpu
+                        for r in runs_t_gcc + runs_s264 + runs_nc + runs_pc
+                    )
+                )
+                checks["timing_t_gcc_shipped_detects_both_seeds"] = all(
+                    abs(r["t_crop95"]) > T_THRESHOLD for r in runs_t_gcc)
+                checks["timing_s264_isolated_detects_both_seeds"] = all(
+                    abs(r["t_crop95"]) > T_THRESHOLD for r in runs_s264)
+                checks["timing_nc_branch_free_clean_both_seeds"] = all(
+                    abs(r["t_crop95"]) < T_THRESHOLD for r in runs_nc)
+                checks["timing_pc_injected_branch_fires_both_seeds"] = all(
+                    abs(r["t_crop95"]) > T_THRESHOLD for r in runs_pc)
+
+        keybool = ["hx_equals_y", "trace_layout_ok", "site63_outcomes_are_draw_quotient",
+                   "site63_remainder_is_position", "site264_level1_outcomes_eq_pos_div_mu1",
+                   "site264_trace_matches_emulation", "site264_trace_function_of_pos_div_mu1"]
+        for k in keybool:
+            checks[k + "_all_keys"] = all(r[k] for r in per_key)
+        checks["witness_recovered_all_keys"] = all(r["recovered"] and r["kernel_dim"] == 0 for r in per_key)
+        checks["control_without_trace_underdetermined"] = all(
+            r["control_consistent"] and r["control_kernel_dim"] > 0 for r in per_key)
+        checks["nine_keys_three_categories"] = len(per_key) == 9 and len({r["lambda"] for r in per_key}) == 3
+
+        measurements: dict[str, object] = {
+            "keys": len(per_key),
+            "keys_recovered": sum(r["recovered"] for r in per_key),
+            "unknowns_min": min(r["unknowns"] for r in per_key),
+            "unknowns_max": max(r["unknowns"] for r in per_key),
+            "equations_min": min(r["equations"] for r in per_key),
+            "equations_max": max(r["equations"] for r in per_key),
+            "kernel_dim_max": max(r["kernel_dim"] for r in per_key),
+            "control_kernel_dim_min": min(r["control_kernel_dim"] for r in per_key),
+            "control_kernel_dim_max": max(r["control_kernel_dim"] for r in per_key),
+            "per_key": [{k: r[k] for k in ("set", "seed", "lambda", "n", "w", "m", "codim", "arities",
+                                           "unknowns", "equations", "kernel_dim", "recovered",
+                                           "control_unknowns", "control_equations", "control_kernel_dim")}
+                        for r in per_key],
+            "runtime_seconds": round(time.monotonic() - t0, 1),
+        }
+        if not args.skip_timing:
+            measurements["objdump_div_rem_u32_ct_ref"] = objdump_info
+            measurements["timing_cat1_fast"] = timing_info
+        else:
+            measurements["timing_skipped"] = True
+
+        result.update(checks=checks, measurements=measurements, source_sha256=source_sha,
+                      status="PASS" if all(checks.values()) else "FAIL")
+        emit(result, args.output)
+        return 0 if result["status"] == "PASS" else 1
+    except Skip as exc:
+        result.update(
+            status="SKIP",
+            reason=str(exc),
+            checks={},
+            measurements={"runtime_seconds": round(time.monotonic() - t0, 1)},
+            source_sha256={},
+        )
         emit(result, args.output)
         return 77
-
-    ct_files = sorted(REF.glob("*/src/ct_utils.c"))
-    rsd_files = sorted(REF.glob("*/src/rsd.c"))
-    avx_files = sorted(OPT.glob("*/src/ct_utils_avx2.c"))
-    opt_ct_files = sorted(OPT.glob("*/src/ct_utils.c"))
-    source_sha = {
-        "Reference_Implementation/*/src/ct_utils.c": PINNED_SHA256["Reference_Implementation/*/src/ct_utils.c"],
-        "Reference_Implementation/*/src/rsd.c": PINNED_SHA256["Reference_Implementation/*/src/rsd.c"],
-        "Optimized_Implementation/*/src/ct_utils_avx2.c":
-            PINNED_SHA256["Optimized_Implementation/*/src/ct_utils_avx2.c"],
-    }
-    ct_lines = (REF / "cat1_fast/src/ct_utils.c").read_text().split("\n")
-    rsd_lines = (REF / "cat1_fast/src/rsd.c").read_text().split("\n")
-    avx_text = (OPT / "cat1_fast/src/ct_utils_avx2.c").read_text()
-    avx_fn = avx_text[avx_text.index("EXPORT void div_rem_u32_ct_avx"):]
-    avx_fn = avx_fn[:avx_fn.index("\n}\n")]
-    checks = {
-        "sources_pinned_all_sets": (
-            len(ct_files) == len(rsd_files) == len(avx_files) == len(opt_ct_files) == 12
-            and all(sha(p) == source_sha["Reference_Implementation/*/src/ct_utils.c"] for p in ct_files + opt_ct_files)
-            and all(sha(p) == source_sha["Reference_Implementation/*/src/rsd.c"] for p in rsd_files)
-            and all(sha(p) == source_sha["Optimized_Implementation/*/src/ct_utils_avx2.c"] for p in avx_files)),
-        "source_ct_utils_33_branch": ct_lines[32].strip() == "if (rem >= public_d) {",
-        "source_rsd_264_call_on_position": (
-            rsd_lines[263].strip() == "vole_params->ct.div_rem_u32(&si, &sij, si, (uint32_t)arj);"
-            and rsd_lines[259].strip() == "uint32_t si = solution[i];"
-            and "rsd_encode_solution_ref" in "\n".join(rsd_lines[200:260])),
-        "source_rsd_63_call_on_draw": (
-            rsd_lines[62].strip() == "vole_params->ct.div_rem_u32(&quo, &solution[i], pos, npw);"),
-        "control_avx2_helper_has_no_branch": ("if (" not in avx_fn and "sbbq" in avx_fn),
-    }
-
-    per_key = []
-    with tempfile.TemporaryDirectory(prefix="sdith-se1-") as tmp:
-        work = Path(tmp)
-        for name in SETS:
-            exe = build(gcc, work, name)
-            for seed in SEEDS:
-                out = work / f"{name}_{seed}"
-                out.mkdir()
-                r = run([str(exe), str(seed), str(out)], timeout=120)
-                t = r.stdout.split()
-                info = {"lambda": int(t[1]), "n": int(t[3]), "w": int(t[5]), "codim": int(t[7]),
-                        "arities": [int(x) for x in t[11:11 + int(t[9])]]}
-                res = analyse(name, seed, out, info)
-                res.update({"lambda": info["lambda"], "n": info["n"], "w": info["w"],
-                            "m": info["n"] // info["w"], "codim": info["codim"],
-                            "arities": info["arities"]})
-                per_key.append(res)
-
-    keybool = ["hx_equals_y", "trace_layout_ok", "site63_outcomes_are_draw_quotient",
-               "site63_remainder_is_position", "site264_level1_outcomes_eq_pos_div_mu1",
-               "site264_trace_matches_emulation", "site264_trace_function_of_pos_div_mu1"]
-    for k in keybool:
-        checks[k + "_all_keys"] = all(r[k] for r in per_key)
-    checks["witness_recovered_all_keys"] = all(r["recovered"] and r["kernel_dim"] == 0 for r in per_key)
-    checks["control_without_trace_underdetermined"] = all(
-        r["control_consistent"] and r["control_kernel_dim"] > 0 for r in per_key)
-    checks["nine_keys_three_categories"] = len(per_key) == 9 and len({r["lambda"] for r in per_key}) == 3
-
-    measurements = {
-        "keys": len(per_key),
-        "keys_recovered": sum(r["recovered"] for r in per_key),
-        "unknowns_min": min(r["unknowns"] for r in per_key),
-        "unknowns_max": max(r["unknowns"] for r in per_key),
-        "equations_min": min(r["equations"] for r in per_key),
-        "equations_max": max(r["equations"] for r in per_key),
-        "kernel_dim_max": max(r["kernel_dim"] for r in per_key),
-        "control_kernel_dim_min": min(r["control_kernel_dim"] for r in per_key),
-        "control_kernel_dim_max": max(r["control_kernel_dim"] for r in per_key),
-        "per_key": [{k: r[k] for k in ("set", "seed", "lambda", "n", "w", "m", "codim", "arities",
-                                         "unknowns", "equations", "kernel_dim", "recovered",
-                                         "control_unknowns", "control_equations", "control_kernel_dim")}
-                    for r in per_key],
-        "runtime_seconds": round(time.time() - t0, 1),
-    }
-    result.update(checks=checks, measurements=measurements, source_sha256=source_sha,
-                  status="PASS" if all(checks.values()) else "FAIL")
-    emit(result, args.output)
-    return 0 if result["status"] == "PASS" else 1
 
 
 if __name__ == "__main__":

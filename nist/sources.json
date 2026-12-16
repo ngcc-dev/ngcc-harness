@@ -668,10 +668,10 @@
       "SQIsign"
     ],
     "kind": "paper-metadata",
-    "role": "Improved Round-2 O(1/p) min-entropy bound whose Nmix > p^2 premise is not met by SQIsign v3",
+    "role": "Rev. 2 (2026-12-14) O(2^-2lambda) min-entropy and 2lambda/3 wHVZK proof bound covering both SQIsign v2.0 and v3.0",
     "required_text": [
       "Security Proof of SQIsign",
-      "two-thirds"
+      "2\\lambda/3"
     ]
   },
   {
@@ -1043,6 +1043,64 @@
     "required_text": [
       "SUF-CMA SQIsign",
       "M_chl"
+    ]
+  },
+  {
+    "id": "faest-ref-issue-38",
+    "title": "faest-sign/faest-ref GitHub issue #38: 32-bit integer overflow / truncation in hash_shake.h and crypto_sign.c.in",
+    "url": "https://github.com/faest-sign/faest-ref/issues/38",
+    "schemes": [
+      "FAEST"
+    ],
+    "kind": "code-metadata",
+    "role": "Prior upstream report by math14f on 32-bit size << 3 overflow in hash_shake.h and unsigned long long to size_t truncation in crypto_sign.c.in, cited in FAEST-9",
+    "required_text": [
+      "hash_shake.h",
+      "Keccak_HashUpdate"
+    ]
+  },
+  {
+    "id": "faest-arch-opt-issue-1",
+    "title": "faest-sign/faest-arch-opt GitHub issue #1: clang turns matrix_multiply_row_xor masked add into branches on secret CRT VOLE masks",
+    "url": "https://github.com/faest-sign/faest-arch-opt/issues/1",
+    "schemes": [
+      "FAEST"
+    ],
+    "kind": "code-metadata",
+    "role": "Upstream issue filed by Bhabani Sankar Das (@007bsd) for FAEST-11",
+    "required_text": [
+      "matrix_multiply_row_xor",
+      "crt_vole_helpers.inc",
+      "tbz",
+      "--target=aarch64-linux-gnu"
+    ]
+  },
+  {
+    "id": "sdith-issue-20",
+    "title": "sdith/sdith GitHub issue #20: Measured timing channel in div_rem_u32_ct_ref",
+    "url": "https://github.com/sdith/sdith/issues/20",
+    "schemes": [
+      "SDitH"
+    ],
+    "kind": "code-metadata",
+    "role": "Upstream issue filed by Bhabani Sankar Das (@007bsd) for the measured SDitH-4 timing channel",
+    "required_text": [
+      "div_rem_u32_ct_ref",
+      "Release"
+    ]
+  },
+  {
+    "id": "pqov-pr-70",
+    "title": "pqov/pqov GitHub PR #70: Hide GF bit masks from the compiler optimizer to keep ref/amd64/neon branch-free",
+    "url": "https://github.com/pqov/pqov/pull/70",
+    "schemes": [
+      "UOV"
+    ],
+    "kind": "code-metadata",
+    "role": "Post-Round-3 upstream value-barrier fix for UOV-6 in gf16.h and blas_u32.h",
+    "required_text": [
+      "branch-free",
+      "GF"
     ]
   }
 ]

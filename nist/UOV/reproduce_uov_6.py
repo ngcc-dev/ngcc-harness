@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproduce UOV-6: clang's jumps on secret multiplier bits in UOV signing.
+"""Reproduce UOV-6: clang's jumps on secret multiplier bits in UOV signing and measured timing channel.
 
 The scalar-by-vector multiplications ``gf256v_mul_u32`` and ``gf16v_mul_u32``
 (``gf16.h``; ``gf256v_mul_u64`` and ``gf16v_mul_u64`` in ``gf16_u64.h`` of the
@@ -9,7 +9,11 @@ states that clang at -O2 and -O3 vectorises the calling loop and emits one
 conditional jump per bit of the multiplier ``b`` in the reference and amd64
 trees, and that gcc -O2/-O3, clang -O1 and the AVX2 tree do not.  During
 signing the multiplier is a vinegar element (``ov.c:138``, ``ov.c:141``) or an
-elimination pivot inverse or row multiplier (``ov.c:146``, ``ov.c:156``).
+elimination pivot inverse or row multiplier (``ov.c:146``, ``ov.c:156``).  On
+2026-12-16, a dudect-style fixed-vs-random timing measurement confirmed a
+replicated one-attempt signing timing channel on Reference ``Ip`` and ``Is``
+under ``clang -O3`` that disappears under ``gcc -O3`` and under ``clang -O3``
+with value barriers (pqov PR #70 style) in ``gf16.h`` / ``blas_u32.h``.
 
 This script
 
@@ -36,46 +40,43 @@ This script
    directly before the jump, or separated from it only by moves, ``lea``,
    ``nop``, ``pxor`` or ``pshufd``, which leave the flags unchanged);
 4. records the ``CC`` line of the submitted Makefiles as a source fact.  No
-   Makefile is run.
+   Makefile is run;
+5. runs an x86-64 Linux ``rdtsc``/``lfence`` one-attempt signing timing witness
+   on Reference ``Ip`` (``N=5,000`` calls per run) and ``Is`` (``N=7,000``
+   calls per run) x 2 independent seeds ``0x55A6E001`` and ``0x55A6E002``,
+   strictly sequentially on one pinned CPU via ``os.sched_setaffinity``
+   (exiting 77 SKIP if single-CPU pinning cannot be established), using a local
+   SHAKE shim over the submission's ``fips202.c`` to count ``EVP_MD_CTX_copy``
+   and isolate one-attempt calls (``AUX1``, excluding UOV-1 retries): compares
+   ``clang -O3`` (``T``, ``|t_crop95| > 4.5``) against ``gcc -O3`` (``NC1``,
+   ``|t_crop95| < 4.5``), ``clang -O3`` with value barriers in
+   ``gf16.h``/``blas_u32.h`` (``NC2``, ``|t_crop95| < 4.5`` and zero
+   field-multiplication jumps in ``objdump``), and a calibrated positive
+   control (``PC`` = ``NC1`` + secret-bit spin work, ``|t_crop95| > 4.5``).
 
 Controls: the gcc -O2/-O3 and clang -O1 builds of the same sources, and the
 clang -O3 build of the AVX2 tree (run only if the host CPU has AVX2 and
 AES-NI), report nothing but the known retry branch ``if ( !l1_succ )`` at
 ``ov.c:150`` / ``ov.c:160`` (UOV-1); the untainted clang -O3 run reports
-nothing.
+nothing; ``NC1`` and ``NC2`` show no signing timing channel while ``PC`` is
+detected on both seeds for both ``Ip`` and ``Is``.
 
-Result with clang 21.1.8 (the counts are measurements, not checks): the jumps
-test bits 0..6 of the GF(256) multiplier and bits 0..2 of the GF(16)
-multiplier inside the vectorised loop; the top bit is handled without a jump.
-Of the 30 (-O2) and 31 (-O3) single-bit pairs in the uov-Ip object, 28 are in
-``gf256v_mul_u32``; the other two or three test the parity of a public loop
-count (``blas_matrix_ref.c:251``, ``258``) and Memcheck does not report them.
-
-Limits: this is object inspection and taint tracking.  There is no timing,
-cache or branch-predictor measurement and no key recovery.  The same branches
+Limits: whole-call signing timing only on Reference ``Ip`` and ``Is``; key
+generation was not confirmed and no key recovery is shown.  The same branches
 on the oil solution (``ov.c:153``, ``163``, ``182``) concern a value the
 signature releases and are counted separately.  Only classic uov-Ip and uov-Is
-signing is run (reference tree, plus uov-Ip of the amd64 and AVX2 trees); key
-generation, the other parameter sets, the GFNI and NEON trees, other
-architectures and compilers other than the two found on the host are not
-covered.  The result is tied to the compiler versions recorded in the output.
-
-Build: ``<cc> -g <opt> -std=c99 -fno-omit-frame-pointer [-mavx2 -maes] -no-pie
--D_NIST_KAT_ -I<set> -I<nistkat> <set>/*.c taint_driver.c -lcrypto``.  At -O3
-these are the submitted CFLAGS without the warning options, plus ``-g``.
-``-D_NIST_KAT_`` only selects the ``int randombytes()`` prototype of
-``nistkat/rng.h``; ``nistkat/rng.c`` is replaced by the driver.  ``_VALGRIND_``
-is not defined, so the declassification that the source applies to the retry
-flag is inactive.  ``-no-pie`` (link only) makes the reported addresses equal
-to the addresses in the disassembly.
+signing is run (reference tree, plus uov-Ip of the amd64 and AVX2 trees for
+taint); key generation, III/V, compressed key formats, GFNI and NEON trees,
+other architectures and other compilers are not covered.
 
 ``source_sha256`` lists the cited files, and for every compiled directory one
 entry ``<directory>/*``: the SHA-256 of the output of ``sha256sum *`` run in
 that directory with ``LC_ALL=C``.
 
-Exit status: 0 PASS, 1 FAIL, 77 SKIP (not x86-64, no host-targeting
-clang-21..clang-15 or clang, no gcc, no objdump, no working Valgrind, or no
-``valgrind/memcheck.h`` / OpenSSL development files).
+Exit status: 0 PASS, 1 FAIL, 77 SKIP (not x86-64 Linux, ``sched_setaffinity``
+unavailable or single-CPU pinning refused, no host-targeting clang-21..clang-15
+or clang, no gcc, no objdump, no working Valgrind, or no ``valgrind/memcheck.h``
+/ OpenSSL development files).
 """
 
 from __future__ import annotations
@@ -104,20 +105,30 @@ OPT = f"{SUBMISSION}/Optimized_Implementation"
 
 CANDIDATE = "UOV-6"
 EVIDENCE = (
-    "Object inspection (objdump) and Valgrind Memcheck taint tracking show that clang at -O2 and "
-    "-O3 compiles the branch-free C of UOV's scalar-by-vector field multiplication "
+    "Object inspection (objdump), Valgrind Memcheck taint tracking, and sequential single-CPU "
+    "pinned x86-64 Linux rdtsc/lfence one-attempt signing timing (excluding UOV-1 retries) show "
+    "that clang at -O2 and -O3 compiles UOV's branch-free scalar-by-vector field multiplication "
     "(gf256v_mul_u32, gf16v_mul_u32 and their u64 forms) in the reference and amd64 trees into "
-    "conditional jumps on single bits of the multiplier, which during signing is a vinegar element "
-    "or an elimination multiplier, while gcc -O2/-O3, clang -O1 and the AVX2 tree show only the "
-    "known retry branch (UOV-1); this shows a compiler-dependent branch on secret multiplier bits "
-    "only, with no timing measurement and no key recovery."
+    "conditional jumps on single bits of secret vinegar and elimination multipliers, producing a "
+    "replicated fixed-vs-random signing timing channel on Reference Ip and Is under clang -O3 "
+    "(|t_crop95| > 4.5 on both independent seeds), while gcc -O2/-O3, clang -O1, clang -O3 with "
+    "value barriers in gf16.h/blas_u32.h, and the AVX2 tree eliminate the branches and timing "
+    "channel; key generation is unconfirmed and no key recovery is shown."
 )
 EVIDENCE_WITHOUT_AVX2 = EVIDENCE.replace(
-    "gcc -O2/-O3, clang -O1 and the AVX2 tree show", "gcc -O2/-O3 and clang -O1 show").replace(
-    "no key recovery.", "no key recovery; the AVX2 tree was not run on this host.")
+    "gf16.h/blas_u32.h, and the AVX2 tree eliminate",
+    "gf16.h/blas_u32.h eliminate",
+).replace(
+    "no key recovery is shown.",
+    "no key recovery is shown; the AVX2 tree was not run on this host.",
+)
 
 SIGNATURES = 1
-JOBS = 3
+JOBS = min(12, os.cpu_count() or 4)
+TIMING_CALLS = {"Ip": 5000, "Is": 7000}
+TIMING_SEEDS = ("0x55A6E001", "0x55A6E002")
+TIMING_PC_K = {"Ip": 5000, "Is": 5000}
+TIMING_T_THRESHOLD = 4.5
 
 # tree -> directory, extra compiler flags, files that hold the multiplication
 # and its inlined callers.
@@ -354,6 +365,209 @@ int main(void) {
 }
 """
 
+# Local SHAKE shim mapping utils_hash.c's 7 EVP calls onto the submission's fips202.c
+# and counting EVP_MD_CTX_copy (1 + number of vinegar attempts) to isolate AUX1.
+SHIM_EVP_H = r"""
+#ifndef BUILD_SHIM_EVP_H
+#define BUILD_SHIM_EVP_H
+#include <stddef.h>
+#include "fips202.h"
+typedef struct { keccak_state st; int is128; } EVP_MD_CTX;
+typedef struct { int is128; } EVP_MD;
+EVP_MD_CTX *EVP_MD_CTX_new(void);
+void EVP_MD_CTX_free(EVP_MD_CTX *c);
+const EVP_MD *EVP_shake128(void);
+const EVP_MD *EVP_shake256(void);
+int EVP_DigestInit_ex(EVP_MD_CTX *c, const EVP_MD *md, void *e);
+int EVP_DigestUpdate(EVP_MD_CTX *c, const void *d, size_t n);
+int EVP_MD_CTX_copy(EVP_MD_CTX *o, const EVP_MD_CTX *i);
+int EVP_DigestFinalXOF(EVP_MD_CTX *c, unsigned char *out, size_t n);
+#endif
+"""
+
+SHIM_RNG_H = r"""
+#ifndef BUILD_SHIM_RNG_H
+#define BUILD_SHIM_RNG_H
+int randombytes(unsigned char *x, unsigned long long xlen);
+#endif
+"""
+
+SHIM_C = r"""
+#include <stdlib.h>
+#include <string.h>
+#include "openssl/evp.h"
+static const EVP_MD m128 = {1}, m256 = {0};
+EVP_MD_CTX *EVP_MD_CTX_new(void) { return calloc(1, sizeof(EVP_MD_CTX)); }
+void EVP_MD_CTX_free(EVP_MD_CTX *c) { free(c); }
+const EVP_MD *EVP_shake128(void) { return &m128; }
+const EVP_MD *EVP_shake256(void) { return &m256; }
+int EVP_DigestInit_ex(EVP_MD_CTX *c, const EVP_MD *md, void *e) {
+    (void)e;
+    c->is128 = md->is128;
+    if (c->is128) shake128_init(&c->st); else shake256_init(&c->st);
+    return 1;
+}
+int EVP_DigestUpdate(EVP_MD_CTX *c, const void *d, size_t n) {
+    if (c->is128) shake128_absorb(&c->st, d, n); else shake256_absorb(&c->st, d, n);
+    return 1;
+}
+unsigned shim_copy_count;
+int EVP_MD_CTX_copy(EVP_MD_CTX *o, const EVP_MD_CTX *i) {
+    shim_copy_count++;
+    memcpy(o, i, sizeof *o);
+    return 1;
+}
+int EVP_DigestFinalXOF(EVP_MD_CTX *c, unsigned char *out, size_t n) {
+    if (c->is128) { shake128_finalize(&c->st); shake128_squeeze(out, n, &c->st); }
+    else { shake256_finalize(&c->st); shake256_squeeze(out, n, &c->st); }
+    return 1;
+}
+"""
+
+TIMING_DRV_C = r"""
+/* dudect-style fixed-vs-random one-attempt signing timing driver for UOV-6.
+ * Class 0 fixes (message, salt) chosen to sign in one attempt (fixed vinegar);
+ * Class 1 draws a fresh (message, salt) each call.  AUX1 selects aux == 1
+ * (one vinegar attempt, excluding UOV-1 retries) and crops at pooled 95th pct. */
+#define _GNU_SOURCE
+#include <math.h>
+#include <sched.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "api.h"
+#include "params.h"
+
+extern unsigned shim_copy_count;
+static unsigned char *pk, *sk, sig[CRYPTO_BYTES];
+static unsigned long long siglen;
+static unsigned copy0, copy1;
+
+static inline uint64_t cyc(void) {
+    uint32_t lo, hi;
+    __asm__ __volatile__("lfence\n\trdtsc\n\tlfence" : "=a"(lo), "=d"(hi) :: "memory");
+    return ((uint64_t)hi << 32) | lo;
+}
+static uint64_t sm_state;
+static uint64_t sm64(void) {
+    uint64_t z = (sm_state += 0x9e3779b97f4a7c15ULL);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+    return z ^ (z >> 31);
+}
+static void rbytes(uint8_t *p, size_t n) {
+    while (n) { uint64_t v = sm64(); size_t k = n < 8 ? n : 8; memcpy(p, &v, k); p += k; n -= k; }
+}
+static int cmpu64(const void *a, const void *b) {
+    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return x < y ? -1 : x > y;
+}
+static double welch_t(const uint64_t *c, const uint8_t *cls, const int16_t *aux, size_t n, int want,
+                      uint64_t thr, double mean[2], size_t cnt[2]) {
+    double s[2] = {0, 0}, q[2] = {0, 0};
+    cnt[0] = cnt[1] = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (want >= 0 && aux[i] != want) continue;
+        if (c[i] > thr) continue;
+        double x = (double)c[i];
+        s[cls[i]] += x; q[cls[i]] += x * x; cnt[cls[i]]++;
+    }
+    double v[2];
+    for (int k = 0; k < 2; k++) {
+        mean[k] = cnt[k] ? s[k] / cnt[k] : 0;
+        v[k] = cnt[k] > 1 ? (q[k] - cnt[k] * mean[k] * mean[k]) / (cnt[k] - 1) : 0;
+    }
+    if (!cnt[0] || !cnt[1]) return 0;
+    return (mean[0] - mean[1]) / sqrt(v[0] / cnt[0] + v[1] / cnt[1]);
+}
+static uint64_t pct(const uint64_t *c, const int16_t *aux, size_t n, int want, double p) {
+    uint64_t *t = malloc(n * sizeof *t); size_t m = 0;
+    for (size_t i = 0; i < n; i++) if (want < 0 || aux[i] == want) t[m++] = c[i];
+    if (!m) { free(t); return 0; }
+    qsort(t, m, sizeof *t, cmpu64);
+    uint64_t r = t[(size_t)(p * (m - 1))]; free(t); return r;
+}
+static void __attribute__((noinline)) inj_work(int k) {
+    volatile uint64_t x = 0;
+    for (int j = 0; j < k; j++) x += (uint64_t)j * x + 1;
+}
+
+#define MLEN 32
+static uint8_t m_fixed[MLEN], s_fixed[_SALT_BYTE], m_rand[MLEN], s_rand[_SALT_BYTE], m_cur[MLEN], s_cur[_SALT_BYTE];
+static uint8_t kgseed[LEN_SKSEED];
+static int kg_mode;
+
+int randombytes(unsigned char *x, unsigned long long n) {
+    if (kg_mode) memcpy(x, kgseed, (size_t)n); else memcpy(x, s_cur, (size_t)n);
+    return 0;
+}
+static int get_aux(void) { copy1 = shim_copy_count; return (int)(copy1 - copy0) - 1; }
+
+static void report(const char *tag, const uint64_t *c, const uint8_t *cls, const int16_t *aux, size_t n, int want) {
+    double m[2]; size_t k[2];
+    uint64_t thr = pct(c, aux, n, want, 0.95);
+    double t95 = welch_t(c, cls, aux, n, want, thr, m, k);
+    double mr[2]; size_t kr[2];
+    double traw = welch_t(c, cls, aux, n, want, UINT64_MAX, mr, kr);
+    double rel = m[1] > 0.0 ? 100.0 * (m[0] - m[1]) / m[1] : 0.0;
+    printf("%s n_fixed=%zu n_random=%zu mean_fixed=%.1f mean_random=%.1f diff=%.1f pct=%.3f t_crop95=%.2f t_raw=%.2f\n",
+           tag, k[0], k[1], m[0], m[1], m[0] - m[1], rel, t95, traw);
+}
+
+int main(int argc, char **argv) {
+    if (argc < 3) return 2;
+    cpu_set_t mask;
+    CPU_ZERO(&mask);
+    if (sched_getaffinity(0, sizeof(mask), &mask) != 0 || CPU_COUNT(&mask) != 1) {
+        fprintf(stderr, "timing process is not pinned to a single CPU\n");
+        return 77;
+    }
+    size_t N = strtoull(argv[1], 0, 0);
+    sm_state = strtoull(argv[2], 0, 0);
+    int inject = argc > 3 ? atoi(argv[3]) : 0;
+    uint64_t *c = malloc(N * sizeof *c);
+    uint8_t *cls = malloc(N);
+    int16_t *aux = malloc(N * sizeof *aux);
+    pk = malloc(CRYPTO_PUBLICKEYBYTES);
+    sk = malloc(CRYPTO_SECRETKEYBYTES);
+    if (!c || !cls || !aux || !pk || !sk) return 3;
+    rbytes(kgseed, LEN_SKSEED);
+    kg_mode = 1;
+    if (crypto_sign_keypair(pk, sk)) return 4;
+    kg_mode = 0;
+    do {
+        rbytes(m_fixed, MLEN); rbytes(s_fixed, _SALT_BYTE);
+        memcpy(m_cur, m_fixed, MLEN); memcpy(s_cur, s_fixed, _SALT_BYTE);
+        copy0 = shim_copy_count;
+        if (crypto_sign_signature(sig, &siglen, m_cur, MLEN, sk)) return 5;
+    } while (get_aux() != 1);
+
+    size_t warm = N / 50 + 20;
+    for (size_t i = 0; i < warm; i++) {
+        int k = (int)(sm64() & 1);
+        rbytes(m_rand, MLEN); rbytes(s_rand, _SALT_BYTE);
+        memcpy(m_cur, k ? m_rand : m_fixed, MLEN); memcpy(s_cur, k ? s_rand : s_fixed, _SALT_BYTE);
+        crypto_sign_signature(sig, &siglen, m_cur, MLEN, sk);
+    }
+    for (size_t i = 0; i < N; i++) {
+        int k = (int)(sm64() & 1);
+        rbytes(m_rand, MLEN); rbytes(s_rand, _SALT_BYTE);
+        memcpy(m_cur, k ? m_rand : m_fixed, MLEN); memcpy(s_cur, k ? s_rand : s_fixed, _SALT_BYTE);
+        copy0 = shim_copy_count;
+        uint64_t t0 = cyc();
+        crypto_sign_signature(sig, &siglen, m_cur, MLEN, sk);
+        if (inject && (s_cur[0] & 1)) inj_work(inject);
+        uint64_t t1 = cyc();
+        c[i] = t1 - t0; cls[i] = (uint8_t)k; aux[i] = (int16_t)get_aux();
+    }
+    report("ALL", c, cls, aux, N, -1);
+    report("AUX1", c, cls, aux, N, 1);
+    free(c); free(cls); free(aux); free(pk); free(sk);
+    return 0;
+}
+"""
+
 
 class Skip(Exception):
     pass
@@ -585,10 +799,37 @@ def usable_compiler(compiler: str, work: Path, tag: str) -> str:
     return "ok"
 
 
+def probe_pin_cpu() -> int:
+    """Verify single-CPU affinity pinning works via os.sched_setaffinity, else raise Skip."""
+    if not hasattr(os, "sched_getaffinity") or not hasattr(os, "sched_setaffinity"):
+        raise Skip("os.sched_getaffinity/os.sched_setaffinity unavailable for single-CPU pinning")
+    try:
+        orig = sorted(os.sched_getaffinity(0))
+    except OSError as error:
+        raise Skip(f"cannot read CPU affinity mask: {error}") from error
+    if not orig:
+        raise Skip("empty CPU affinity mask; cannot pin timing runs to one CPU")
+    pin_cpu = orig[-1]
+    try:
+        os.sched_setaffinity(0, {pin_cpu})
+        active = os.sched_getaffinity(0)
+    except OSError as error:
+        raise Skip(f"cannot pin process to CPU {pin_cpu}: {error}") from error
+    finally:
+        try:
+            os.sched_setaffinity(0, set(orig))
+        except OSError:
+            pass
+    if active != {pin_cpu}:
+        raise Skip(f"CPU pinning to CPU {pin_cpu} did not take effect (got {sorted(active)})")
+    return pin_cpu
+
+
 def find_tools(work: Path) -> dict:
-    if platform.machine() not in ("x86_64", "AMD64"):
-        raise Skip(f"the object pattern is specific to x86-64, this host is {platform.machine()}")
-    tools = {}
+    if platform.system() != "Linux" or platform.machine() not in ("x86_64", "AMD64"):
+        raise Skip(f"requires x86-64 Linux, this host is {platform.system()} {platform.machine()}")
+    pin_cpu = probe_pin_cpu()
+    tools: dict = {"pin_cpu": pin_cpu}
     for name in ("valgrind", "objdump", "gcc"):
         tools[name] = shutil.which(name)
         if not tools[name]:
@@ -821,18 +1062,190 @@ def taint_job(tools: dict, work: Path, job: tuple) -> dict:
             classify(memcheck(tools, work, binary, mode), tree, set_name, listing) for mode in modes}
 
 
-def measure(tools: dict, work: Path, with_avx2: bool) -> tuple[dict, dict]:
+def patch_value_barriers(dst: Path) -> None:
+    """Apply pqov PR #70-style value barriers in a temporary copy of gf16.h and blas_u32.h."""
+    gf16_path = dst / "gf16.h"
+    gf16 = gf16_path.read_text(encoding="utf-8")
+    barrier_def = (
+        "\nstatic inline uint32_t _ct_value_barrier_u32(uint32_t a) {\n"
+        "    __asm__(\"\" : \"+r\"(a));\n"
+        "    return a;\n"
+        "}\n"
+    )
+    anchor = "static inline uint32_t gf16v_mul_u32("
+    if gf16.count(anchor) != 1:
+        raise RuntimeError("unexpected gf16.h layout for value barrier patch")
+    gf16 = gf16.replace(anchor, barrier_def + "\n" + anchor, 1)
+    gf16 = gf16.replace(
+        "uint32_t r32 = a32 * (b32 & 1);",
+        "uint32_t r32 = a32 & _ct_value_barrier_u32((uint32_t)0 - (b32 & 1));",
+    )
+    for k in range(1, 8):
+        gf16 = gf16.replace(
+            f"r32 ^= (a32) * ((b32 >> {k}) & 1);",
+            f"r32 ^= (a32) & _ct_value_barrier_u32((uint32_t)0 - ((b32 >> {k}) & 1));",
+        )
+    gf16_path.write_text(gf16, encoding="utf-8")
+
+    blas_path = dst / "blas_u32.h"
+    blas = blas_path.read_text(encoding="utf-8")
+    blas = blas.replace(
+        "uint32_t pr_u32 = ((uint32_t) 0) - ((uint32_t) condition);",
+        "uint32_t pr_u32 = ((uint32_t) 0) - _ct_value_barrier_u32((uint32_t) condition);",
+    )
+    blas_path.write_text(blas, encoding="utf-8")
+
+
+def build_timing_binary(tools: dict, work: Path, shim: Path, set_name: str, variant: str, compiler: str) -> tuple:
+    """Compile one signing timing binary (T, NC1, or NC2) in a temporary directory."""
+    src_dir = HERE / REF / set_name
+    bdir = work / f"timing_{set_name}_{variant}"
+    bdir.mkdir(exist_ok=True)
+    for item in src_dir.iterdir():
+        if item.suffix in (".c", ".h"):
+            shutil.copy2(item, bdir / item.name)
+    if variant == "NC2":
+        patch_value_barriers(bdir)
+    cc = tools[compiler]
+    objs = []
+    for cfile in sorted(bdir.glob("*.c")):
+        obj = bdir / f"{cfile.name}.o"
+        extra_g = ["-g"] if (variant == "NC2" and cfile.name == "blas_matrix_ref.c") else []
+        done = run(
+            [cc, "-O3", *extra_g, "-std=c99", "-fno-omit-frame-pointer", "-D_NIST_KAT_",
+             f"-I{shim}", f"-I{bdir}", "-c", cfile, "-o", obj],
+            work, 300,
+        )
+        if done.returncode:
+            raise RuntimeError(f"timing compile failed ({set_name} {variant} {cfile.name}): {done.stderr[-600:]}")
+        objs.append(obj)
+    nc2_mul_pairs = None
+    if variant == "NC2":
+        listing = disassemble(tools, work, bdir / "blas_matrix_ref.c.o", True)
+        nc2_mul_pairs = 0
+        for test, jump in zip(listing, listing[1:]):
+            mask = single_bit_test(test)
+            if (mask is None or jump["mnemonic"] not in ("je", "jne", "jz", "jnz")
+                    or jump["function"] != test["function"]):
+                continue
+            if jump["where"][0] == "gf16.h" or test["where"][0] == "gf16.h":
+                nc2_mul_pairs += 1
+    shim_o = bdir / "zz_shim.o"
+    drv_o = bdir / "zz_drv.o"
+    for src, obj, std in ((shim / "shim.c", shim_o, "-std=c99"), (work / "timing_drv.c", drv_o, "-std=gnu99")):
+        done = run([cc, "-O2", std, "-D_NIST_KAT_", f"-I{shim}", f"-I{bdir}", "-c", src, "-o", obj], work, 120)
+        if done.returncode:
+            raise RuntimeError(f"timing harness compile failed ({src.name}): {done.stderr[-400:]}")
+    exe = work / f"timing_exe_{set_name}_{variant}"
+    done = run([cc, "-O2", *objs, shim_o, drv_o, "-lm", "-o", exe], work, 120)
+    if done.returncode:
+        raise RuntimeError(f"timing link failed ({exe.name}): {done.stderr[-400:]}")
+    return (set_name, variant), exe, nc2_mul_pairs
+
+
+def parse_timing_line(line: str) -> dict:
+    out: dict = {}
+    for token in line.strip().split()[1:]:
+        key, val = token.split("=", 1)
+        out[key] = int(val) if key.startswith("n_") else float(val)
+    return out
+
+
+def run_timing_measurements(exes: dict, work: Path, pin_cpu: int) -> dict:
+    """Run all 16 one-attempt signing timing measurements strictly sequentially on one pinned CPU."""
+    try:
+        orig_affinity = os.sched_getaffinity(0)
+        os.sched_setaffinity(0, {pin_cpu})
+        active = os.sched_getaffinity(0)
+    except OSError as error:
+        raise Skip(f"cannot pin timing runs to CPU {pin_cpu}: {error}") from error
+    if active != {pin_cpu}:
+        try:
+            os.sched_setaffinity(0, orig_affinity)
+        except OSError:
+            pass
+        raise Skip(f"CPU pinning to CPU {pin_cpu} did not take effect (got {sorted(active)})")
+
+    results: dict = {}
+    try:
+        for set_name in ("Ip", "Is"):
+            n_calls = TIMING_CALLS[set_name]
+            for variant in ("T", "NC1", "NC2", "PC"):
+                k_inj = TIMING_PC_K[set_name] if variant == "PC" else 0
+                exe = exes[(set_name, "NC1" if variant == "PC" else variant)]
+                for seed in TIMING_SEEDS:
+                    cmd = [str(exe), str(n_calls), seed] + ([str(k_inj)] if k_inj else [])
+                    done = subprocess.run(
+                        cmd, cwd=work, capture_output=True, text=True, timeout=180,
+                        env=dict(os.environ, LC_ALL="C"),
+                    )
+                    if done.returncode == 77:
+                        raise Skip(done.stderr.strip() or f"timing binary not pinned to CPU {pin_cpu}")
+                    if done.returncode:
+                        raise RuntimeError(
+                            f"timing run failed ({set_name} {variant} {seed}): {done.stderr[-300:]}"
+                        )
+                    parsed = {}
+                    for line in done.stdout.splitlines():
+                        if line.startswith("ALL "):
+                            parsed["all"] = parse_timing_line(line)
+                        elif line.startswith("AUX1 "):
+                            parsed["aux1"] = parse_timing_line(line)
+                    if "aux1" not in parsed:
+                        raise RuntimeError(
+                            f"missing AUX1 line for {set_name} {variant} {seed}: {done.stdout[-200:]!r}"
+                        )
+                    parsed["calls"] = n_calls
+                    parsed["core"] = pin_cpu
+                    if k_inj:
+                        parsed["inject_k"] = k_inj
+                    results[f"{set_name}/{variant}/{seed}"] = parsed
+    finally:
+        try:
+            os.sched_setaffinity(0, orig_affinity)
+        except OSError:
+            pass
+    return results
+
+
+def measure(tools: dict, work: Path, with_avx2: bool) -> tuple[dict, dict, dict, dict]:
     (work / "taint_driver.c").write_text(DRIVER_C, encoding="utf-8")
+    shim = work / "shim"
+    (shim / "openssl").mkdir(parents=True, exist_ok=True)
+    (shim / "openssl" / "evp.h").write_text(SHIM_EVP_H, encoding="utf-8")
+    (shim / "rng.h").write_text(SHIM_RNG_H, encoding="utf-8")
+    (shim / "shim.c").write_text(SHIM_C, encoding="utf-8")
+    (work / "timing_drv.c").write_text(TIMING_DRV_C, encoding="utf-8")
+
     plan = TAINT_PLAN + ([AVX2_JOB] if with_avx2 else [])
+    timing_specs = [
+        (set_name, variant, compiler)
+        for set_name in ("Ip", "Is")
+        for variant, compiler in (("T", "clang"), ("NC1", "gcc"), ("NC2", "clang"))
+    ]
+    # Phase 1: run Valgrind taint, objdump scans, and timing-binary compilation together.
     with ThreadPoolExecutor(max_workers=JOBS) as pool:
         taint = [pool.submit(taint_job, tools, work, job) for job in plan]
         scans = [pool.submit(object_scan, tools, work, job) for job in OBJECT_PLAN]
+        timing_builds = [pool.submit(build_timing_binary, tools, work, shim, s, v, cc)
+                         for s, v, cc in timing_specs]
         runs: dict = {}
         for future in taint:
             runs.update(future.result())
         objects = {f"{tree}/{set_name}/{compiler}{opt}": future.result()
                    for (tree, set_name, compiler, opt), future in zip(OBJECT_PLAN, scans)}
-    return objects, runs
+        timing_exes: dict = {}
+        nc2_object_pairs: dict = {}
+        for future in timing_builds:
+            key, exe, mul_pairs = future.result()
+            timing_exes[key] = exe
+            if mul_pairs is not None:
+                nc2_object_pairs[key[0]] = mul_pairs
+
+    # Phase 2: run all 16 timing measurements strictly sequentially on one pinned CPU
+    # after Phase 1 finishes completely (zero build/Valgrind/sibling-core noise).
+    timing_runs = run_timing_measurements(timing_exes, work, tools["pin_cpu"])
+    return objects, runs, timing_runs, nc2_object_pairs
 
 
 # --------------------------------------------------------------------------
@@ -898,7 +1311,11 @@ def main() -> int:
             "machine": platform.machine(),
         }
         try:
-            objects, runs = measure(tools, work, with_avx2)
+            objects, runs, timing_runs, nc2_object_pairs = measure(tools, work, with_avx2)
+        except Skip as reason:
+            result["status"] = "SKIP"
+            result["skip_reason"] = str(reason)
+            return emit(result, args.output)
         except (RuntimeError, subprocess.TimeoutExpired, OSError, ET.ParseError) as error:
             result.setdefault("problems", []).append(str(error))
             return emit(result, args.output)
@@ -921,6 +1338,16 @@ def main() -> int:
         "run" if with_avx2 else "not run: the host CPU does not report avx2 and aes")
     summary["object_code_blas_matrix_ref_c"] = objects
     summary["taint_runs"] = runs
+    summary["signing_timing"] = {
+        "execution": "sequential_single_cpu",
+        "pinned_cpu": tools["pin_cpu"],
+        "calls_per_run": TIMING_CALLS,
+        "seeds": list(TIMING_SEEDS),
+        "t_threshold": TIMING_T_THRESHOLD,
+        "positive_control_k": TIMING_PC_K,
+        "nc2_value_barrier_gf16_pairs_in_blas_matrix_ref": nc2_object_pairs,
+        "runs": timing_runs,
+    }
     summary["review_values"] = {
         "tools": "clang 21.1.8, gcc 15.2.0, Valgrind 3.26.0, x86-64",
         "single_bit_test_branch_pairs_reference_Ip_clang_O2_O3": "30-31",
@@ -1002,6 +1429,26 @@ def main() -> int:
         and attempts("ref/Ip/gcc-O2/seed") == attempts("ref/Ip/clang-O3/seed")
         and attempts("ref/Is/gcc-O2/sign") == attempts("ref/Is/clang-O3/sign")
         and attempts("amd64/Ip/gcc-O2/sign") == attempts("amd64/Ip/clang-O3/sign"))
+
+    # Measured one-attempt signing timing (AUX1, excluding UOV-1 retries).
+    def aux1_abs_t(set_name: str, variant: str, seed: str) -> float:
+        return abs(timing_runs[f"{set_name}/{variant}/{seed}"]["aux1"]["t_crop95"])
+
+    c["timing_clang_O3_one_attempt_signing_channel_Ip_both_seeds"] = all(
+        aux1_abs_t("Ip", "T", seed) > TIMING_T_THRESHOLD for seed in TIMING_SEEDS)
+    c["timing_clang_O3_one_attempt_signing_channel_Is_both_seeds"] = all(
+        aux1_abs_t("Is", "T", seed) > TIMING_T_THRESHOLD for seed in TIMING_SEEDS)
+    c["control_timing_gcc_O3_clean_Ip_and_Is"] = all(
+        aux1_abs_t(set_name, "NC1", seed) < TIMING_T_THRESHOLD
+        for set_name in ("Ip", "Is") for seed in TIMING_SEEDS)
+    c["control_timing_clang_O3_value_barriers_clean_and_zero_gf16_jumps_Ip_and_Is"] = (
+        all(nc2_object_pairs.get(set_name, -1) == 0 for set_name in ("Ip", "Is"))
+        and all(aux1_abs_t(set_name, "NC2", seed) < TIMING_T_THRESHOLD
+                for set_name in ("Ip", "Is") for seed in TIMING_SEEDS)
+    )
+    c["control_timing_positive_control_detected_Ip_and_Is"] = all(
+        aux1_abs_t(set_name, "PC", seed) > TIMING_T_THRESHOLD
+        for set_name in ("Ip", "Is") for seed in TIMING_SEEDS)
 
     result["status"] = "PASS" if all(c.values()) and not problems else "FAIL"
     # The run time goes to stderr so that the JSON is identical on every run.
