@@ -150,6 +150,18 @@ bytes per call — or invoke the byte-oriented `KeccakWidth1600_SpongeAbsorb` /
 `-DWITH_SHAKE_OPENSSL` — and reject `mlen` / `m_length` values exceeding
 `SIZE_MAX` in `crypto_sign.c` and `api.hpp`.
 
+## Proposed fixes
+
+The upstream [`faest-sign/faest-ref#38`](https://github.com/faest-sign/faest-ref/issues/38)
+report by math14f was addressed upstream by chunking message absorption at
+`SIZE_MAX >> 3` in
+[`e81c11f9a28ea16357c0bc2b125f200d841d23e0`](https://github.com/faest-sign/faest-ref/commit/e81c11f9a28ea16357c0bc2b125f200d841d23e0)
+and adding wrapper checks in
+[`df593753b1e7a56e68e705d74822f630cc1dee31`](https://github.com/faest-sign/faest-ref/commit/df593753b1e7a56e68e705d74822f630cc1dee31).
+The chunking matches the reproducer's repaired control and appears to block the
+demonstrated 512 MiB extension. The revised tree has not been evaluated as a
+candidate; the pinned submission and its Critical classification are unchanged.
+
 ## Reproduction
 
 Requires `gcc`, `objdump`, and a compiler capable of emitting 32-bit x86 object

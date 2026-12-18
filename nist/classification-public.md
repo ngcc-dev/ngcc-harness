@@ -131,6 +131,32 @@ a material implementation replacement or proof/parameter reassessment that
 preserves the construction and API; or a change to the construction, API, or
 advertised performance profile.
 
+## Proposed fixes
+
+When a report records a proposed change, whether communicated publicly or
+privately and cleared for publication, it places that material in a
+`Proposed fixes` subsection and attributes the source. An attributed attack or
+concern about a proposed change may also be recorded there, clearly scoped to
+the proposal. Recording a proposal does not establish that a revision is
+correct, sufficient, complete, compatible, or secure, and it does not alter
+the evaluated submission's classification. A revised candidate or package
+requires separate evaluation against its exact specification and artifacts.
+
+The pinned NIST submission remains the evaluation target. An attack that
+requires a proposed modification does not change the submitted candidate's
+headline severity or status; discussion of that modified variant belongs
+under `Proposed fixes`, clearly distinguished from evidence about the
+submission. A report may state that one attack route is independent of another
+mechanism, but must not turn that observation alone into a verdict on a
+proposed fix. An auditor-devised hypothetical variant belongs in a separate
+analysis note, clearly marked as hypothetical; it is neither a candidate
+finding nor a submitter-proposed fix.
+
+The `Remediation` field remains an independent estimate of the burden of a
+credible repair. A `Proposed fixes` subsection records attributed proposals
+and their evaluation status; it does not certify that they achieve that
+remediation.
+
 ## Constant-time classification
 
 Constant-time surveys distinguish public control flow from operations on a

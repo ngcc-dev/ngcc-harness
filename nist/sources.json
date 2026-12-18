@@ -1053,10 +1053,26 @@
       "FAEST"
     ],
     "kind": "code-metadata",
-    "role": "Prior upstream report by math14f on 32-bit size << 3 overflow in hash_shake.h and unsigned long long to size_t truncation in crypto_sign.c.in, cited in FAEST-9",
+    "role": "Prior upstream report by math14f on 32-bit size << 3 overflow in hash_shake.h and unsigned long long to size_t truncation in crypto_sign.c.in, including proposed repairs and closing commit df59375, cited in FAEST-9",
     "required_text": [
       "hash_shake.h",
-      "Keccak_HashUpdate"
+      "Keccak_HashUpdate",
+      "Suggested fix",
+      "df59375"
+    ]
+  },
+  {
+    "id": "faest-ref-commit-e81c11",
+    "title": "faest-sign/faest-ref commit e81c11f: process messages in SIZE_MAX / 8 chunks",
+    "url": "https://github.com/faest-sign/faest-ref/commit/e81c11f9a28ea16357c0bc2b125f200d841d23e0",
+    "schemes": [
+      "FAEST"
+    ],
+    "kind": "code-metadata",
+    "role": "Upstream proposed fix for FAEST-9 that chunks hash_mu message absorption at SIZE_MAX >> 3",
+    "required_text": [
+      "Process at most SIZE_MAX / 8 chunks for messages",
+      "chunk_size"
     ]
   },
   {
