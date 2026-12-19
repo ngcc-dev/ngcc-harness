@@ -15,7 +15,10 @@ Freeman Slaughter reported on 12 December 2026 that UOV (`Is`, `Ip`, `III`,
 raw 32-byte private seed `K` directly through unlabelled `SHAKE256(K)` with no
 algorithm or parameter-set domain separator, allowing disclosed original oil
 material to transfer signing capability across same-seed keys (with `QR-UOV`
-serving as a negative control because it appends `BE16(0)` and `BE16(1)`).
+serving as a cross-scheme negative control because it appends `BE16(0)` and
+`BE16(1)`; within `QR-UOV` itself, those fixed purpose tags carry no
+parameter-set or PRG-option label, see
+[`QR-UOV-7`](/nist/reports/QR-UOV-7.html)).
 Here we add a self-contained clean-checkout witness across all four UOV sets
 and the cross-scheme transfers, tighten UOV's linear completion threshold from
 two full columns (`2v` elements: `96 / 148 / 242 / 326` bytes) to `2v - m`
@@ -51,7 +54,9 @@ Let `X = SHAKE256(K)` for a shared 32-byte seed `K`:
   `S^0, ..., S^{l-1}` (column rank `4/4` for Cat I/III, `5/5` for Cat V).
   Original `T12` therefore inverts linearly to the exact stream prefix `X[0:L]`.
 - **Domain-separated controls:** `QR-UOV` absorbs `K || BE16(1)` for `seed_pk`
-  and `K || BE16(0)` for `sd`, while standardized
+  and `K || BE16(0)` for `sd` (separating `QR-UOV` *cross-scheme* from UOV,
+  MAYO, and SNOVA, though not across `QR-UOV`'s own parameter sets or PRG
+  options; see [`QR-UOV-7`](/nist/reports/QR-UOV-7.html)), while standardized
   [NIST FIPS 204 (ML-DSA)](https://doi.org/10.6028/NIST.FIPS.204) Algorithm 6
   (`ML-DSA.KeyGen_internal`) absorbs
   `H(xi || IntegerToBytes(k, 1) || IntegerToBytes(l, 1), 128)` with matrix
@@ -124,8 +129,10 @@ forgeries and controls:
   `SNOVA_V_S` (`600` B) and `UOV Ip-pkc` -> `SNOVA_I_K` (with an independent
   SNOVA `pk_seed`) both forge fresh messages accepted by unmodified `SNOVA`
   `crypto_sign_open` (1-byte flip controls rejected `-1`).
-- **Negative and remediation controls:** unmodified `QR-UOV` `1q127L3`
-  (`prepare_seed_pk_from_seed`) outputs `SHAKE256(K || BE16(1))[:16] != X[0:16]`;
+- **Cross-scheme negative and remediation controls:** unmodified `QR-UOV`
+  `1q127L3` (`prepare_seed_pk_from_seed`) outputs
+  `SHAKE256(K || BE16(1))[:16] != X[0:16]` (cross-scheme separation only;
+  within-`QR-UOV` linkage is tracked in [`QR-UOV-7`](/nist/reports/QR-UOV-7.html));
   FIPS 204-style domain-separated tags (`K || "UOV-Ip"`, `K || "MAYO-3"`,
   `K || "SNOVA-I_K"`) break all prefix overlaps and reject transfer signing
   (`-1`).
@@ -149,7 +156,9 @@ parameter dimensions `(k, l)` to the 32-byte seed in `SHAKE256`.
 Append an unambiguous domain-separation tag identifying the algorithm and
 parameter set (for example `UOV || (q, n, m)` or a fixed domain prefix,
 analogous to FIPS 204 ML-DSA's `H(xi || IntegerToBytes(k, 1) ||
-IntegerToBytes(l, 1), 128)` and `QR-UOV`'s `BE16` tags) to `sk_seed` in
+IntegerToBytes(l, 1), 128)`—and unlike `QR-UOV`'s fixed `BE16` purpose tags,
+which separate schemes without distinguishing parameter sets or PRG options,
+see [`QR-UOV-7`](/nist/reports/QR-UOV-7.html)) to `sk_seed` in
 `SHAKE256` key expansion (`ov_keypair.c`), and explicitly forbid sharing raw
 private seeds across parameter sets or algorithms (updating KATs accordingly).
 

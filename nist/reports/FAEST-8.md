@@ -3,7 +3,7 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: All twelve parameter sets of the AVX2 tree (faest_128f executed for stack and heap; identical source across all 12 dirs) and the AArch64 tree (identical api.hpp, faest.inc, faest_keys.hpp, faest_keys.inc, vole_commit.hpp, vole_commit.inc, and vector_com.inc across all 12 dirs, checked in source); Reference_Implementation wipes stack unpacked_sk with faest_explicit_bzero (Reference heap residue is tracked in FAEST-10)
+Affected: All twelve parameter sets of the AVX2 tree (faest_128f executed for stack and heap; identical source across all 12 dirs) and the AArch64 tree (identical api.hpp, faest.inc, faest_keys.hpp, faest_keys.inc, vole_commit.hpp, vole_commit.inc, and vector_com.inc across all 12 dirs, checked in source); Reference_Implementation wipes stack unpacked_sk with faest_explicit_bzero (Reference heap and stack round-key residue is tracked in FAEST-10)
 Discovery: Moderate
 Exploitation: Stack and heap residue witness: after crypto_sign returns, both the dead stack (holding secret_key<P> with the OWF secret key, AES round keys, and extended witness, plus per-signature seeds) and reclaimed heap chunks freed by ~vole_commit_data() (holding the VOLE mask u_, XORed with public sig.d to recover the extended witness and invert AES-128 to the signing key) enable full signing-key recovery and fresh-message forgery; exploitation requires an in-process memory-disclosure primitive
 Remediation: Local
@@ -85,7 +85,10 @@ both dead-stack and heap-residue witnesses:
   2. Running `Reference_Implementation/faest_128f`'s
      `faest_128f_sign_with_randomness` on a `0x5A`-prefilled `pthread` stack
      leaves `0` matches for `unpacked_sk.witness` on the dead stack (wiped by
-     `faest_explicit_bzero`).
+     `faest_explicit_bzero`). This Reference control covers only
+     `unpacked_sk.witness`: `aes_extend_witness_7` (`aes.c:877-1005`) still
+     leaves expanded AES round keys on the Reference stack, which is tracked
+     alongside Reference heap residue in [FAEST-10](/nist/reports/FAEST-10.html).
   3. A repaired temporary AVX2 copy that wipes `sk`, `seed`, `seed_iv_pre`,
      `random_seed`, and all seven `vole_commit_data` heap buffers in
      `~vole_commit_data()` with `explicit_bzero` leaves `0` dead-stack matches,
@@ -100,8 +103,8 @@ post-return stack/heap read in the caller's address space to exploit. Only
 `faest_128f` on AVX2 and Reference was executed; AArch64 and the remaining 11
 parameter sets share byte-identical `api.hpp`, `faest.inc`, `faest_keys.hpp`,
 `faest_keys.inc`, `vole_commit.hpp`, `vole_commit.inc`, and `vector_com.inc`.
-Heap residue in `Reference_Implementation` is tracked separately in
-[FAEST-10](/nist/reports/FAEST-10.html).
+Heap and stack round-key residue in `Reference_Implementation` is tracked
+separately in [FAEST-10](/nist/reports/FAEST-10.html).
 
 Wipe `secret_key<P>`, `seed`, `seed_iv_pre`, `random_seed`, key-generation
 locals, all seven `vole_commit_data` heap buffers (in both destructor and

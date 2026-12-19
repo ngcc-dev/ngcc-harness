@@ -1,33 +1,29 @@
 #!/usr/bin/env python3
-"""Reproduce QR-UOV-5: optimized key generation leaves S^T*P1 on the stack.
+"""Reproduce QR-UOV-5: stack residue in optimized key generation (`S^T * P1`)
+and in `gcc -O2` signing (`fql_dot` accumulator of row `V - 1` of `sd * oil`).
 
+Part 1 (Key generation, `opt` tree, `-O2` and `-O3`):
 `Optimized_Implementation/opt/qruov.c` wipes only `sdt` and `sdt_eval` at the
 end of `qruov_keygen` (lines 184-185).  The four secret-derived arrays that
 are declared at lines 149-152 stay on the stack.  The reference and AVX2
-trees wipe their corresponding arrays.
+trees wipe their corresponding arrays.  Running `crypto_sign_keypair` on a
+dedicated `makecontext` stack shows `sdt_pi1_eval` of the last equation intact
+in the dead stack, from which pure-Python interpolation and solving
+`P1 * S = X^T` over F_(127^3) recover all 936 entries of `S`.
 
-The script builds the submitted 1q127L3 SHAKE sources with a short driver.
-The driver runs `crypto_sign_keypair` on a stack that it owns (`makecontext`).
-After the call has returned no frame on that stack is live, and the driver
-reads it as ordinary memory.  This does not depend on the frame layout that
-a compiler chooses.  The driver recomputes `sdt_pi1_eval` of the last
-equation from the secret key and searches the dead stack for it.
+Part 2 (Signing extension, `ref`, `opt`, and `avx2` trees, `gcc -O2` only):
+`qruov_common_sig_s` (`qruov_common.c:75-86`, identical in all three trees)
+computes `sd_o = sd * oil` via inline `fql_dot` (`fql.h:74-95`) and wipes
+`sd_o` but never wipes `fql_dot`'s local `uint32_t acc[2*L - 1]`.  At
+`gcc -O2`, running `crypto_sign` on a `makecontext` stack leaves the folded,
+unreduced accumulator of the last vinegar row `V - 1` (20 bytes for `1q127L3`,
+76 bytes for `1q127L10`) on the dead stack across `ref`, `opt`, and `avx2`.
+Exposure is bounded to that single block row of `sd` (not the whole key), and
+shipped `gcc -O3`, `clang -O2`, and an explicit `secure_zero(acc, sizeof(acc))`
+wipe control are all clean.
 
-A pure-Python step then takes the bytes that were read from the stack,
-interpolates them, and solves P1 * S = X^T over F_(127^3).  P1 is expanded
-from the public seed.
-
-Controls: a later call that reuses the stack removes the match; the
-reference build shows no match for its `sdt_pi1`; the optimized source with
-the four wipes added shows no match.
-
-Limits: the residue is located with knowledge of the secret key.  Locating
-it in a memory dump from public data alone is not shown.  No memory
-disclosure primitive is demonstrated.  Only 1q127L3 with the SHAKE expander
-is built; the AVX2 tree is checked in source only.
-
-Needs gcc, glibc and the OpenSSL development files.  Prints one JSON object.
-Exit status: 0 PASS, 1 FAIL, 77 SKIP (a tool is missing).
+Needs x86-64 Linux with AVX2/BMI2/AES-NI, gcc, glibc and the OpenSSL development files.  Prints one JSON object.
+Exit status: 0 PASS, 1 FAIL, 77 SKIP (a tool or host CPU feature is missing).
 """
 
 from __future__ import annotations
@@ -35,7 +31,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import platform
 import shutil
+import struct
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -50,12 +48,15 @@ REF = BASE / "Reference_Implementation/ref"
 
 CANDIDATE = "QR-UOV-5"
 EVIDENCE = (
-    "Shows that optimized key generation (opt tree, 1q127L3 SHAKE) returns "
-    "with sdt_pi1_eval (S^T*P1 of the last equation) intact in its dead "
-    "stack and that those bytes determine the whole secret matrix S; "
-    "reading them needs an in-process memory-disclosure primitive, which "
-    "is not shown, and the residue was located by recomputing it from the "
-    "known secret key, not from public data alone."
+    "Shows (1) optimized key generation (opt tree, 1q127L3 SHAKE, gcc -O2 "
+    "and -O3) returns with sdt_pi1_eval (S^T*P1 of the last equation) intact "
+    "in its dead stack, determining the whole secret matrix S, and (2) "
+    "signing at gcc -O2 across ref, opt, and avx2 (1q127L3 and 1q127L10) "
+    "leaves the folded, unreduced fql_dot accumulator of the last vinegar row "
+    "V-1 of sd*oil (20 B / 76 B) on the dead stack while shipped gcc -O3, "
+    "clang -O2, and an explicit secure_zero(acc) control are clean. Reading "
+    "either residue needs an in-process memory-disclosure primitive, which is "
+    "not shown, and residues were located using the known secret key."
 )
 
 # Files the claim rests on.  Paths are relative to PREFIX.
@@ -73,9 +74,21 @@ CLAIM_SHA256 = {
         "377144c22c0e26db2895c948f494b3f3e8df94cfebc6339dbba172e36de548e9",
     "Optimized_Implementation/avx2/util.h":
         "377144c22c0e26db2895c948f494b3f3e8df94cfebc6339dbba172e36de548e9",
+    "Reference_Implementation/ref/qruov_common.c":
+        "0a551833d268ea855851a4c3d4f6517d7d70219b88d3873a0f51caaccd5d8117",
+    "Optimized_Implementation/opt/qruov_common.c":
+        "0a551833d268ea855851a4c3d4f6517d7d70219b88d3873a0f51caaccd5d8117",
+    "Optimized_Implementation/avx2/qruov_common.c":
+        "0a551833d268ea855851a4c3d4f6517d7d70219b88d3873a0f51caaccd5d8117",
+    "Reference_Implementation/ref/fql.h":
+        "057e062023eba72153b01245afd89dcdd71eab79a8c44973976ab4fb514086c0",
+    "Optimized_Implementation/opt/fql.h":
+        "057e062023eba72153b01245afd89dcdd71eab79a8c44973976ab4fb514086c0",
+    "Optimized_Implementation/avx2/fql.h":
+        "057e062023eba72153b01245afd89dcdd71eab79a8c44973976ab4fb514086c0",
 }
 
-# Every file that the two builds compile or include.  Each tree is pinned by
+# Every file that the builds compile or include.  Each tree is pinned by
 # one digest over the lines "<sha256>  <name>\n" in sorted name order.
 COMMON_C = ["sign.c", "qruov_common.c", "qrop.c", "rng.c", "prg.c", "prim.c",
             "linsys.c", "qruov.c"]
@@ -84,12 +97,45 @@ COMMON_H = ["api.h", "fastop.h", "fql.h", "gf.h", "linsys.h", "prg.h",
             "qruov_tau.h", "rng.h", "util.h"]
 OPT_C = COMMON_C + ["emi_transform.c", "emi_transform_gen.c"]
 OPT_H = COMMON_H + ["emi_transform.h"]
+AVX2_C = COMMON_C + ["emi_transform.c", "emi_matrix.c", "emi_transform_gen.c",
+                     "helpers.c", "kernel.c", "x86aesni.c"]
+AVX2_H = COMMON_H + ["emi_transform.h", "helpers.h", "kernel.h",
+                     "qruov_simd.h", "simd.h", "x86aesni.h"]
+AVX2_FLAGS = ["-mavx2", "-mbmi2", "-maes", "-DPRIM_AES_BACKEND_X86AESNI=1"]
 TREE_SHA256 = {
     "Optimized_Implementation/opt (25 build inputs, combined)":
         "e8384f49c28977ee5cb0b95dab1a4e75bf16955e6e91c8cb5ea9571ba4fc8143",
     "Reference_Implementation/ref (22 build inputs, combined)":
         "a3e59668e6486681eb8a84c1d97b2a681c7d3352beacc6eb0d93e85cb7fcc949",
+    "Optimized_Implementation/avx2 (34 build inputs, combined)":
+        "d49b0dda80a798f1cd76958d3d61a8f7ebd9e01a28e141f606915fe15079df7a",
 }
+
+SIGN_PARAM_SETS = {
+    "1q127L3": dict(q=127, L=3, v=156, m=54, fc=1, fc0=1, fe=1, tau_n2=2916, salt=16),
+    "1q127L10": dict(q=127, L=10, v=540, m=60, fc=2, fc0=1, fe=3, tau_n2=3357, salt=16),
+}
+SIGN_ENTROPY_TAGS = (0, 1, 2)
+SIGN_STACK_BYTES = 2 << 20
+
+# Added to a temporary copy of fql.h for the sign-path explicit-wipe control only.
+FQL_WIPE_ANCHOR = (
+    "    for (int i = 0; i < QRUOV_L; i++) {\n"
+    "        z[i] = gf_reduce(acc[i]);\n"
+    "    }\n"
+    "}\n"
+    "\n"
+    "static inline void fql_dot_V("
+)
+FQL_WIPE_PATCHED = (
+    "    for (int i = 0; i < QRUOV_L; i++) {\n"
+    "        z[i] = gf_reduce(acc[i]);\n"
+    "    }\n"
+    "    secure_zero(acc, sizeof(acc));\n"
+    "}\n"
+    "\n"
+    "static inline void fql_dot_V("
+)
 
 # Parameter set 1q127L3 (qruov_param.h, qruov_tau.h, emi_transform.h).
 Q, L, V, M, SMALL_M, LL = 127, 3, 52, 18, 54, 5
@@ -115,6 +161,7 @@ WIPE_ANCHOR = (
     "    }\n"
     "    if (chunk_eqs > 0) {\n"
 )
+
 WIPE_PATCHED = (
     "            chunk_eqs = 0;\n"
     "        }\n"
@@ -125,6 +172,83 @@ WIPE_PATCHED = (
     "    }\n"
     "    if (chunk_eqs > 0) {\n"
 )
+
+SIGN_DRIVER_C = r"""
+/* Dead-stack residue check for QR-UOV signing (`qruov_common_sig_s` -> `fql_dot`).
+ * Runs `crypto_sign` on a dedicated `makecontext` stack painted with 0xA5,
+ * verifies the signature with `crypto_sign_open`, and writes sk, sm, and the
+ * touched dead-stack slice to <out_dir>.  usage: sign_driver <out_dir> <tag> */
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <ucontext.h>
+#include <sys/mman.h>
+#include "api.h"
+#include "rng.h"
+
+#define FILL 0xA5
+
+static uint8_t *stk;
+static ucontext_t main_ctx, sign_ctx;
+static unsigned char pk[CRYPTO_PUBLICKEYBYTES], sk[CRYPTO_SECRETKEYBYTES];
+static unsigned char sm[CRYPTO_BYTES + 48], msg[48];
+static unsigned long long smlen = 0;
+static int sign_rc = -1;
+
+static void on_stack(void)
+{
+    sign_rc = crypto_sign(sm, &smlen, msg, sizeof msg, sk);
+}
+
+static int write_bin(const char *dir, const char *name, const void *buf, size_t n)
+{
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s", dir, name);
+    FILE *f = fopen(path, "wb");
+    if (!f) return -1;
+    size_t w = fwrite(buf, 1, n, f);
+    fclose(f);
+    return w == n ? 0 : -1;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 3) return 2;
+    const char *out = argv[1];
+    int ent_tag = atoi(argv[2]);
+    unsigned char ent[48];
+    for (int i = 0; i < 48; i++) ent[i] = (unsigned char)(i + 17 * ent_tag);
+    randombytes_init(ent, NULL, 256);
+    memset(msg, 0x33, sizeof msg);
+    if (crypto_sign_keypair(pk, sk) != 0) return 3;
+
+    stk = mmap(NULL, SIGN_STACK_BYTES, PROT_READ | PROT_WRITE,
+               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (stk == MAP_FAILED) return 4;
+    memset(stk, FILL, SIGN_STACK_BYTES);
+    if (getcontext(&sign_ctx)) return 4;
+    sign_ctx.uc_stack.ss_sp = stk;
+    sign_ctx.uc_stack.ss_size = SIGN_STACK_BYTES;
+    sign_ctx.uc_link = &main_ctx;
+    makecontext(&sign_ctx, on_stack, 0);
+    if (swapcontext(&main_ctx, &sign_ctx)) return 4;
+    if (sign_rc != 0) return 5;
+
+    unsigned char mm[sizeof sm];
+    unsigned long long mlen = 0;
+    if (crypto_sign_open(mm, &mlen, sm, smlen, pk) != 0) return 6;
+
+    size_t low = 0;
+    while (low < SIGN_STACK_BYTES && stk[low] == FILL) low++;
+    if (write_bin(out, "sk.bin", sk, sizeof sk) != 0) return 7;
+    if (write_bin(out, "sm.bin", sm, (size_t)smlen) != 0) return 7;
+    if (write_bin(out, "stack.bin", stk + low, SIGN_STACK_BYTES - low) != 0) return 7;
+    printf("used=%zu smlen=%llu\n", SIGN_STACK_BYTES - low, smlen);
+    return 0;
+}
+"""
 
 PROBE_C = r"""
 #define _GNU_SOURCE
@@ -340,6 +464,7 @@ def source_hashes() -> dict[str, str]:
     for key, tree, names in (
         (list(TREE_SHA256)[0], OPT, OPT_C + OPT_H),
         (list(TREE_SHA256)[1], REF, COMMON_C + COMMON_H),
+        (list(TREE_SHA256)[2], AVX2, AVX2_C + AVX2_H),
     ):
         try:
             found[PREFIX + key] = tree_digest(tree, names)
@@ -358,6 +483,10 @@ def source_checks() -> dict[str, bool]:
     ref = (REF / "qruov.c").read_text(encoding="ascii")
     avx2 = (AVX2 / "qruov.c").read_text(encoding="ascii")
     util = (OPT / "util.h").read_text(encoding="ascii")
+    common = (REF / "qruov_common.c").read_text(encoding="ascii")
+    fql = (REF / "fql.h").read_text(encoding="ascii")
+    fql_dot_body = fql.partition("static inline void fql_dot(")[2].partition("static inline void fql_dot_V(")[0]
+    sig_s_body = common.partition("void qruov_common_sig_s(")[2].partition("int qruov_common_sign_solve_oil(")[0]
     unwiped = ["sdt_pi1_eval", "sdt_pi1_reval", "sdt_pi2_eval", "pi2t_sd_eval"]
     # Body of qruov_keygen in the opt tree (lines 133-186).
     keygen = opt.partition("void qruov_keygen(")[2].partition("int qruov_sign(")[0]
@@ -392,6 +521,14 @@ def source_checks() -> dict[str, bool]:
             "secure_zero(sdbuf, sizeof(sdbuf));",
         ]),
         "secure_zero_is_explicit_bzero_on_glibc": "explicit_bzero(ptr, len);" in util,
+        "sign_qruov_common_sig_s_wipes_sd_o_but_fql_dot_never_wipes_acc": (
+            "fql_mul_VxM_M(sd_o, sd, oil);" in sig_s_body
+            and "secure_zero(sd_o, sizeof(sd_o));" in sig_s_body
+            and "uint32_t acc[2 * QRUOV_L - 1];" in fql_dot_body
+            and "secure_zero" not in fql_dot_body
+            and "qruov_common_sig_s(sig_s, sd, y, oil);" in common
+            and "qruov_common_sig_s(sig_s, sd, y, oil);" in avx2
+        ),
     }
 
 
@@ -560,6 +697,123 @@ def mostly(run: dict, name: str) -> bool:
     return 10 * entry["matched_bytes"] >= 9 * entry["array_bytes"]
 
 
+def find_x86_clang() -> tuple[str | None, str | None]:
+    for cand in ("clang-21", "clang-20", "clang-19", "clang-18", "clang"):
+        exe = shutil.which(cand)
+        if not exe:
+            continue
+        res = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=15)
+        if res.returncode == 0 and "x86_64" in res.stdout:
+            return exe, res.stdout.splitlines()[0].strip()
+    return None, None
+
+
+def unpack_lsb_7(buf: bytes, count: int) -> list[int]:
+    out = [0] * count
+    acc = bits = pos = 0
+    for i in range(count):
+        while bits < 7:
+            acc |= buf[pos] << bits
+            pos += 1
+            bits += 8
+        out[i] = acc & 127
+        acc >>= 7
+        bits -= 7
+    return out
+
+
+def folded_fql_dot_acc(sd: list[int], row: int, oil: list[int], p: dict) -> bytes:
+    """Folded, unreduced uint32_t acc[2*L - 1] at the end of fql_dot (fql.h:76-94)."""
+    L, M = p["L"], p["m"] // p["L"]
+    a = sd[row * M * L:(row + 1) * M * L]
+    acc = [0] * (2 * L - 1)
+    for i in range(M):
+        for j in range(L):
+            aij = a[i * L + j]
+            for k in range(L):
+                acc[j + k] += aij * oil[i * L + k]
+    for t in range(2 * L - 2, L - 1, -1):
+        acc[t - L] += p["fc0"] * acc[t]
+        acc[t - L + p["fe"]] += p["fc"] * acc[t]
+    return struct.pack(f"<{2 * L - 1}I", *(x & 0xFFFFFFFF for x in acc))
+
+
+def compile_sign_driver(compiler: str, level: str, include_dirs: list[Path],
+                        sources: list[Path], pset: str, extra_flags: list[str],
+                        driver: Path, output: Path) -> None:
+    inc_flags = []
+    for inc in include_dirs:
+        inc_flags += ["-I", str(inc)]
+    cmd = [
+        compiler, level, "-D_DEFAULT_SOURCE", "-DPRG_IS_AES=0", f"-DQRUOV_PARAM_{pset}",
+        f"-DSIGN_STACK_BYTES={SIGN_STACK_BYTES}u", *extra_flags, *inc_flags,
+        *map(str, sources), str(driver), "-lcrypto", "-o", str(output),
+    ]
+    done = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    if done.returncode:
+        raise RuntimeError(f"sign build failed ({output.name}): {done.stderr[-2000:]}")
+
+
+def run_sign_check(binary: Path, pset: str, out_root: Path) -> dict:
+    p = SIGN_PARAM_SETS[pset]
+    q, L = p["q"], p["L"]
+    V, M = p["v"] // L, p["m"] // L
+    n2 = L * V * M
+    acc_bytes = 4 * (2 * L - 1)
+    runs_out = []
+    for tag in SIGN_ENTROPY_TAGS:
+        od = out_root / f"{binary.name}_tag{tag}"
+        od.mkdir(parents=True, exist_ok=True)
+        done = subprocess.run([str(binary), str(od), str(tag)],
+                              capture_output=True, text=True, timeout=120)
+        if done.returncode:
+            raise RuntimeError(f"{binary.name} tag {tag}: exit {done.returncode}")
+        sk = (od / "sk.bin").read_bytes()
+        sm = (od / "sm.bin").read_bytes()
+        stk = (od / "stack.bin").read_bytes()
+        s = unpack_lsb_7(sm[p["salt"]:], p["v"] + p["m"])
+        oil_sig = s[p["v"]:p["v"] + p["m"]]
+        sd = rejection_sample(hashlib.shake_256(sk + b"\x00\x00").digest(p["tau_n2"]), n2)
+        sd_wrong = rejection_sample(
+            hashlib.shake_256(bytes([sk[0] ^ 1]) + sk[1:] + b"\x00\x00").digest(p["tau_n2"]), n2)
+        hits = []
+        wrong_hits = 0
+        for oil_label, oil in (("as_signed", oil_sig), ("negated", [(q - x) % q for x in oil_sig])):
+            for row in range(V):
+                needle = folded_fql_dot_acc(sd, row, oil, p)
+                pos = stk.rfind(needle)
+                if pos >= 0:
+                    hits.append({"oil_sign": oil_label, "row": row, "depth_below_stack_top": len(stk) - pos})
+                if stk.find(folded_fql_dot_acc(sd_wrong, row, oil, p)) >= 0:
+                    wrong_hits += 1
+        sd_bytes = bytes(sd)
+        sd_chunks_found = sum(stk.find(sd_bytes[i:i + 16]) >= 0 for i in range(0, n2 - 15, 16))
+        runs_out.append({
+            "entropy_tag": tag,
+            "stack_used_bytes": len(stk),
+            "rows_found": hits,
+            "wrong_key_rows_found": wrong_hits,
+            "sd_16B_chunks_found": sd_chunks_found,
+            "seed_sk_found": stk.find(sk) >= 0,
+        })
+    return {
+        "parameter_set": pset,
+        "last_vinegar_row": V - 1,
+        "acc_bytes": acc_bytes,
+        "runs": runs_out,
+        "last_row_found_count": sum(
+            any(h["row"] == V - 1 for h in r["rows_found"]) for r in runs_out
+        ),
+        "other_rows_found_count": sum(
+            any(h["row"] != V - 1 for h in r["rows_found"]) for r in runs_out
+        ),
+        "wrong_key_hits_total": sum(r["wrong_key_rows_found"] for r in runs_out),
+        "sd_chunks_or_seed_sk_hits": sum(
+            r["sd_16B_chunks_found"] + int(r["seed_sk_found"]) for r in runs_out
+        ),
+    }
+
+
 def emit(result: dict, output: Path | None) -> int:
     encoded = json.dumps(result, indent=2, sort_keys=True) + "\n"
     if output:
@@ -598,6 +852,20 @@ def main() -> int:
     if gcc is None:
         result["status"] = "SKIP"
         measurements["skip_reason"] = "gcc not found"
+        return emit(result, args.output)
+    if platform.system() != "Linux" or platform.machine().lower() not in ("x86_64", "amd64"):
+        result["status"] = "SKIP"
+        measurements["skip_reason"] = "x86-64 Linux host required for avx2 signing witness"
+        return emit(result, args.output)
+    cpuinfo = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore")
+    cpu_flags = set()
+    for line in cpuinfo.splitlines():
+        if line.startswith("flags"):
+            cpu_flags.update(line.split(":", 1)[1].split())
+    missing_cpu = [f for f in ("avx2", "bmi2", "aes") if f not in cpu_flags]
+    if missing_cpu:
+        result["status"] = "SKIP"
+        measurements["skip_reason"] = "host CPU lacks " + ", ".join(missing_cpu)
         return emit(result, args.output)
     version = subprocess.run([gcc, "--version"], capture_output=True, text=True)
     measurements["build"] = {
@@ -642,6 +910,7 @@ def main() -> int:
         wiped_sources = [wiped_dir / "qruov.c" if name == "qruov.c" else OPT / name
                          for name in OPT_C]
         ref_sources = [REF / name for name in COMMON_C]
+        avx2_sources = [AVX2 / name for name in AVX2_C]
         jobs = []
         for level in LEVELS:
             tag = level.lstrip("-")
@@ -650,11 +919,59 @@ def main() -> int:
                 (level, OPT, wiped_sources, "-DTREE_OPT", work / f"opt_wipes_added_{tag}"),
                 (level, REF, ref_sources, "-DTREE_REF", work / f"ref_{tag}"),
             ]
+
+        # Sign-path extension (#274): driver + explicit-wipe temporary copy of fql.h
+        sign_driver = work / "sign_driver.c"
+        sign_driver.write_text(SIGN_DRIVER_C, encoding="ascii")
+        orig_fql = (REF / "fql.h").read_text(encoding="ascii")
+        checks["sign_fql_wipe_anchor_occurs_once"] = orig_fql.count(FQL_WIPE_ANCHOR) == 1
+        if not checks["sign_fql_wipe_anchor_occurs_once"]:
+            return emit(result, args.output)
+        fql_wiped_dir = work / "fql_wipes_added"
+        fql_wiped_dir.mkdir()
+        for item in REF.iterdir():
+            if item.is_file():
+                (fql_wiped_dir / item.name).write_bytes(item.read_bytes())
+        wiped_fql = orig_fql.replace('#include "gf.h"', '#include "gf.h"\n#include "util.h"', 1)
+        wiped_fql = wiped_fql.replace(FQL_WIPE_ANCHOR, FQL_WIPE_PATCHED, 1)
+        (fql_wiped_dir / "fql.h").write_text(wiped_fql, encoding="ascii")
+        fql_wiped_sources = [fql_wiped_dir / name for name in COMMON_C]
+
+        clang_exe, clang_ver = find_x86_clang()
+        sign_jobs = []
+        sign_bins: dict[tuple[str, str, str], Path] = {}
+        tree_table = {
+            "ref": (REF, ref_sources, []),
+            "opt": (OPT, opt_sources, []),
+            "avx2": (AVX2, avx2_sources, AVX2_FLAGS),
+        }
+        for tname, (tdir, tsrcs, extra) in tree_table.items():
+            for pset in SIGN_PARAM_SETS:
+                for lvl in ("-O2", "-O3"):
+                    out = work / f"sign_{tname}_{pset}_gcc_{lvl[1:]}"
+                    sign_bins[(tname, pset, f"gcc_{lvl[1:]}")] = out
+                    sign_jobs.append((gcc, lvl, [tdir], tsrcs, pset, extra, sign_driver, out))
+        for pset in SIGN_PARAM_SETS:
+            out = work / f"sign_ref_{pset}_gcc_O2_wiped"
+            sign_bins[("ref", pset, "gcc_O2_wiped")] = out
+            sign_jobs.append((gcc, "-O2", [fql_wiped_dir], fql_wiped_sources, pset, [], sign_driver, out))
+            if clang_exe is not None:
+                out_c = work / f"sign_ref_{pset}_clang_O2"
+                sign_bins[("ref", pset, "clang_O2")] = out_c
+                sign_jobs.append((clang_exe, "-O2", [REF], ref_sources, pset, [], sign_driver, out_c))
+
         try:
-            with ThreadPoolExecutor(max_workers=3) as pool:
-                list(pool.map(
-                    lambda job: compile_driver(gcc, job[0], job[1], job[2], job[3],
-                                               driver, job[4]), jobs))
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                futs_kg = [
+                    pool.submit(compile_driver, gcc, job[0], job[1], job[2], job[3], driver, job[4])
+                    for job in jobs
+                ]
+                futs_sg = [
+                    pool.submit(compile_sign_driver, *sjob) for sjob in sign_jobs
+                ]
+                for f in futs_kg + futs_sg:
+                    f.result()
+
             runs = {}
             for level in LEVELS:
                 tag = level.lstrip("-")
@@ -664,6 +981,17 @@ def main() -> int:
                     "opt_wipes_added": run_driver(work / f"opt_wipes_added_{tag}", "plain"),
                     "ref": run_driver(work / f"ref_{tag}", "plain"),
                 }
+
+            sign_out_root = work / "sign_runs"
+            sign_out_root.mkdir()
+            sign_results: dict[str, dict] = {}
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                sfuts = {
+                    key: pool.submit(run_sign_check, exe, key[1], sign_out_root)
+                    for key, exe in sign_bins.items()
+                }
+                for (tname, pset, cfg), fut in sfuts.items():
+                    sign_results.setdefault(cfg, {}).setdefault(tname, {})[pset] = fut.result()
         except (RuntimeError, subprocess.TimeoutExpired) as error:
             checks["builds_and_runs_completed"] = False
             measurements["error"] = str(error)
@@ -736,6 +1064,41 @@ def main() -> int:
     checks["interpolated_residue_equals_ref_sdt_pi1"] = interpolated_equals_ref
     checks["recovered_S_equals_real_S"] = recovered_entries == V * M
 
+    # Sign-path extension (#274) checks:
+    n_tags = len(SIGN_ENTROPY_TAGS)
+    o2_cells = [
+        sign_results["gcc_O2"][t][p] for t in ("ref", "opt", "avx2") for p in SIGN_PARAM_SETS
+    ]
+    o3_cells = [
+        sign_results["gcc_O3"][t][p] for t in ("ref", "opt", "avx2") for p in SIGN_PARAM_SETS
+    ]
+    wiped_cells = [sign_results["gcc_O2_wiped"]["ref"][p] for p in SIGN_PARAM_SETS]
+    checks["sign_gcc_O2_leaves_last_vinegar_row_acc_in_ref_opt_avx2"] = all(
+        c["last_row_found_count"] == n_tags
+        and c["other_rows_found_count"] == 0
+        and c["wrong_key_hits_total"] == 0
+        and c["sd_chunks_or_seed_sk_hits"] == 0
+        for c in o2_cells
+    )
+    checks["control_sign_shipped_gcc_O3_clean_in_ref_opt_avx2"] = all(
+        c["last_row_found_count"] == 0
+        and c["other_rows_found_count"] == 0
+        and c["wrong_key_hits_total"] == 0
+        for c in o3_cells
+    )
+    checks["control_sign_explicit_fql_dot_wipe_clean_at_gcc_O2"] = all(
+        c["last_row_found_count"] == 0
+        and c["other_rows_found_count"] == 0
+        and c["wrong_key_hits_total"] == 0
+        for c in wiped_cells
+    )
+    if clang_exe is not None:
+        clang_cells = [sign_results["clang_O2"]["ref"][p] for p in SIGN_PARAM_SETS]
+        checks["control_sign_clang_O2_clean"] = all(
+            c["last_row_found_count"] == 0 and c["other_rows_found_count"] == 0
+            for c in clang_cells
+        )
+
     # matched_bytes: bytes of the recomputed array that are equal at the best
     # alignment in the used part of the dead stack (0: no 16-byte piece of it
     # occurs anywhere).  Compare with array_bytes.
@@ -766,6 +1129,12 @@ def main() -> int:
         "entries_of_S_recovered": recovered_entries,
         "entries_of_S_total": V * M,
         "columns_of_S_solved": M,
+    }
+    measurements["sign_path_extension"] = {
+        "parameter_sets": list(SIGN_PARAM_SETS),
+        "entropy_tags": list(SIGN_ENTROPY_TAGS),
+        "clang_version": clang_ver,
+        "results": sign_results,
     }
     result["status"] = "PASS" if all(checks.values()) else "FAIL"
     return emit(result, args.output)

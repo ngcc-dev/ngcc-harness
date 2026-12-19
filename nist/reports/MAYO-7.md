@@ -14,7 +14,9 @@ Freeman Slaughter reported on 12 December 2026 that `MAYO3`, `UOV`
 (`Is/Ip/III/V`), and all nine recommended `q = 16` `SNOVA` parameter sets
 expand a raw 32-byte private seed `K` through unlabelled `SHAKE256(K)`,
 allowing disclosed original oil material to transfer signing capability across
-same-seed schemes (with `QR-UOV` as a negative control). Earlier design review
+same-seed schemes (with `QR-UOV` as a cross-scheme negative control; within
+`QR-UOV` itself, its fixed `BE16` purpose tags carry no parameter-set or
+PRG-option label, see [`QR-UOV-7`](/nist/reports/QR-UOV-7.html)). Earlier design review
 in this project ([`analysis/design-review`](https://github.com/ngcc-dev/ngcc-harness/blob/main/nist/MAYO/analysis/design-review/README.md))
 had separately noted `MAYO1`/`MAYO2` shared 24-byte seed misuse under repeated
 signing randomizers. Here we register MAYO's unlabelled key-expansion defect
@@ -47,7 +49,9 @@ No algorithm name or parameter-set identifier enters `SHAKE256`. By contrast,
 `H(xi || IntegerToBytes(k, 1) || IntegerToBytes(l, 1), 128)` with
 `(k, l) in {(4, 4), (6, 5), (8, 7)}` to distinguish ML-DSA-44, ML-DSA-65, and
 ML-DSA-87 under any shared seed, and `QR-UOV` appends `BE16(1)` and `BE16(0)`
-to its 32-byte seed.
+to its 32-byte seed (which separates `QR-UOV` *cross-scheme* from UOV, MAYO,
+and SNOVA, though not across `QR-UOV`'s own parameter sets or PRG options; see
+[`QR-UOV-7`](/nist/reports/QR-UOV-7.html)).
 
 Because `pk_seed_bytes = 16` across all four MAYO sets while `sk_seed_bytes` is
 `24` for `MAYO1` and `MAYO2`, `32` for `MAYO3`, and `40` for `MAYO5`
@@ -111,8 +115,10 @@ seed `K` and target secret key from every attacker stage), and verifies:
   `-1`). Conversely, `UOV Ip O[:540]` + `MAYO3 cpk` signs a fresh `MAYO3`
   message accepted (`0`) by unmodified `mayo_open(&MAYO_3, ...)` (1-byte flip
   rejected `-1`).
-- **Negative and remediation controls:** `QR-UOV` `SHAKE256(K || BE16(1))`
-  mismatches `X32[:16]`, and FIPS 204-style domain-separated tags (`K ||
+- **Cross-scheme negative and remediation controls:** `QR-UOV`
+  `SHAKE256(K || BE16(1))` mismatches `X32[:16]` (cross-scheme separation only;
+  within-`QR-UOV` linkage is tracked in [`QR-UOV-7`](/nist/reports/QR-UOV-7.html)),
+  and FIPS 204-style domain-separated tags (`K ||
   "MAYO-1"`, `"MAYO-2"`, `"MAYO-3"`, `"UOV-Ip"`) eliminate all prefix overlaps
   and cause cross-set forgery attempts to fail (`-1`).
 
@@ -134,8 +140,10 @@ expansion.
 
 Append an unambiguous domain-separation tag identifying the algorithm and
 parameter set (for example `MAYO || (n, m, o, k)`, analogous to FIPS 204
-ML-DSA's `H(xi || IntegerToBytes(k, 1) || IntegerToBytes(l, 1), 128)` and
-`QR-UOV`'s `BE16` tags) to `seed_sk` in `SHAKE256` inside `mayo_keypair_compact`
+ML-DSA's `H(xi || IntegerToBytes(k, 1) || IntegerToBytes(l, 1), 128)`—and
+unlike `QR-UOV`'s fixed `BE16` purpose tags, which separate schemes without
+distinguishing parameter sets or PRG options, see
+[`QR-UOV-7`](/nist/reports/QR-UOV-7.html)) to `seed_sk` in `SHAKE256` inside `mayo_keypair_compact`
 and `expand_sk_internal`, and explicitly prohibit reusing raw private seeds
 across parameter sets or algorithms (updating KATs accordingly).
 

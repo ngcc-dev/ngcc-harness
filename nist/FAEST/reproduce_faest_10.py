@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""FAEST-10: Reference signing leaves the VOLE mask and AES prover key buffer unwiped on the heap.
+"""FAEST-10: Reference signing leaves the VOLE mask, AES prover key buffer, and expanded round keys unwiped in heap and stack memory.
 
 Checks:
   1. Pinned SHA-256 hashes across all 12 Reference_Implementation directories
      for faest_impl.c, faest_aes_128.c, faest_aes_192.c, faest_aes_256.c,
-     bavc.c, and vole.c, and verification of the unwiped free(u)
+     aes.c, bavc.c, and vole.c, and verification of the unwiped free(u)
      (faest_impl.c:456), free(in) (faest_aes_{128,192,256}.c:1257),
+     aes_extend_witness_7 stack round_keys (aes.c:877-1005),
      bavc_clear (bavc.c:654-659), and vole.c:291-295 sites.
   2. Live heap-residue witnesses on unmodified Reference_Implementation
-     (64-bit Linux glibc >= 2.26 with tcache enabled) for faest_128s,
+     (64-bit Linux glibc >= 2.26 with tcache enabled, submitted Makefile flags
+     -O3 -std=gnu11 -march=native -DNDEBUG -DHAVE_OPENSSL) for faest_128s,
      faest_em_128s, faest_128f, and faest_256s:
        - AES prover buffer `in`: immediately after crypto_sign returns and
          the caller zeroes sk, reclaiming heap chunks of `in`'s size recovers
@@ -23,10 +25,23 @@ Checks:
          inverting the AES-128 key schedule from witness[16..31]
          (W[4], W[8], W[12], W[16]) recovers the exact OWF secret key and
          forges a fresh-message signature passing crypto_sign_open == 0.
-  3. Repaired controls on temporary copies of faest_128s and faest_em_128s
-     adding faest_explicit_bzero before free(u) and free(in): 0 matches and
-     0 recoveries for both `in` and `u` (reclaimed tcache head chunks zeroed
-     past glibc metadata) while signatures remain valid and byte-identical.
+  3. Live pthread dead-stack residue witness on unmodified Reference_Implementation
+     (faest_128s and faest_128f):
+       - prefilled 0x5A pthread stack has 0 AES-128 round-key hits before
+         crypto_sign;
+       - after crypto_sign returns on the pthread stack, pthread_join finishes,
+         and the caller zeroes sk, scanning the dead stack finds an intact
+         expanded AES-128 round key left by aes_extend_witness_7 (aes.c:898),
+         algebraically inverts that round key (FIPS 197 §5.2) to the exact
+         128-bit OWF secret key verified against public pk (no signature bytes
+         needed), and forges a fresh-message signature passing
+         crypto_sign_open == 0.
+  4. Repaired controls on temporary copies of faest_128s, faest_128f, and
+     faest_em_128s adding faest_explicit_bzero before free(u), before free(in),
+     and at the end of aes_extend_witness_7 (&round_keys): 0 matches and 0
+     recoveries for `in`, `u` (reclaimed tcache head chunks zeroed past glibc
+     metadata), and dead-stack round keys while signatures remain valid and
+     byte-identical.
 
 Prerequisites:
   64-bit Linux glibc >= 2.26 with tcache enabled (exits 77 / SKIP otherwise,
@@ -73,6 +88,8 @@ PINNED_SHA256 = {
         "419bc09f065e8c0098c7581da14b49e24ade7a538b75a49ad07b03f6d1a8efd6",
     "Reference_Implementation/*/faest_aes_256.c":
         "89cb8ec2764c8e8dbecec755f90e8d9dc8a3ace0e1191fa41b9e29f0961ca248",
+    "Reference_Implementation/*/aes.c":
+        "1022730ced3fcd892eefe9c898108764f2d6f5260a7a326ce0ba3813b8dbb8f4",
     "Reference_Implementation/*/bavc.c":
         "837e6f26675f1c8e32382e49ea68c1bc5ba7111a2276d365d234481c33ab1d83",
     "Reference_Implementation/*/vole.c":
@@ -104,6 +121,35 @@ FREE_IN_NEW = """\
   faest_explicit_bzero(in, (beta + FAEST_SSS_R + 2) * blocksize / 8);
   free(in);"""
 
+AES_EXTEND_END_OLD = """\
+      // line 25
+      add_round_key(round, state, &round_keys, block_words);
+    }
+    // last round is not commited to, so not computed
+  }
+}
+
+#if defined(HAVE_OPENSSL)"""
+
+AES_EXTEND_END_NEW = """\
+      // line 25
+      add_round_key(round, state, &round_keys, block_words);
+    }
+    // last round is not commited to, so not computed
+  }
+  faest_explicit_bzero(&round_keys, sizeof(round_keys));
+}
+
+#if defined(HAVE_OPENSSL)"""
+
+PATCHED_FILES = {
+    "faest_impl.c",
+    "faest_aes_128.c",
+    "faest_aes_192.c",
+    "faest_aes_256.c",
+    "aes.c",
+}
+
 TEST_TARGETS = {
     "faest_128s": {
         "header": "faest_128s.h",
@@ -111,6 +157,7 @@ TEST_TARGETS = {
         "prefix": "faest_128s",
         "is_em": 0,
         "invert_aes128": 1,
+        "stack_rk_check": 1,
         "expected_tail": 104,
     },
     "faest_em_128s": {
@@ -119,6 +166,7 @@ TEST_TARGETS = {
         "prefix": "faest_em_128s",
         "is_em": 1,
         "invert_aes128": 0,
+        "stack_rk_check": 0,
         "expected_tail": 64,
     },
     "faest_128f": {
@@ -127,6 +175,7 @@ TEST_TARGETS = {
         "prefix": "faest_128f",
         "is_em": 0,
         "invert_aes128": 1,
+        "stack_rk_check": 1,
         "expected_tail": 104,
     },
     "faest_256s": {
@@ -135,6 +184,7 @@ TEST_TARGETS = {
         "prefix": "faest_256s",
         "is_em": 0,
         "invert_aes128": 0,
+        "stack_rk_check": 0,
         "expected_tail": 260,
     },
 }
@@ -142,11 +192,13 @@ TEST_TARGETS = {
 DRIVER_TEMPLATE = r"""
 #define _GNU_SOURCE
 #include <openssl/evp.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "aes.h"
 #include "api.h"
 #include "{header}"
 #include "instances.h"
@@ -200,6 +252,10 @@ static const uint8_t INV_SBOX[256] = {{
   0x17,0x2b,0x04,0x7e,0xba,0x77,0xd6,0x26,0xe1,0x69,0x14,0x63,0x55,0x21,0x0c,0x7d
 }};
 
+static const uint8_t AES_RCON[10] = {{
+  0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36
+}};
+
 static void aes128_g(uint8_t out[4], const uint8_t in[4], uint8_t rcon) {{
   out[0] = SBOX[in[1]] ^ rcon;
   out[1] = SBOX[in[2]];
@@ -212,6 +268,26 @@ static void aes128_g_inv(uint8_t out[4], const uint8_t in[4], uint8_t rcon) {{
   out[2] = INV_SBOX[in[1]];
   out[3] = INV_SBOX[in[2]];
   out[0] = INV_SBOX[in[3]];
+}}
+
+/* Algebraically invert any single AES-128 round key `round` (0..10) -> master key (round 0). */
+static void invert_aes128_round_key(uint8_t key_out[16], const uint8_t rk[16], int round) {{
+  uint8_t cur[16], prev[16];
+  memcpy(cur, rk, 16);
+  for (int r = round; r >= 1; r--) {{
+    uint8_t g[4];
+    for (int i = 0; i < 4; i++) {{
+      prev[12 + i] = cur[12 + i] ^ cur[8 + i];
+      prev[8 + i]  = cur[8 + i]  ^ cur[4 + i];
+      prev[4 + i]  = cur[4 + i]  ^ cur[0 + i];
+    }}
+    aes128_g(g, prev + 12, AES_RCON[r - 1]);
+    for (int i = 0; i < 4; i++) {{
+      prev[0 + i] = cur[0 + i] ^ g[i];
+    }}
+    memcpy(cur, prev, 16);
+  }}
+  memcpy(key_out, cur, 16);
 }}
 
 /* Algebraically invert witness[16..31] = (W[4], W[8], W[12], W[16]) -> W[0..3] = owf_key. */
@@ -262,6 +338,20 @@ static int range_all_zero(const uint8_t* p, size_t start, size_t end) {{
   return 1;
 }}
 
+/* Dedicated pthread worker for dead-stack aes_extend_witness_7 round-key witness. */
+enum {{ STK_SIZE = 1u << 20 }};
+static unsigned char g_stk_sk[CRYPTO_SECRETKEYBYTES];
+static unsigned char g_stk_sm[32 + CRYPTO_BYTES];
+static unsigned long long g_stk_smlen = 0;
+static int g_stk_sign_rc = -1;
+
+static void* stack_sign_worker(void* arg) {{
+  (void)arg;
+  const unsigned char msg[] = "FAEST-10 dead-stack round-key witness";
+  g_stk_sign_rc = crypto_sign(g_stk_sm, &g_stk_smlen, msg, 16, g_stk_sk);
+  return NULL;
+}}
+
 int main(void) {{
   const faest_paramset_t* params = faest_get_paramset({enum_name});
   const size_t ell_bytes = params->ell / 8;
@@ -275,13 +365,14 @@ int main(void) {{
   const size_t d_off = (params->tau - 1) * ell_bytes + c_mult_bytes + 4 * lambda_bytes;
   const int is_em = {is_em};
   const int do_invert = {invert_aes128};
+  const int do_stack_rk = {stack_rk_check};
 
   unsigned char pk[CRYPTO_PUBLICKEYBYTES];
   unsigned char sk[CRYPTO_SECRETKEYBYTES];
   if (crypto_sign_keypair(pk, sk) != 0) return 2;
 
   /* Snapshot reference values on stack for ground-truth measurement only
-   * (recovery itself uses ONLY public pk + public sig.d + reclaimed heap chunks). */
+   * (recovery itself uses ONLY public pk + public sig.d + reclaimed heap/stack). */
   uint8_t true_key[32];
   memcpy(true_key, sk + owf_in_bytes, lambda_bytes);
   {prefix}_unpacked_private_key_t ref_unpacked;
@@ -289,6 +380,11 @@ int main(void) {{
   uint8_t true_witness[512];
   memcpy(true_witness, ref_unpacked.witness, ell_bytes);
   {prefix}_clear_unpacked_private_key(&ref_unpacked);
+
+  /* Keep a copy for the separate pthread dead-stack test, wiped immediately after pthread_join. */
+  if (do_stack_rk) {{
+    memcpy(g_stk_sk, sk, sizeof(sk));
+  }}
 
   const unsigned char msg1[] = "FAEST-10 reference heap-residue message";
   unsigned char sm1[sizeof(msg1) + CRYPTO_BYTES];
@@ -397,7 +493,7 @@ int main(void) {{
   unsigned long long m1_len = 0;
   int open1_rc = crypto_sign_open(mout, &m1_len, sm1, sm1_len, pk);
 
-  /* Forge fresh messages with recovered keys. */
+  /* Forge fresh messages with recovered heap keys. */
   int in_forge_sign_rc = -1, in_forge_open_rc = -1;
   if (in_recovered) {{
     const unsigned char msg2[] = "FAEST-10 fresh message signed with key recovered from in";
@@ -416,6 +512,68 @@ int main(void) {{
     u_forge_open_rc = crypto_sign_open(mout, &m3_len, sm3, sm3_len, pk);
   }}
 
+  /* 3. Dead-stack AES-128 round-key witness (aes_extend_witness_7 at aes.c:898). */
+  int stk_before_hits = 0, stk_after_hits = 0, stk_hit_round = -1;
+  size_t stk_hit_from_top = 0;
+  int stk_recovered = 0, stk_exact_match = 0;
+  int stk_forge_sign_rc = -1, stk_forge_open_rc = -1;
+  if (do_stack_rk) {{
+    aes_round_keys_t expected_rk;
+    aes128_init_round_keys(&expected_rk, true_key);
+
+    uint8_t* stk = (uint8_t*)aligned_alloc(4096, STK_SIZE);
+    if (!stk) return 4;
+    memset(stk, 0x5A, STK_SIZE);
+
+    for (int r = 0; r <= 10; r++) {{
+      for (size_t off = 0; off + 16 <= STK_SIZE; off++) {{
+        if (memcmp(stk + off, expected_rk.round_keys[r], 16) == 0) stk_before_hits++;
+      }}
+    }}
+
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstack(&attr, stk, STK_SIZE);
+    pthread_t thr;
+    if (pthread_create(&thr, &attr, stack_sign_worker, NULL) != 0) return 5;
+    pthread_join(thr, NULL);
+    pthread_attr_destroy(&attr);
+    explicit_bzero(g_stk_sk, sizeof(g_stk_sk));
+
+    uint8_t sk_from_stk[CRYPTO_SECRETKEYBYTES];
+    memset(sk_from_stk, 0, sizeof(sk_from_stk));
+    for (int r = 0; r <= 10; r++) {{
+      for (size_t off = 0; off + 16 <= STK_SIZE; off++) {{
+        if (memcmp(stk + off, expected_rk.round_keys[r], 16) == 0) {{
+          stk_after_hits++;
+          if (!stk_recovered) {{
+            uint8_t cand_key[16], test_out[16];
+            invert_aes128_round_key(cand_key, stk + off, r);
+            {prefix}_owf(cand_key, pk, test_out);
+            if (memcmp(test_out, pk + owf_in_bytes, owf_out_bytes) == 0) {{
+              stk_recovered = 1;
+              stk_hit_round = r;
+              stk_hit_from_top = STK_SIZE - off;
+              stk_exact_match = (memcmp(cand_key, true_key, 16) == 0);
+              memcpy(sk_from_stk, pk, owf_in_bytes);
+              memcpy(sk_from_stk + owf_in_bytes, cand_key, 16);
+            }}
+          }}
+        }}
+      }}
+    }}
+    explicit_bzero(&expected_rk, sizeof(expected_rk));
+    free(stk);
+
+    if (stk_recovered) {{
+      const unsigned char msg4[] = "FAEST-10 fresh message signed with key inverted from stack rk";
+      unsigned char sm4[sizeof(msg4) + CRYPTO_BYTES];
+      unsigned long long sm4_len = 0, m4_len = 0;
+      stk_forge_sign_rc = crypto_sign(sm4, &sm4_len, msg4, sizeof(msg4) - 1, sk_from_stk);
+      stk_forge_open_rc = crypto_sign_open(mout, &m4_len, sm4, sm4_len, pk);
+    }}
+  }}
+
   unsigned char sig_digest[32];
   EVP_Digest(sm1, sm1_len, sig_digest, NULL, EVP_sha256(), NULL);
   printf("sig_sha256=");
@@ -432,6 +590,10 @@ int main(void) {{
          u_tail_exact_matches, best_tail_bytes, u_chunk_idx);
   printf("u_recovered=%d\nu_exact_match=%d\n", u_recovered, u_exact_match);
   printf("u_forge_sign_rc=%d\nu_forge_open_rc=%d\n", u_forge_sign_rc, u_forge_open_rc);
+  printf("stk_sign_rc=%d\nstk_before_hits=%d\nstk_after_hits=%d\nstk_hit_round=%d\nstk_hit_from_top=%zu\n",
+         g_stk_sign_rc, stk_before_hits, stk_after_hits, stk_hit_round, stk_hit_from_top);
+  printf("stk_recovered=%d\nstk_exact_match=%d\nstk_forge_sign_rc=%d\nstk_forge_open_rc=%d\n",
+         stk_recovered, stk_exact_match, stk_forge_sign_rc, stk_forge_open_rc);
   return 0;
 }}
 """
@@ -510,9 +672,12 @@ def check_sources() -> tuple[dict[str, bool], dict[str, str]]:
     fa128 = (REF_ROOT / "faest_128s/faest_aes_128.c").read_text()
     fa192 = (REF_ROOT / "faest_128s/faest_aes_192.c").read_text()
     fa256 = (REF_ROOT / "faest_128s/faest_aes_256.c").read_text()
+    aes_c = (REF_ROOT / "faest_128s/aes.c").read_text()
+    aes_lines = aes_c.splitlines()
     bavc = (REF_ROOT / "faest_128s/bavc.c").read_text()
     vole = (REF_ROOT / "faest_128s/vole.c").read_text()
 
+    extend_body = "\n".join(aes_lines[876:1005])
     checks["source_unwiped_free_u_and_in_and_auxiliary_buffers"] = (
         FREE_U_OLD in fi
         and "faest_explicit_bzero" not in fi
@@ -523,6 +688,13 @@ def check_sources() -> tuple[dict[str, bool], dict[str, str]]:
         and "free(ui);" in vole
         and "free(u_hi_all);" in vole
         and "faest_explicit_bzero" not in vole
+    )
+    checks["source_aes_extend_witness_7_omits_round_keys_wipe"] = (
+        aes_lines[876].startswith("void aes_extend_witness_7(")
+        and "aes_round_keys_t round_keys;" in aes_lines[897]
+        and "faest_explicit_bzero" not in extend_body
+        and aes_c.count("faest_explicit_bzero") == 1
+        and "faest_explicit_bzero(&ctx->round_keys, sizeof(ctx->round_keys));" in aes_lines[1140]
     )
     return checks, hashes
 
@@ -541,19 +713,29 @@ def make_repaired_copy(src_dir: Path, dst_dir: Path) -> Path:
         if FREE_IN_OLD not in ftxt:
             raise RuntimeError(f"expected {fname} snippet missing")
         fp.write_text(ftxt.replace(FREE_IN_OLD, FREE_IN_NEW, 1))
+
+    ap = dst_dir / "aes.c"
+    atxt = ap.read_text()
+    if AES_EXTEND_END_OLD not in atxt:
+        raise RuntimeError("expected aes.c aes_extend_witness_7 snippet missing")
+    ap.write_text(atxt.replace(AES_EXTEND_END_OLD, AES_EXTEND_END_NEW, 1))
     return dst_dir
 
 
 def build_all_targets(
-    gcc: str, specs: list[tuple[str, str, Path, Path]]
+    gcc: str,
+    unmod_targets: list[tuple[str, Path, Path]],
+    repaired_targets: list[tuple[str, str, Path, Path]],
 ) -> dict[str, Path]:
+    """Compile unmodified targets and reuse unchanged objects for repaired copies."""
     compile_cmds: list[list[str]] = []
     link_specs: list[tuple[str, list[Path], Path]] = []
+    shared_by_target: dict[str, list[Path]] = {}
 
-    for key, target_name, src_dir, out_dir in specs:
+    for target_name, src_dir, out_dir in unmod_targets:
         cfg = TEST_TARGETS[target_name]
         out_dir.mkdir(parents=True, exist_ok=True)
-        drv = out_dir / "heap_driver.c"
+        drv = out_dir / "heap_stack_driver.c"
         drv.write_text(
             DRIVER_TEMPLATE.format(
                 header=cfg["header"],
@@ -561,17 +743,37 @@ def build_all_targets(
                 prefix=cfg["prefix"],
                 is_em=cfg["is_em"],
                 invert_aes128=cfg["invert_aes128"],
+                stack_rk_check=cfg["stack_rk_check"],
             )
         )
         flags = [
-            "-O2", "-std=gnu11",
+            "-O3", "-std=gnu11", "-march=native",
             f"-I{src_dir}", f"-I{src_dir / 'sha3'}",
             "-DNDEBUG", "-DHAVE_OPENSSL", "-DFAEST_EXPORT=", "-DHAVE_RANDOMBYTES",
         ]
         sources = [*sorted(src_dir.glob("*.c")), *sorted((src_dir / "sha3").glob("*.c")), drv]
         objs: list[Path] = []
+        shared_objs: list[Path] = []
         for s in sources:
             obj = out_dir / f"{s.parent.name}_{s.stem}.o"
+            compile_cmds.append([gcc, *flags, "-c", str(s), "-o", str(obj)])
+            objs.append(obj)
+            if s.name not in PATCHED_FILES:
+                shared_objs.append(obj)
+        shared_by_target[target_name] = shared_objs
+        link_specs.append((target_name, objs, out_dir / f"witness_{target_name}"))
+
+    for key, target_name, src_dir, out_dir in repaired_targets:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        flags = [
+            "-O3", "-std=gnu11", "-march=native",
+            f"-I{src_dir}", f"-I{src_dir / 'sha3'}",
+            "-DNDEBUG", "-DHAVE_OPENSSL", "-DFAEST_EXPORT=", "-DHAVE_RANDOMBYTES",
+        ]
+        objs = list(shared_by_target[target_name])
+        for fname in sorted(PATCHED_FILES):
+            s = src_dir / fname
+            obj = out_dir / f"{s.stem}.o"
             compile_cmds.append([gcc, *flags, "-c", str(s), "-o", str(obj)])
             objs.append(obj)
         link_specs.append((key, objs, out_dir / f"witness_{key}"))
@@ -584,7 +786,7 @@ def build_all_targets(
     with concurrent.futures.ThreadPoolExecutor(max_workers=JOBS) as pool:
         list(pool.map(run_cmd, compile_cmds))
         link_cmds = [
-            [gcc, *[str(o) for o in objs], "-o", str(exe), "-lcrypto"]
+            [gcc, *[str(o) for o in objs], "-o", str(exe), "-lcrypto", "-lpthread"]
             for _, objs, exe in link_specs
         ]
         list(pool.map(run_cmd, link_cmds))
@@ -601,18 +803,25 @@ def main() -> int:
         "candidate": CANDIDATE,
         "evidence": (
             "Demonstrates on unmodified Reference_Implementation (faest_128s, "
-            "faest_em_128s, faest_128f, faest_256s) on 64-bit Linux glibc >= 2.26 "
-            "with tcache enabled that after crypto_sign returns and the caller "
-            "zeroes sk, reclaimed glibc tcache chunks retain the raw OWF key "
-            "(or w XOR owf_output on EM) in freed AES prover buffer `in` (full "
-            "key recovery and fresh-message forgery with no signature bytes) "
-            "and the surviving tail of VOLE mask `u` (104/104, 64/64, 104/104, "
-            "260/260 bytes XORed with public sig.d; closed-form AES-128 "
-            "key-schedule inversion from witness[16..31] recovers the exact key "
-            "and forges on faest_128s/faest_128f). Repaired controls adding "
-            "faest_explicit_bzero before free(u) and free(in) leave 0 key "
-            "matches, 0 exact tail matches, and zeroed reclaimed chunks past "
-            "glibc metadata."
+            "faest_em_128s, faest_128f, faest_256s; submitted -O3 -march=native "
+            "-DNDEBUG flags) on 64-bit Linux glibc >= 2.26 with tcache enabled "
+            "that after crypto_sign returns and the caller zeroes sk: "
+            "(1) reclaimed glibc tcache chunks retain the raw OWF key (or "
+            "w XOR owf_output on EM) in freed AES prover buffer `in` (full key "
+            "recovery and fresh-message forgery with no signature bytes); "
+            "(2) reclaimed chunks of VOLE mask `u` retain the full surviving "
+            "witness tail (104/104, 64/64, 104/104, 260/260 bytes XORed with "
+            "public sig.d; closed-form AES-128 key-schedule inversion from "
+            "witness[16..31] recovers the exact key and forges on faest_128s "
+            "and faest_128f); and (3) a dedicated 0x5A-prefilled pthread dead "
+            "stack retains an expanded AES-128 round key left by "
+            "aes_extend_witness_7 (aes.c:898) on faest_128s and faest_128f, "
+            "whose FIPS 197 key-schedule inversion recovers the exact secret "
+            "key and forges a fresh-message signature without any signature "
+            "bytes. Repaired controls adding faest_explicit_bzero before "
+            "free(u), before free(in), and at the end of aes_extend_witness_7 "
+            "leave 0 heap matches, 0 dead-stack round-key hits, and 0 "
+            "recoveries while producing byte-identical valid signatures."
         ),
         "checks": {},
         "measurements": {},
@@ -639,14 +848,16 @@ def main() -> int:
             if run([gcc, str(tmp / "op.c"), "-o", str(tmp / "op"), "-lcrypto"]).returncode != 0:
                 raise Skip("OpenSSL headers or libcrypto unavailable")
 
-            build_specs: list[tuple[str, str, Path, Path]] = []
-            for name in ("faest_128s", "faest_em_128s", "faest_128f", "faest_256s"):
-                build_specs.append((name, name, REF_ROOT / name, tmp / f"build_{name}"))
-            for name in ("faest_128s", "faest_em_128s"):
+            unmod_specs = [
+                (name, REF_ROOT / name, tmp / f"build_{name}")
+                for name in ("faest_128s", "faest_em_128s", "faest_128f", "faest_256s")
+            ]
+            repaired_specs = []
+            for name in ("faest_128s", "faest_128f", "faest_em_128s"):
                 rep_src = make_repaired_copy(REF_ROOT / name, tmp / f"repaired_{name}")
-                build_specs.append((f"{name}_repaired", name, rep_src, tmp / f"build_{name}_repaired"))
+                repaired_specs.append((f"{name}_repaired", name, rep_src, tmp / f"build_{name}_repaired"))
 
-            exes = build_all_targets(gcc, build_specs)
+            exes = build_all_targets(gcc, unmod_specs, repaired_specs)
 
             def run_one(item: tuple[str, Path]) -> tuple[str, dict[str, object]]:
                 key, exe = item
@@ -683,11 +894,21 @@ def main() -> int:
                     and m["u_forge_sign_rc"] == 0
                     and m["u_forge_open_rc"] == 0
                 )
+            if TEST_TARGETS[name]["stack_rk_check"]:
+                checks[f"unmodified_{name}_stack_round_key_recovers_key_and_forges"] = (
+                    m["stk_sign_rc"] == 0
+                    and m["stk_before_hits"] == 0
+                    and m["stk_after_hits"] >= 1
+                    and m["stk_recovered"] == 1
+                    and m["stk_exact_match"] == 1
+                    and m["stk_forge_sign_rc"] == 0
+                    and m["stk_forge_open_rc"] == 0
+                )
 
-        for name in ("faest_128s", "faest_em_128s"):
+        for name in ("faest_128s", "faest_128f", "faest_em_128s"):
             m_unmod = outputs[name]
             m_fix = outputs[f"{name}_repaired"]
-            checks[f"control_repaired_{name}_wipes_in_and_u_with_identical_sig"] = (
+            ok_fix = (
                 m_fix["sign1_rc"] == 0
                 and m_fix["open1_rc"] == 0
                 and m_fix["sig_sha256"] == m_unmod["sig_sha256"]
@@ -698,6 +919,14 @@ def main() -> int:
                 and m_fix["u_recovered"] == 0
                 and m_fix["u0_tail_zeroed"] == 1
             )
+            if TEST_TARGETS[name]["stack_rk_check"]:
+                ok_fix = ok_fix and (
+                    m_fix["stk_sign_rc"] == 0
+                    and m_fix["stk_before_hits"] == 0
+                    and m_fix["stk_after_hits"] == 0
+                    and m_fix["stk_recovered"] == 0
+                )
+            checks[f"control_repaired_{name}_wipes_in_u_and_stack_rk_with_identical_sig"] = ok_fix
 
         measurements["witnesses"] = outputs
         result["status"] = "PASS" if all(checks.values()) else "FAIL"
