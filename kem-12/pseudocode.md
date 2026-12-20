@@ -15,7 +15,7 @@ Table 3. Written in English with some Chinese-typeset formulae.
 
 ## Parameters
 
-Spec Table 1 (p. 24). R = Z[x]/(x^n+1).
+Spec Table 1 (p. 27). R = Z[x]/(x^n+1).
 
 | parameter | CTL_128 | CTL_256 | CTL_512 | meaning |
 |---|---|---|---|---|
@@ -134,8 +134,8 @@ Agreements:
   `((y+1668)>>3)-208` i.e. k = 8). q' = 64513 is the modulus of the
   `inner.h:1152` polynomial layer, matching Table 1.
 - The Encrypt_base norm bound is implemented: `kem257.c:92-101` argues it can
-  never be exceeded for q = 257 (hence encapsulation never loops there, as the
-  spec's Table 1 gamma = 1 implies), and `kem3329.c:461-499` computes the sum
+  never be exceeded for q = 257 (hence encapsulation never loops there; gamma = 1
+  because Table 1 has k = 2), and `kem3329.c:461-499` computes the sum
   of squares and compares against `(21 << logn) + e2norm`, i.e. the
   1.08*sqrt(n(k^2-1)/6) bound of Algorithms 2/4.
 - The ciphertext is `(c1, c2)` with `c2 = Hash_m(s) XOR m`
@@ -164,16 +164,18 @@ Discrepancies:
   choice (the spec's own §6 IND-CCA claim is easier to support with it), but
   the spec text and the code disagree, and the private key has an extra field
   `rr` (32 bytes, derived from `seed` by `make_rr`) that no specification
-  algorithm mentions.
-- **(a) spec Table 3 ciphertext size is wrong for CTL-512.** Impl ct =
+  algorithm uses; §3.5.4 (pp. 31–32) lists it only as the long-format key's
+  "32-byte backup parameter r (for fault tolerance in case of decryption
+  failure in the FO transform)", regenerated from the seed in the short format.
+- **(a) CTL-512 ciphertext size differs from spec Table 3.** Impl ct =
   1 (tag) + `ctl_encode_ciphertext_3329(c)` + `sizeof c2` = 1 + 2304 + 48 =
-  2353, which is what the library reports. The spec's 2305 = 1 + 2304 omits
-  the 48-byte `c2` field entirely, even though Table 3 is explicitly the
-  "practical deployment form with the FO transform". The other two levels
-  (473 = 1+456+16, 1006 = 1+973+32) include c2 and match, so this is an
-  arithmetic slip in one table cell rather than a code bug. Separately,
-  §3.5.3 (printed p. 28) fixes `c2` at 64 bytes for CTL-512, which would give
-  2369; the implementation's 48-byte `c2` is filed as kem-12-2 in `report.md`.
+  2353, which is what the library reports. The spec's 2305 follows its own
+  §3.5.3 rules (p. 31): c1 in 4-coefficient blocks of 35 bits (the prose says "base 53" for the
+  high parts but does not say how four of them fit in 35 bits; 512 x 35 bits = 2240 bytes) plus a 64-byte `c2`, i.e. 1 + 2240 + 64.
+  The code packs 36 bits per block instead (6 low bits plus a base-7 high
+  part, `kem3329.c:1231`, 2304 bytes) and uses a 48-byte `c2` (the latter
+  filed as kem-12-2 in `report.md`). The other two levels
+  (473 = 1+456+16, 1006 = 1+973+32) include c2 and match.
 - **(b) spec ambiguity — the parameter b.** Table 1's second column tuple is
   (b, k, q) with b = 128/192/416, and §3.4 lists b among the parameters to be
   determined, but b is never defined anywhere in the document and has no

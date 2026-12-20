@@ -38,7 +38,7 @@ Sizes (bytes), specification vs the built reference library:
 
 | instance | pk spec | pk impl | sk spec | sk impl | ct spec | ct impl | ss spec | ss impl | match |
 |---|---|---|---|---|---|---|---|---|---|
-| WeaverKEM-128 | 752 | 752 | **1760** | **1776** | 816 | 816 | 16 | 16 | sk **NO** |
+| WeaverKEM-128 | 752 | 752 | 1760 (Alg. 7) / 1776 (Tables 14–15) | 1776 | 816 | 816 | 16 | 16 | Alg. 7 no, Tables 14–15 yes |
 | WeaverKEM-256 | 1312 | 1312 | 3072 | 3072 | 1536 | 1536 | 32 | 32 | yes |
 | WeaverKEM-512 | 2880 | 2880 | 6400 | 6400 | 3392 | 3392 | 64 | 64 | yes |
 
@@ -155,13 +155,14 @@ Agreements:
   `indcpa_enc` — MLWR as specified.
 
 Discrepancies:
-1. **(a) real deviation — secret-key size, Weaver-640.** Spec Algorithm 7 sets
-   z ∈ B^len_ss (16 bytes at level 1). `params.h:104`
+1. **(b) spec inconsistency — secret-key size, Weaver-640.** Spec Algorithm 7 sets
+   z ∈ B^len_ss (16 bytes at level 1), giving 1760, but Table 14 (p. 43) lists |sk| = 1776
+   and Table 15 (p. 44) gives z = 32 bytes. `params.h:104`
    `#define WEAVER_SECRETKEYBYTES (WEAVER_SK_Z_OFFSET + WEAVER_SYMBYTES)` uses
-   `WEAVER_SYMBYTES` (= 32) instead, and `kem_cca.c:56` copies 32 bytes of z. Result:
-   sk = 1776 bytes where the spec gives 1760. Levels 3 and 5 are unaffected only because
-   there len_ss = len_seed. Not a weakening (z is longer), but the stated size is wrong
-   and a spec-conformant implementation would not interoperate on sk parsing.
+   `WEAVER_SYMBYTES` (= 32), and `kem_cca.c:56` copies 32 bytes of z. Result:
+   sk = 1776 bytes, matching Tables 14–15 but not Algorithm 7. Levels 3 and 5 are
+   unaffected because there len_ss = len_seed. Not a weakening (z is longer), but an
+   implementation following Algorithm 7 would not interoperate on sk parsing.
 2. **(a) real deviation — PRF counter reuse in Enc.** Spec Algorithm 2 spends exactly
    one counter value on the lift (`ctr = 0`, then `ctr++`) so that r[i] uses counters
    1..k. `indcpa.c:351` calls `polyvec_invq(&pkpv, coins, nonce++)` — the callee

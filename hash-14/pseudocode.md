@@ -18,7 +18,7 @@ Specification: `hash-14-spec.pdf` (40 pages, English), Sect. 2.2–2.5.
 | permutation width | 1600 | 1600 | 1600 | 1600 | `P: {0,1}^1600 -> {0,1}^1600` |
 | t | 64 | 64 | 64 | 64 | counter/domain lane (A[0][0]) |
 | b | 1536 | 1536 | 1536 | 1536 | chaining state `S_i` (t+b = 1600) |
-| c (security param.) | 512 | 768 | 1024 | 512 | Sect. 2.2 "The Laurus Algorithm" |
+| c (security param.) | 512 | 768 | 1024 | 512 | Sect. 2.2.1 "The Laurus Algorithm" |
 | r = 1536 - c (rate) | 1024 | 768 | 512 | 1024 | bits absorbed per permutation call |
 | last block `M_l` | 512 | 512 | 512 | 512 | fixed 512 bits, spec "Padding" |
 | N (rounds) | 16 | 16 | 16 | 16 | Sect. 2.3 |
@@ -136,19 +136,12 @@ Verified agreements:
 
 Discrepancies / notes:
 
-- **(b) Spec internal inconsistency, faithfully implemented.** Sect. 2.2's
-  *generic* mode text says the squeeze output block `h_i` has length `t+b-c`,
-  which would be 1088 / 832 / 576 bits for c = 512 / 768 / 1024. The *concrete*
-  algorithm steps (5)–(6) and `g1` instead write the literal constant **1088**
-  for every instance, because the same sentence "we fix t = 64, b = 1536,
-  r = 512, c = 512" reuses the symbols `r` and `c` for the fixed final-block
-  parameters. `G1()` and the squeeze loop hard-wire 1088 (17 words, offset 15)
-  and so follow the concrete steps. This is a **spec notation collision**, not
-  an implementation deviation — but for Laurus-768/1024 the implementation
-  exposes 1088 bits of squeeze material per permutation call where the generic
-  mode picture would expose only 832/576. Worth a spec clarification; the
-  claimed bounds in Table 4-11 are derived from Sect. 4.1.1, which I did not
-  re-derive.
+- **Squeeze block length.** Sect. 2.2 gives the squeeze output block `h_i`
+  length `t+b-c′`, and Sect. 2.2.1 fixes `t = 64`, `b = 1536`, `r′ = 512`,
+  `c′ = 512`, so every instance squeezes 1088 bits per permutation call, as
+  steps (5)–(6) write. `G1()` and the squeeze loop hard-wire 1088 (17 words,
+  offset 15). There is no inconsistency. The claimed bounds in Table 4-11 are
+  derived from Sect. 4.1.1, which I did not re-derive.
 - **(a) Minor API deviation.** `CryptHash()` in Laurus-512/768/1024 ignores its
   `digest_len_bits` argument entirely (`CryptHash_AlgorithmInstance.c`) and
   always writes `DIGEST_BIT_LENGTH/8` bytes; it returns 0 even for a wrong

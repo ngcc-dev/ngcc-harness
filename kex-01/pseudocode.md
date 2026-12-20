@@ -65,10 +65,10 @@ revealed signal w — this is the claim that makes publishing w safe.
 
 **Key-reuse exposure.** Signal-based exchanges are the classic source of key-reuse /
 signal-leakage attacks (adaptively chosen ciphertexts reveal the signal's dependence on
-the long-term secret; spec §5.2.5). ADKEX blocks them structurally: the DKE public key
+the long-term secret; the spec's only key-reuse remark is §3.4). ADKEX blocks them structurally: the DKE public key
 that a party reuses is never used in a raw DKE session — the initiator's DKE key
 (M_1, sk_e) is **ephemeral**, generated fresh in pass 1 and erased, and the responder's
-static pk_B is only ever consumed inside `DKEM.Decaps`, which re-encapsulates and
+static sk_B is only ever used inside `DKEM.Decaps`, which re-encapsulates and
 compares the **full** ciphertext (tag included) before releasing the key, falling back to
 KDF(z ‖ c_2) on mismatch. So no adaptively chosen signal ever reaches a reused secret
 unfiltered.
@@ -197,8 +197,8 @@ Discrepancies and notes:
    (`KEX_AlgorithmInstance.c:32-42`, `*pka_len_bytes = *ska_len_bytes = *sta_len_bytes = 0`).
    This is exactly what the specification prescribes — ADKEX is a *unilateral*
    (KEMTLS-PDK) AKE and the spec has **no** `ADKEX.init_a` algorithm at all; Figure 1
-   states in words that A holds no long-term key, and Algorithms 18/20 take only pk_B
-   plus fresh randomness. The spec's answer to "what should the initiator's long-term key
+   states in words that A holds no long-term key, and Algorithms 18/20 take no key of A's own
+   (Algorithm 18: pk_B, ρ1, ρ3; Algorithm 20: m_b, st_A, pk_B). The spec's answer to "what should the initiator's long-term key
    be?" is: **the empty string ε.** The only wrinkle is a limitation of the ICCS metadata
    block, which has a single `pk_len`/`sk_len` pair: the library reports B's 800/1600
    through `kex_get_pk_len_bytes()`/`kex_get_sk_len_bytes()` while `kex_init_a` produces
@@ -214,8 +214,9 @@ Discrepancies and notes:
    (`DKE_geterrorA` with `DKE_CBD_ETA`), which is the only sensible reading, but the spec
    should state it.
 4. **(b) spec ambiguity — nonce continuation.** Algorithm 11 lines 4–5 and 13 share a
-   running `nonce`; the spec does not say the k-th call leaves nonce at 2k, but the
-   implementation does exactly that (`dkecpa.c`, `nonce` continues from the s_B/e_B loops
+   running `nonce`, but line 5 discards the nonce returned by the second `SampleSecret`
+   call (Algorithm 9 returns `s, nonce`), so read literally line 13 reuses nonce = k, the
+   XOF input of e_B[0]. The implementation instead leaves nonce at 2k (`dkecpa.c`, `nonce` continues from the s_B/e_B loops
    into `DKE_geterrorA(&e, coins, nonce++)`). Any re-implementation that restarts the
    nonce would fail to interoperate.
 5. **(informational) pk_B is recovered from sk_B in pass 2.** The ICCS `pass2_msg_b`

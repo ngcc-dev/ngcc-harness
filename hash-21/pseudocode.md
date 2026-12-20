@@ -77,7 +77,7 @@ IV*_j = rotl32(γ·(j+1) mod 2^32, j mod 32) XOR rotl32(η*, 7j mod 32)
 
 ### PRNG(V, K) — coupled NLSR generator (§3)
 ```
-S = (L^0..L^{µ-1}) <- (V || K) parsed as 16µ big-endian 32-bit words   # §3.3
+S = (L^0..L^{µ-1}) <- (V || K) parsed as 16µ big-endian 32-bit words   # code's map; §3.3 gives none
 for r = 0 .. 31: S = U_r(S)               # N_blank = 32 blank rounds
 for tau = 0,1,2,...:
     S = U_{32+tau}(S)

@@ -2,8 +2,8 @@
 
 Isogeny-based KEM in the POKÉ/PIKE line, built on the SQIsign codebase. The
 IND-CPA PKE is an ElGamal-style scheme over supersingular curves: key generation
-produces a secret isogeny `φ: E_0 → E_A` of degree `q(2^{a−2} − q)` (KLPT +
-ideal-to-isogeny), encryption pushes a random odd-degree isogeny `ψ` through
+produces a secret isogeny `φ: E_0 → E_A` of degree `q(2^{a−2} − q)` (GeneralizedRepresentInteger +
+EndomorphismToKernel, Algorithm 7), encryption pushes a random odd-degree isogeny `ψ` through
 both `E_0` and `E_A`, and the shared pad is derived from a **Tate pairing** value
 `tr(w_0^{η_D ζ_D})` in the D-torsion. Decryption recovers the pairing value by
 reconstructing a **(2,2)-isogeny chain in the theta model** from the transmitted
@@ -37,7 +37,7 @@ fed to it here.
 | shared secret | 32 | 32 | 64 | `PIKE_COMPRESSED_SHARED_SECRET_BYTES` |
 | claimed security | 128 (λ_q = 80) | 256 (λ_q = 128) | 512 (λ_q = 256) | bits |
 
-Sizes (bytes), specification Table 7.1 ("Compressed" columns, p. 54) vs the built
+Sizes (bytes), specification Table 7.1 ("Compressed" columns, p. 57) vs the built
 reference library (OBSERVED) — ct agrees, **pk and sk do not**:
 
 | instance | pk spec | pk impl | sk spec | sk impl | ct spec | ct impl | ss impl | match |
@@ -49,14 +49,15 @@ reference library (OBSERVED) — ct agrees, **pk and sk do not**:
 The submission's own `Test_Vectors/KAT_KEM_NGCC-*.txt` agree with the
 *implementation* (`PK_Len = 389 / SK_Len = 472 / CT_Len = 602` and
 `1198 / 1497 / 1746`), so it is spec Table 7.1 that is wrong, not the build.
-Table 1.1 (p. 7) repeats the wrong figure ("QIMEN-PIKE (NGCC-2): 595 B public key").
+Table 1.1 (p. 10) repeats the wrong figure ("QIMEN-PIKE (NGCC-2): 595 B public key").
 
 ## Pseudocode
 
 ### PKE.KeyGen (spec Algorithm 9)
 ```
  1  (q, E_A, (P'_A,Q'_A), (R'_A,S'_A), X'_A) <- CoreKeyGenIso(pp)
-      # KLPT: an ideal of norm q(2^{a-2} - q); IdealToIsogeny gives phi: E_0 -> E_A
+      # Alg. 7: theta <- GeneralizedRepresentInteger(q(2^{a-2}-q)C), K <- EndomorphismToKernel(theta-bar),
+      # OddIsogenyChain + two Isogeny22Chain give phi = [1/C] o psi o theta: E_0 -> E_A
       # with the images of the 2^a-, C- and D-torsion bases
  2  alpha2, beta2 <- (Z/2^{a-2}Z)^x ;  gamma <- (Z/CZ)^x ;  delta_D <- (Z/DZ)^x
  3  P_A, Q_A  <- [alpha2] P'_A, [beta2] Q'_A          # mask the 2^a-torsion

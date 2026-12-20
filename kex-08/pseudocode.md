@@ -125,7 +125,7 @@ For a full kernel representation `E` and a vector `(s_i) in [0, e_i]^n`,
 
 ```
 for each cycle position j = 1..r:
-    # forward direction: r isogenies from P_j
+    # forward direction: n isogenies (one per l_i) from P_j
     for i = 1..n:
         phi+_{j,i} has kernel < [M / l_i^{s_i}] phi+_{j,i-1} o ... o phi+_{j,0}(P_j) >
     # backward direction: from Q_{j+1}

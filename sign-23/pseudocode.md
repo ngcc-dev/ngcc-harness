@@ -161,7 +161,7 @@ sources plus `ntt/<qset>/ntt_ref.c`. Source read only — no build or binary was
   `params.h:346-352`: the older signature targets 1005/2155/4552 lay below the source-law
   entropy (Shannon floor ≈ 1115/2316/4866 B) and were replaced in the spec by 1183/2417/5001.
   Both are self-consistent in the version reviewed.
-- **Not verified (time box).** The rANS frequency-table construction (§2.5.10, Alg 27–33) vs
-  `rans.c`; the ApproxLog/ApproxExp coefficients (§2.5.8, Table 1, `(g,d,Q) = (2,13,62)`) vs
+- **Not verified (time box).** The rANS frequency-table construction (§2.5.10, Alg 30–33) vs
+  `rans.c`; the ApproxLog coefficients (§2.5.8, Table 1, `(g,d,Q) = (2,13,62)`) and ApproxExp coefficients (§2.5.9, Table 2) vs
   `approx_*_poly.h`; the NTT twiddle tables vs Alg 4/5 — only the derived scalars
   `ZETA`/`NINV`/`HH`/`DH_BITS` were read. KAT status (PASS ×3) is taken from RESULTS.md.

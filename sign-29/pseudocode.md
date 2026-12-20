@@ -9,7 +9,7 @@ checked by opening one random evaluation point of a degree-1 polynomial per
 repetition.
 
 Specification: `sign-29-spec.pdf` (23 pages), §2.2 (NSBC), §4.1 (subroutines,
-Algorithms 1–14), §4.2–4.4 (Algorithms 15–17), §5 (Table 2), §7.2 (Table 5).
+Algorithms 1–14), §4.2–4.4 (Algorithms 15–17), §5 (Table 2), §7.1 (Table 5).
 
 Hardness assumption (§2.2, Definition 1 / §6.1, Assumption 1). Given
 û = (u, u_{n−2}, u_{n−1}) ∈ F_{q^k}^n and v̂ = (v, v_{n−2}, v_{n−1}) ∈ F_{q^k}^n,
@@ -28,7 +28,7 @@ witness α, β is over the base field F_q = F_2.
 | q | 2 | 2 | 2 | base field |
 | k | 276 | 528 | 1044 | extension degree; |F_{q^k}| element = k bits ≈ 2λ |
 | n | 140 | 268 | 524 | vector length; spec requires n ≈ k/2 |
-| µ | 12 | 12 | 12 | tree depth, N = 2^µ |
+| µ | 12 | 12 | 12 | degree of the evaluation field F_{q^µ}; N = 2^µ, so µ = log N = tree depth |
 | N | 2^12 | 2^12 | 2^12 | leaves per GGM tree (parties) |
 | τ | 12 | 24 | 47 | repetitions |
 | Topen | 125 | 255 | 510 | max revealed nodes in a BAVC opening |
@@ -38,7 +38,7 @@ witness α, β is over the base field F_q = F_2.
 Soundness target (§5): choose N, τ, ω with `(2/N)^τ ≤ 1/2^{λ−ω}`; Topen is set
 so that ≈20% of openings fit.
 
-Sizes (bytes), specification (§7.2 Table 5) vs the built reference library:
+Sizes (bytes), specification (§7.1 Table 5) vs the built reference library:
 
 | instance | pk spec | pk impl | sk spec | sk impl | sig spec | sig impl | match |
 |---|---|---|---|---|---|---|---|

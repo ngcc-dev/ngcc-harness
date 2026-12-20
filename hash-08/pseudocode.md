@@ -10,7 +10,7 @@ the **capacity**, not the rate, which is what blocks length extension.
 Security is claimed in the ideal-permutation model.
 
 Specification: `hash-08-spec.pdf` (29 pages), §2 (Algorithm 1, §2.3–§2.6,
-Tables 1–5), claims in §3.3 / §4.1. English-language spec.
+Tables 1–4), Table 5 and claims in §3.3 / §4.1. English-language spec.
 
 ## Parameters
 
@@ -28,7 +28,7 @@ Tables 1–5), claims in §3.3 / §4.1. English-language spec.
 | claimed collision | 256 | 384 | 512 | h/2, classical (§4.1) |
 | claimed preimage | 512 | 768 | 1024 | h, classical |
 | claimed 2nd-preimage | 512 | 768 | 1024 | h, classical |
-| claimed quantum coll. | 171 | 256 | 341 | h/3 |
+| claimed quantum coll. | 170.7 | 256 | 341.3 | h/3 (Table 7) |
 | claimed quantum preimage | 256 | 384 | 512 | h/2 |
 
 Digest sizes, specification vs the built reference library:

@@ -35,8 +35,8 @@ Section 7.1 (security statements). English-language spec.
 
 The spec gives **no numeric collision/preimage bit-strength claim**. §7.1 states
 only: (1) provably no collisions between inputs of *different* lengths when the
-length difference is below `q ~ 2^127` (CHAMP-512) resp. `~ 2^255`
-(CHAMP-1024) — this follows from `det A = det B = 2` and `p` being a safe
+length difference is less than `2^255` (stated for the 256-bit prime; for
+CHAMP-512 the §5.2 argument gives `q = (p-1)/2 ~ 2^127`) — this follows from `det A = det B = 2` and `p` being a safe
 prime; (2) same-length collision resistance is *not* proved, only argued from
 "the actual girth is huge in most cases"; (3) first/last input bit is claimed
 unrecoverable with advantage over 1/2 for inputs of >= 1000 bits.

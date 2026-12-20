@@ -87,7 +87,7 @@ C'u_q <- DecodeFromByte(C''u_q)
 res_q <- floor(q/2^l * C'v_q + 1/2) - C'u_q^T s   mod q
 res_t <- C'v_t - (2 C'u_t)^T s                    mod t
 res   <- [ res_q*t*(t^-1 mod q) + res_t*q*(q^-1 mod t) ] mod tq
-µ'    <- Decode(res, n, κ, λ)     # REP majority vote, or BCH hard decision
+µ'    <- Decode(res, n, κ, λ)     # REP soft decision (μ_i = 1 iff S0 > S1), or BCH hard decision
 ```
 
 ### KEM.KeyGen / Encaps / Decaps — spec Algorithms 16, 17, 18
@@ -117,7 +117,7 @@ built here as eight instances. They differ only in the symmetric layer:
 
 | role | Lore-SHAKE | Lore-SM3 |
 |---|---|---|
-| XOF for `expandA` / `prf` (`symmetric.h`) | SHAKE128 stream (`fips202.c`), rate 168 | `sm3_xof128`, rate `SM3_XOF128_RATE` (`sm3_xof.c`) |
+| XOF for `expandA` / `prf` (`symmetric.h`) | SHAKE128 (rate 168) for `expandA` (`symmetric-shake.c:25,40`), SHAKE256 for `prf` (`:61`) | `sm3_xof128`, rate `SM3_XOF128_RATE` (`sm3_xof.c`) |
 | `H` (`hash_h`, `kem.c:32`) | **SHA3-256** | `sm3()` |
 | `G` (`hash_g`, `kem.c:46`) | SHAKE256, 64-byte output | `sm3_kdf()`, 64-byte output |
 | `KDF` (`kem.c:138,216,230`) | SHAKE256 | `sm3_kdf()` |
@@ -178,7 +178,8 @@ for all four levels.
 - **Discrepancy 3 — `H` is SHA3-256, not SHAKE256 (real but minor).** §3.5 says
   all of `H`, `G`, `KDF` are SHAKE256; `kem.c:32` uses `sha3_256`. `G` and `KDF`
   are SHAKE256 as written. No security impact, but the document does not
-  describe the deployed function.
+  describe the deployed function. Likewise `expandA` uses SHAKE128
+  (`symmetric-shake.c:25,40`), whereas §3.5 says it "uses SHAKE256/SM3".
 
 - **Discrepancy 4 — shared secret is 256 bits at every level.** `LORE_SYMBYTES`
   is fixed at 32 (`params.h:18`), so Lore-L3 and Lore-L4 claim 384- and 512-bit

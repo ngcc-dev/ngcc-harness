@@ -12,9 +12,9 @@ trapdoor.
 
 Specification: `sign-32-spec.pdf` (38 pages), §1.3 (Algorithms 1–5: InfSet,
 PrangeStep, Prange, Dec_Z, Dec_XY), §1.4 (overview, Figure 1), §1.5
-(Algorithms 6–8: KeyGen/Sign/Verify), §1.6 Table 1 (parameters).
-Document is in Chinese/English mixed typesetting; the algorithm boxes and
-Table 1 are in English.
+(Algorithms 6–8: KeyGen/Sign/Verify), §1.6 Table 1 (parameters), §4 Table 3 (actual sizes).
+Document is in English (the only CJK character is a full-width colon on
+p. 11).
 
 ## Parameters
 
@@ -30,17 +30,17 @@ Table 1 are in English.
 | l (seed) | 256 | 256 | 512 | master-seed bits (§1.5) |
 | claimed security | 160 cl. / 80 q. | 256 / 128 | 512 / 256 | bits (spec §1.6) |
 
-Sizes (bytes), specification Table 1 vs the built reference library. Table 1's
-public-key and signature columns are declared to be *information-entropy lower
-bounds*, not the submitted encoding:
+Sizes (bytes), specification §4 Table 3 ("Actual Storage Sizes", p. 35) vs the built reference library. §1.6 Table 1's
+public-key and signature columns (4.44 / 17.41 / 71.85 MB; 977 / 1934 / 3928 B) are
+*information-entropy lower bounds*, not the submitted encoding.
 
 | instance | pk spec | pk impl | sk spec | sk impl | sig spec | sig impl | match |
 |---|---|---|---|---|---|---|---|
-| UVW-128 | 4.44 MiB ≈ 4 660 278 | 5 897 612 | (40) | 40 | 977 | 1244 | **no** (+26.5 % / +267 B) |
-| UVW-256 | 17.41 MiB ≈ 18 258 700 | 23 040 012 | (40) | 40 | 1934 | 2444 | **no** |
-| UVW-512 | 71.85 MiB ≈ 75 336 000 | 95 160 012 | (72) | 72 | 3928 | 4956 | **no** |
+| UVW-128 | 5 897 612 | 5 897 612 | 40 | 40 | 1244 | 1244 | yes |
+| UVW-256 | 23 040 012 | 23 040 012 | 40 | 40 | 2444 | 2444 | yes |
+| UVW-512 | 95 160 012 | 95 160 012 | 72 | 72 | 4956 | 4956 | yes |
 
-The secret key is not tabulated in the spec, but §1.5 defines it as
+The secret key is tabulated in §4 Table 3 (40 / 40 / 72 B), and §1.5 defines it as
 (seed, nonce_x, nonce_y, nonce_z, nonce_d) = l/8 + 4·2 bytes = 40 / 40 / 72,
 which the library matches exactly.
 
@@ -174,17 +174,18 @@ Discrepancies:
   take the working parameters — including the verification weight w — from the
   supplied buffers rather than from compile-time constants. `uvw_verify` does
   `memcmp(&pk.param, &sign.param, …)` first, so a σ-only attack fails, but the
-  encoding is non-canonical versus §1.4/§1.5 (pk : R, σ = (e, r)) and it is the
-  reason the sizes below do not match the spec's.
-- **(a/size) Every pk and σ is ~26.5 % larger than the spec's Table 1.** The
+  encoding is non-canonical versus §1.4/§1.5 (pk : R, σ = (e, r)) and §4 Table 3's
+  sizes include these 12 bytes (5 897 612 = 12 + 4850·1216), although no section
+  specifies them.
+- **(b, encoding unspecified) pk and σ are ~26.5 % larger than the §1.6 Table 1
+  entropy bounds; §4 Table 3 lists exactly these sizes.** The
   code stores F3 vectors bit-sliced as two 64-bit-word planes (r0, r1), i.e.
   2 bits per trit with per-row 64-bit padding:
-  `pk = 12 + (n−k)·(1+⌈(k−1)/64⌉)·8·2`, `σ = 12 + λ/8 + (1+⌈(k−1)/64⌉)·8·2`
+  `pk = 12 + (n−k)·(1+⌊(k−1)/64⌋)·8·2`, `σ = 12 + λ/8 + (1+⌊(k−1)/64⌋)·8·2`
   (`pk_serialized_size`, `sn_serialized_size`, SIG_AlgorithmInstance.c:43-53).
-  Table 1 quotes the entropy bound k·(n−k)·log₂3 bits. Both statements can be
-  true, but the submitted artifact is 5.90 MB / 23.04 MB / 95.16 MB, not
-  4.44 / 17.41 / 71.85 MiB, and σ is 1244 / 2444 / 4956 B, not 977 / 1934 /
-  3928 B. No 5-trits-per-byte packing (as used inside `hash_to_vf3`) is applied
+  Table 1 quotes the entropy bound k·(n−k)·log₂3 bits. §4 Table 3 (p. 35) lists the
+  shipped sizes, 5 897 612 / 23 040 012 / 95 160 012 B and 1244 / 2444 / 4956 B,
+  which the library matches exactly. No 5-trits-per-byte packing (as used inside `hash_to_vf3`) is applied
   to the key or signature.
 - **(a, minor) `sig_verify` ignores `pk_len_bytes` and `sn_len_bytes`** and
   `deserialize_*` reads a fixed amount based on the header it just parsed, so a

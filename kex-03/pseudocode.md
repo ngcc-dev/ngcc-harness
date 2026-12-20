@@ -11,7 +11,7 @@ PolarLAC or ZEN for the KEM side and BiT for the signature side, at λ ∈ {128,
 giving the 25 submitted instances.
 
 Specification: `kex-03-spec.pdf` (39 pages). §3.1.1–3.1.4 Figures 1–4 (the four
-frameworks), §3.2 instantiations, §4.3/Table 1 (instance naming), §5.2 Tables 2–4
+frameworks), §3.2 instantiations, §3.2.3/Table 1 (instance naming), §5.2 Tables 2–4
 (PolarLAC / BiT / ZEN parameters), §6 Tables 6–8 (per-party bandwidth). English.
 
 ## Parameters
@@ -32,8 +32,10 @@ Backend primitives (spec Tables 2, 3, 4), bytes:
 Suite-level: session key `K_LEN = 2·|k_KEM|` (32 / 64 / 128 bytes), seed length
 `SEED_BYTES = 64` for every backend, `passes = 2` for every framework.
 
-Sizes (bytes) — spec (Tables 2/3/4 for pk/sk, Tables 6–8 `BW_I + BW_R` for the
-transcript) vs the built reference library. **All 25 rows match exactly**, so a single
+Sizes (bytes) — spec (Tables 2/3/4 for pk, Table 2 for the PolarLAC sk, Tables 6–8
+`BW_I + BW_R` for the transcript) vs the built reference library. Tables 3 and 4 give no
+BiT or ZEN secret-key size, so `sk` is spec-checked only in the four PolarLAC K2K rows
+(1, 9, 17, 18). **Every spec-stated value in all 25 rows matches exactly**, so a single
 `spec == impl` column is given; `st_A` is checked against the framework's own state
 definition (Figures 1–4) and also matches in every row.
 
@@ -120,7 +122,7 @@ backend headers; that was verified by diffing the PolarLAC and ZEN variants of e
 framework and by grepping every instance for the constructs discussed below.
 
 Agreements:
-- **Every size in the 25-row table above matches the specification**, including the
+- **Every spec-stated size in the 25-row table above matches the specification**, including the
   per-party bandwidths of Tables 6–8, the PolarLAC/ZEN/BiT public-key and ciphertext
   sizes of Tables 2–4, the state layouts of Figures 1–4, and `passes = 2` everywhere.
   This is the cleanest size agreement in the batch.

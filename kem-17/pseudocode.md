@@ -111,8 +111,10 @@ Decaps(dk, c):
 The spec states plainly that the API_PKC functions are used "solely for
 correctness verification and preliminary performance testing" and "will be
 replaced with cryptographically secure hash functions and XOFs" in later
-rounds. Concretely: XOF = KDF-SM3 (`pseudoXOF`), H = SM3-256, G and J = the
-SM3/HMAC-SM3 construction with 512/768/1024-bit output.
+rounds. Concretely: XOF = KDF-SM3 (`pseudoXOF`), H = SM3-256, G = the
+SM3/HMAC-SM3 construction (`pseudohash`, 512-bit output), J = SM3-256 over
+SM3(H(ek)‖σ) ‖ SM3(c) (`common/symmetric.c:80-99`); §3.1 names the primitives
+but does not say which of H, G, J uses which.
 
 ## Implementation vs specification
 

@@ -47,6 +47,7 @@ hash-11-3;Confirmed;runtime;32-bit byte counts give collisions between 4 GiB mes
 hash-11-4;Confirmed;runtime;Absorbed block count and length injection differ from the specification
 hash-11-5;Confirmed;review;The Garnet-768 starting state is computed with digest length 512 instead of 768
 hash-11-6;Confirmed;runtime;The optimized assembly for Garnet-512 at rates 512 to 896 drops the padding bit of byte-aligned messages
+hash-11-7;Confirmed;runtime;The additional implementation byte-reverses each message, so it matches no reference digest and ignores byte 0 at lengths that are a multiple of 16 bytes
 hash-12-1;Confirmed;runtime;Cross-profile 512-bit output relation
 hash-12-2;Confirmed;runtime;Final-block message bits control a branch, with a measurable timing dependence
 hash-12-3;Confirmed;runtime;The final block is not separated, so the digest and 64 hidden bits determine the digest of a rate-cancelling extension
@@ -150,6 +151,7 @@ kem-02-7;Confirmed;static;Four-way ECC loops overrun a 523-byte plaintext buffer
 kem-02-8;Confirmed;static;Amoeba's four-call SM3 expansion has only a 256-bit internal state
 kem-02-9;Confirmed;runtime;Failed allocations return an all-zero or public session key, or a public key pair
 kem-02-10;Confirmed;runtime;The KEM API ignores declared input lengths, and the supplier of a short input learns the byte after it
+kem-02-11;Confirmed;runtime;Parse shifts the third byte of each triple by 8 bits instead of 4, so the public polynomial is not uniform
 kem-03-1;Confirmed;review;Secret-dependent pivoting in the Gabidulin decoder
 kem-03-2;Confirmed;runtime;The rejection key does not bind the received ciphertext
 kem-03-3;Confirmed;runtime+static;Public support spaces reduce secret-key recovery to linear algebra
@@ -164,6 +166,7 @@ kem-04-4;Proof gap;runtime;The coded BAG-Piglet-128 parameters have a 2^-82.2 fa
 kem-04-5;Confirmed;runtime;Decapsulation ignores the ciphertext length and reads past a short buffer
 kem-04-6;Confirmed;review;The implemented key derivation is not the one Algorithm 2 specifies
 kem-04-7;Confirmed;runtime;A failed XOF allocation samples the secret key or the encryption coins from the public seed
+kem-04-8;Confirmed;runtime;A ciphertext computed from the public key makes decapsulation loop forever
 kem-05-1;Confirmed;runtime;The default library deterministically generates a public secret key
 kem-05-2;Confirmed;runtime;Same-key multi-instance decoding misses BIKE-MLThre-128 and -256 targets
 kem-05-3;Confirmed;runtime;Concurrent calls share one unlocked DRBG that each call reseeds through a zero state, exposing session keys and key pairs
@@ -369,6 +372,7 @@ kem-33-8;Confirmed;runtime;A failed hash leaves optimized QUBE-384 and -512 enca
 kem-33-9;Confirmed;runtime;Concurrent calls share the optimized PRNG context and PKE workspaces, leaving encapsulations that any eavesdropper decodes
 kem-33-10;Confirmed;runtime;Optimized QUBE-256, -384 and -512 send the end of the encapsulated message unmasked
 kem-33-11;Proof gap;runtime;With exact ties counted as failures, Propositions 4 and 5 no longer certify a failure rate below 2^-λ for QUBE-256, -384 and -512
+kem-33-12;Confirmed;runtime;The optimized KEM API ignores declared input lengths, and the supplier of a short public key learns the byte after it
 kem-34-1;Proof gap;runtime;Rudraksh2-128 has a 2^64-iteration generic search before oracle costs
 kem-34-2;Confirmed;runtime;Cortex-M4 uses an incompatible Minal decoder constant
 kem-34-3;Confirmed;runtime;KEM entry points ignore caller-declared buffer lengths
@@ -401,6 +405,7 @@ kem-37-4;Confirmed;runtime;A wrong Barrett constant drops positions from the Tri
 kem-37-5;Confirmed;runtime;The optimized TriQ-KEM-128 Reed–Muller decoder can return the farther codeword inside its decoding radius
 kem-37-6;Confirmed;runtime;Concurrent calls share the static PRNG context and PKE workspaces, giving two callers one key pair or another recipient the session key
 kem-37-7;Proof gap;runtime;With exact ties counted as failures, the Table 8 chain no longer certifies a CDFR below 2^-32 for TriQ-KEM-128
+kem-37-8;Confirmed;runtime;A failed allocation in key generation or encapsulation returns success with a key anyone can compute
 kem-38-1;Confirmed;static;UVW-512 derives its encryption pair from only 256 bits
 kem-38-2;Confirmed;runtime+static;UVW exposes a stable list-decoding failure oracle
 kem-38-3;Probable;review;Stateful timing reactions recover UVW-KEM-128 shared secrets
@@ -481,6 +486,9 @@ kex-03-17;Confirmed;runtime;Failed allocations in the embedded BiT signer leak t
 kex-03-18;Confirmed;runtime;With Clang, the embedded ZEN decapsulation loads the returned key from an address chosen by the validity bit
 kex-03-19;Probable;runtime;The embedded BiT signer's κ-bit mask seed lets stored handshake signatures be searched for the long-term key below every level
 kex-03-20;Lead;runtime;With a Z-shaped basis profile the primal attack puts the CreTAKE-512 ZEN keys below 512 bits
+kex-03-21;Probable;runtime;The embedded PolarLAC re-encryption loop makes static-key decapsulation time depend on the decrypted message
+kex-03-22;Confirmed;runtime;The embedded PolarLAC decoder indexes its LLR table with each decrypted coefficient
+kex-03-23;Confirmed;runtime;Failed XOF allocations in the embedded PolarLAC give a wrong long-term key or a silently failed session
 kex-04-1;Confirmed;runtime;DKEX-512 silently derives different keys in honest sessions
 kex-04-2;Confirmed;runtime;DKEX ignores input lengths before fixed-size reads
 kex-04-3;Confirmed;runtime+static;DKEX-512 authentication has only a 256-bit key-generation space
@@ -502,6 +510,7 @@ kex-05-11;Confirmed;runtime;Optimized LoomKEX-256 compression writes past a stac
 kex-05-12;Confirmed;runtime;A failed DRBG allocation in Loom's XOF wrapper exposes the long-term signing key
 kex-05-13;Confirmed;runtime;The KEX wrappers ignore message and key lengths and read past short inputs
 kex-05-14;Probable;runtime;The embedded Shuttle signer's λ-bit masking seed lets a passive observer recover identity keys below every Loom level
+kex-05-15;Confirmed;runtime;Failed noise-PRF allocations in the initiator's KEM key generation put a rank-one key in msg1
 kex-06-1;Confirmed;runtime+static;MAMBA-NIKE-384 and -512 use only 256 secret-seed bits
 kex-06-2;Confirmed;runtime;Static-key reconciliation allows active key recovery
 kex-06-3;Proof gap;static;Reconciliation leakage makes the passive-security bound vacuous
@@ -519,6 +528,7 @@ kex-08-4;Confirmed;runtime;Malformed peer keys terminate the honest party's proc
 kex-08-5;Confirmed;runtime;Malformed peer keys reveal static-exponent thresholds
 kex-08-6;Lead;review;Prime sizing assumes a superseded square-root isogeny cost
 kex-08-7;Confirmed;runtime;Concurrent key generations and derivations share the file-scope kernel-point workspace and abort
+kex-08-8;Confirmed;runtime;NIIKE-lv512 public keys and shared secrets encode uninitialised stack memory
 kex-09-1;Confirmed;runtime;Decapsulation re-expands its secret key with a variable-length sampler
 kex-09-2;Lead;runtime;FO re-encryption leaks the decrypted message through sampler timing
 kex-09-3;Confirmed;runtime;Role labels instead of identities permit a copied-key unknown-key-share
@@ -557,12 +567,15 @@ sign-03-3;Confirmed;review;The WOTS+C zero-bit test checks bits the encoding alr
 sign-03-4;Confirmed;runtime;CEDRUS+C-512s grinds the WOTS+C digest to digit sum 1566, not the specified 1565
 sign-03-5;Confirmed;runtime;The specified OTS verifier omits the zero-bit and digit-sum checks
 sign-03-6;Confirmed;runtime;The signature API ignores declared key lengths
+sign-03-7;Confirmed;runtime;At n > 32 a failed hash allocation yields a valid signature that allows grafting forgeries
+sign-03-8;Confirmed;runtime;Allocation failure in message hashing is ignored
 sign-04-1;Confirmed;runtime;The 160-bit WOTS implementation authenticates only 128 bits
 sign-04-2;Probable;runtime;FORC chain addresses are truncated to eight bits
 sign-04-3;Confirmed;review;Specified and implemented hash instantiations are incompatible
 sign-04-4;Confirmed;runtime;FORC accumulation gives below-target fresh-message forgeries
-sign-04-5;Confirmed;review;Allocation failure in message hashing is ignored
+sign-04-5;Confirmed;runtime;Allocation failure in message hashing is ignored
 sign-04-6;Confirmed;runtime;The signature API ignores declared key lengths
+sign-04-7;Confirmed;runtime;At n > 32 a failed hash allocation yields a valid signature that allows grafting forgeries
 sign-05-1;Confirmed;runtime;The final Fiat–Shamir challenge omits ã0, allowing public-key-only universal forgery
 sign-05-2;Confirmed;review;Signing indexes lookup tables with the secret key
 sign-05-3;Confirmed;static;The specified opening-rejection retry cannot make progress
@@ -682,6 +695,7 @@ sign-15-17;Confirmed;runtime;The secret sampler writes one coefficient past `s1`
 sign-15-18;Confirmed;review;ATLAS-512 expands its public matrix with 24-bit coefficients
 sign-15-19;Confirmed;runtime;Every signing call leaks the message buffer
 sign-15-20;Confirmed;runtime;Discarded pseudoXOF failures make the verifier reuse the previous digest and the signer reuse the previous mask
+sign-15-21;Confirmed;runtime;The norm check rejects z coefficients equal to −(γ1 − β1 − 1)
 sign-16-1;Proof gap;review;The stated hash requirement is too weak for the EUF-CMA target
 sign-16-2;Proof gap;review;Polynomial solutions of the relaxed Octarine-512 SIS estimates
 sign-16-3;Confirmed;runtime;A failed hash allocation leaves the previous digest in the verifier
@@ -689,11 +703,13 @@ sign-16-4;Confirmed;runtime;A failed mask-seed allocation makes signing reuse th
 sign-16-5;Confirmed;runtime;A failed key-derivation allocation makes key generation return the previous key pair
 sign-16-6;Confirmed;review;The challenge sign stream is requested with length 11 at every level instead of the specified ⌈τ/8⌉
 sign-16-7;Confirmed;runtime;The samplers apply the key-decoding map Dec_b to the XOF fields, which the specified D_A, D_y and D_s do not
+sign-16-8;Confirmed;runtime;The AVX2 5-bit packer writes one byte past the Octarine-256 commitment
 sign-17-1;Confirmed;runtime;The specified fixed-support challenge permits public-key forgeries in 2^39, 2^45, and 2^90
 sign-17-2;Confirmed;runtime;The specified high-bit wrap rejects honest signatures
 sign-17-3;Confirmed;runtime;A failed message digest leaves the previous digest in the verifier
 sign-17-4;Confirmed;runtime;A failed transcript allocation makes reference signing return success with an empty signature
 sign-17-5;Confirmed;runtime;A failed mask allocation makes signing reuse a mask polynomial and leaks most of s1
+sign-17-6;Confirmed;runtime;The OPSsig-128 AVX2 verifier applies a hint at a0 = 0 in the opposite direction
 sign-18-1;Confirmed;static;A fixed 512-bit message prehash caps forgery security at 256 bits
 sign-18-2;Confirmed;runtime;Signatures expose the hidden-algebra constraint subspace
 sign-18-3;Confirmed;review;Variable-time hidden-zone linear solving
@@ -782,6 +798,7 @@ sign-26-8;Confirmed;runtime;Every signature runs GMP's variable-time extended Eu
 sign-26-9;Proof gap;runtime;The verifier omits Algorithm 28's condition (a), so the special-soundness theorem does not cover it
 sign-26-10;Confirmed;runtime;Algorithm 28 picks the wrong kernel generator, so a verifier written from the specification rejects honest signatures
 sign-26-11;Confirmed;runtime;Honest signing dies with SIGFPE or never returns when the auxiliary degree is negative or too small
+sign-26-12;Confirmed;runtime;Concurrent verifications and signatures share the file-scope kernel-point array, so valid signatures are rejected
 sign-27-1;Confirmed;runtime;Malformed signatures or public keys abort or hang the verifier
 sign-27-2;Lead;review;Triangle prime sizing relies on the former square-root attack cost
 sign-27-3;Confirmed;static;A known signature transfers to a new message in about 2^(lambda/2) work

@@ -49,8 +49,9 @@ reached by padding. The implementation's actual key material is 32 bytes.
 `sk = header(16) ‖ z(32) ‖ pk(1024) ‖ XOF-pad(976)`,
 `ct = header(16) ‖ payload(N·QUANT_BITS/8 = 704) ‖ tag(32) ‖ XOF-pad(16)`
 (`polarkem_params.h`, `polarkem_ct.c:223-243`). The pad bytes are XOF output from
-the seed, i.e. carry no information. The spec's own §4.2 says pk = B_pk ∈ Z^{N×N},
-which for N = 512 could not be 1024 bytes under any encoding — Table 9 and §4.2
+the seed, i.e. carry no information. The spec's own §4.2 says pk = B_pk = O·B_red
+(an N×N basis, O ∈ O_N(ℝ)), and §6.1.1 sizes it at (N²/2)·⌈log2 q⌉ bits —
+229,376 bytes for N = 512, not 1024 — so Table 9 and §4.2/§6.1.1
 are already irreconcilable within the spec.
 
 ## Pseudocode (from the specification)
@@ -101,11 +102,14 @@ PolarSCDecode(y ∈ R^N, {F_ℓ}_{ℓ=0}^{L-1}):
 Frozen-set design (§4.5.1): per level ℓ compute the Bhattacharyya parameters
 {Z_i^{(ℓ)}} for the BMS channel matching the error distribution and freeze the
 N − K_ℓ indices with the largest Z; rate progression R_ℓ = 2^{−ℓ},
-K_ℓ = N/2^ℓ, with the top level a repetition code (K_L = 1). The Markdown spec
-(`polar_kem_specification.md` §3.1–§3.5) additionally describes a *multistage*
+K_ℓ = N/2^ℓ (so K_{L−1} = 32 for PolarKEM-128). The Markdown spec
+(`polar_kem_specification.md`) instead ends the chain in a top-level repetition code
+(K_L = 1, its §2.3 table) and (§3.1–§3.5) describes a *multistage*
 decoder that decodes level 0 first and passes hard decisions to level 1, and
 offers SC, SC-List (L_list = 8) and BP (I_max = 50) variants, recommending SC as
-"constant-time friendly"; the PDF specifies only the SC variant.
+"constant-time friendly"; the PDF specifies only the SC variant, though its §4.6.1 (p. 16)
+also describes level-by-level decoding in prose, from the finest level ℓ = L−1, which
+Algorithm 4 does not implement.
 
 **Algorithm 4 is not successive cancellation.** Each û_i is decided from y_i
 alone; there is no recursive f/g (min-sum or tanh) butterfly, no use of the

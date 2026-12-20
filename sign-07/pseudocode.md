@@ -30,7 +30,7 @@ Algorithms 2/3 §2.6; rejection sampling §2.7 + §3.1 Algorithms 4–6; paramet
 | N = ⌈τ/τ′⌉ | 6 | 15 | 20 | number of RejectSample iterations |
 | β | 32 = 2^5 | 128 = 2^7 | 32 = 2^5 | public-key compression base |
 | α | 2016 | 8064 | 4032 | hint / HighBits step, α \| 2(q−1) |
-| (d0, d1) | (0, 6) | (2, 6) | (2, 7) | low bits of z0 / z1 kept uncompressed |
+| (d0, d1) | (0, 6) | (2, 6) | (2, 7) | low bits of z0 / z1 kept uncompressed (implementation `params.h`; not in spec) |
 | entropy of c | 131.08 | 256.4 | 512.18 | bits, spec Table 3 |
 | repetition count M | 1.75 | 1.96 | 2.00 | spec Table 3 |
 | claimed security (C/Q) | 131.4/115.3 MLWE primal; 128.8/113.1 MSIS ∞ | 285.6/250.7; 267.5/234.8 | 518.9/455.5; 548.7/481.6 | spec Table 4, bits |
@@ -135,7 +135,7 @@ with `-fcommon` and a `patches/common/NTT.h` stand-in — see `RESULTS.md`):
 Agreements: **every** constant of spec Table 3 matches `params.h` for all three
 instances — `q` 32257/64513/64513, `n` 256/512/512, `(k,l)` (3,3)/(3,3)/(6,5),
 `eta` 1, `(a0,b0,B0)`, `(a1,b1,B1)`, `(a2,b2,B2)`, `(tau,taup)` (23,4)/(44,3)/(118,6),
-`alpha` 2016/8064/4032, and `d0/d1`. The spec's β = 32/128/32 is stored as its
+`alpha` 2016/8064/4032. `d0/d1` (0,6)/(2,6)/(2,7) are implementation-only: the spec defines no such compression parameters (its `d1` is the dimension ℓn, §2.7). The spec's β = 32/128/32 is stored as its
 **log**: `#define beta 5/7/5`, used as a shift (`ShiftLeftVector(t1, beta)`,
 `cs.c:83`) and as `1 << (beta-1)` in the verifier bound — consistent, not a
 mismatch. `N = ((tau + taup - 1)/taup)` (`conversion.h:6`) is exactly the spec's

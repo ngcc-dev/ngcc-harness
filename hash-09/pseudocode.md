@@ -3,7 +3,8 @@
 Sponge with **capacity feed-forward** ("Sponge-F"): after each permutation call
 the pre-permutation capacity is XORed back into the capacity, and the digest is
 truncated from the **capacity** of the final state. This raises preimage
-security from the classical c/2 to ≈ min{h, c − log2 l}, so the design can use
+security from the classical c/2 to ≈ h, and second-preimage security to
+≈ min{h, c − log2 l}, so the design can use
 c = h + 64 instead of c ≥ 2h. The primitive is a 16-round ChaCha-style ARX
 permutation on 2048 bits arranged as a 4 × 8 array of 64-bit words.
 

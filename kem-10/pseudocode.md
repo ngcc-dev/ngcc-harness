@@ -11,7 +11,7 @@ Specification: `kem-10-spec.pdf` (33 pages), §3 "Specifications" (Algorithms
 
 ## Parameters
 
-Spec Table 2 (p. 13). q = 2 for all instances.
+Spec Table 2 (p. 14). q = 2 for all instances.
 
 | parameter | Level-128 | Level-256 | Level-512 | meaning |
 |---|---|---|---|---|
@@ -88,8 +88,8 @@ pk, spec sks = ceil(mk/8) + 64. Classified below.
 1. parse sk = (sk', sigma), ct = (ct', salt)
 2. m <- PKE.Dec(sk', ct');  theta = G(pk, m, salt)
 3. ct'' <- PKE.Enc(pk, m; theta)
-4. if ct'' != ct':  K = H(pk, sigma, ct', salt)   // implicit rejection
-   else:            K = H(pk, m,     ct', salt)
+4. if ct'' != ct':  K = H(pk, sigma, ct'', salt)  // implicit rejection
+   else:            K = H(pk, m,     ct'', salt)  // spec hashes the re-encryption; the code hashes a re-serialization of the parsed ct'
 ```
 Hashes (spec §3.1): G and H are the NGCC `pseudohash` construction (SM3 +
 HMAC-SM3), 64-byte output; the seed expander is the NGCC one, 64-byte seed;
@@ -110,7 +110,7 @@ Agreements:
 - The FO transform is present and complete: `cmultiurag_decaps`
   (`src/kem.c`) re-encrypts and compares, and selects sigma vs m in
   constant time (OR-accumulator + XOR-select, no branch on the comparison).
-- Hash inputs match Algorithms 8/9 byte for byte: `G_in = pk || m || salt`,
+- Hash inputs match Algorithm 8 and the accept branch of Algorithm 9 byte for byte (on the reject branch Alg. 9 line 4 hashes the re-encryption ct̄, the code a re-serialization of the parsed ct'): `G_in = pk || m || salt`,
   `H_in = pk || m || U || V || salt`, with the same buffer used on the reject
   path (only `m` replaced by sigma), so pk and ct are bound as the proof needs.
 

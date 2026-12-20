@@ -90,7 +90,8 @@ Label(BW_d, g, m):                                      # Algorithm 3
   v_j <- f_{2tau - wH(j)}(u_j) in Z[i]
   for l = 1..k-1:  v <- (w_1, w_1 + phi*w_2, w_3, w_3 + phi*w_4, ...), phi = 1+i
   return [v] mod 2^tau
-  (RBW_128: same, then multiply by phi — Appendix A)
+  (RBW_128, Appendix A Alg. 14: m padded to tau*d - (d/4)(k+1) bits, |u_j| = 2tau - wH(j) - 1,
+   v_j <- f_{2tau - wH(j) - 1}(u_j), same butterfly layers, return phi * ([v] mod 2^tau))
 
 MsgDec(D): invert the row-major layout, scale by g/q, run BDD, Delabel.
 BDD(t, BW_d):                                           # Algorithm 6

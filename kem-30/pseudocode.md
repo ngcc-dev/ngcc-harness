@@ -77,7 +77,7 @@ Enc(pk, m; seed):
   m̂      <- PolarEnc(m) ∈ {0,1}^n
   r, e1  <- RejSamp(T, Ψ_σ; seed) ;  e2 <- Samp(Ψ_σ; seed)
   c1     <- A^t·r + e1 ∈ R_q^k
-  c2'    <- b^t·r + e2 + q̄·m̂ ∈ R_q                              // q̄ = round(q/2) = 129
+  c2'    <- b^t·r + e2 + q̄·m̂ ∈ R_q                              // q̄ = ⌊q/2⌋ = 128 (§2.1); the code's RATIO is 129
   c2     <- Compr_d(c2') ∈ Z_{2^d}^n                            // Alg. 3: round(x·2^d/q) mod 2^d
   return c = (c1, c2)
 
@@ -169,7 +169,7 @@ Agreements:
   instances: k = 2 (`RL_KEM_K`), n = 256/256/512/1024/1024 (`RL_KEM_N`),
   q = 257 ×4 and 769 for 512* (`RL_KEM_Q`), l_v = n (`RL_KEM_Lv`),
   d2 = 3 for Light and 4 elsewhere (`D_C2_BITS`), l_m/8 = 16/16/32/64/64
-  (`MESSAGE_LEN_BYTES`), q̄ = 129 (`RATIO`).
+  (`MESSAGE_LEN_BYTES`).
 - The Table 2 spectral thresholds match, stored squared:
   `RL_KEM_T` = 576, 900 (written `30*30`), 1296, 1849, 4096 = T0² for
   T0 = 24, 30, 36, 43, 64. The implementation uses **T0**, the measured
@@ -186,6 +186,9 @@ Agreements:
   giving pk = 16 + k(n+1) = 530 at n = 256, exactly Table 3.
 
 Discrepancies / notes:
+- **(a) message scale q̄.** Spec §2.1 defines q̄ = ⌊q/2⌋ (128 at q = 257), the
+  factor in Algorithm 9 line 6; the implementation's `RATIO` is 129 = ⌈q/2⌉, so
+  the encoded message term differs from the spec's by one per set bit.
 - **(b) the hash backend is a build-time switch, and the spec's §5 choice is not
   what "BIT_USE_SHAKE" defaults to in all trees.** `symmetric.c` and
   `random_fips.h` select between SHAKE (via `fips202.c`) and SM3 (via
@@ -199,9 +202,10 @@ Discrepancies / notes:
   for cross-reference, not rediscovered.
 - **(b) specification gap — the information set and the LLR table are not
   derivable from the spec.** §2.4/§4.1 say the polar code is "uniquely
-  determined by l_v and I" but never print I, and §6 describes e_vir
-  qualitatively (spherical, memoryless, larger magnitude) without giving the
-  standard deviation actually chosen or the quantisation used for the LLRs. The
+  determined by l_v and I" but never print I, and §6.2 defines e_vir
+  only implicitly — FFT(e_vir) is an i.i.d. complex Gaussian concentrated on the
+  radius-T² hypersphere, T from Table 2 — with no explicit standard deviation and
+  no quantisation for the LLRs. The
   implementation's `data_pos_sorted[]` and `llr_table[]` are therefore
   unverifiable against the document: an independent implementer could not
   reproduce this scheme's ciphertexts. I could not verify these two tables.

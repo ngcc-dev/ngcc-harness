@@ -39,7 +39,7 @@ Sizes (bytes), specification (Table 2) vs the built reference library:
 | COMPASS-SIG-384 | 5792 | 5792 | 3136 | 3136 | 7344 | 7344 | yes |
 | COMPASS-SIG-512 | 7648 | 7648 | 4608 | 4608 | 9024 | 9024 | yes |
 
-All eight size claims reproduce exactly. Note that the 512 public-key size 7648
+All twelve size claims (pk, sk, sig for each of the four sets) reproduce exactly. Note that the 512 public-key size 7648
 is only reachable with d = 6 (32 + 7·512·17/8), not with the d = 5 printed in
 Table 1 — Table 1 and Table 2 of the spec contradict each other and the
 implementation follows Table 2.

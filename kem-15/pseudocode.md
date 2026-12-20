@@ -154,8 +154,10 @@ Discrepancies:
   i.e. 32 / 32 / 64, matching the observed ss. Reasonable but undocumented.
 - **(c) equivalent.** `hash_h`/`hash_g` are instantiated differently per level
   (SM3-256 + pseudohash-512 at 128/256; pseudohash-512 + pseudohash-1024 at
-  512) so that H and G outputs scale with lambda; §1.1 fixes no
-  instantiation, and §4.2.3 offers a separate FIPS-202 variant
+  512) so that H and G outputs scale with lambda; the spec fixes the
+  primitives (§1.5, p. 13: H = sm3hash at Flit128/256 and pseudohash at
+  Flit512, G = pseudohash, PRF/KDF = pseudoXOF), which the code follows, but
+  gives no output lengths; §4.2.3 offers a separate FIPS-202 variant
   (SHA-256 / SHA-512 / SHAKE-256) that is not the tree built here; that
   variant's code defines H and G as `sha3_256` and `sha3_512`
   (`FLIT_FIPS202_REF128/symmetric.h:21-22`).

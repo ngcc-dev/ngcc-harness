@@ -13,8 +13,8 @@ Specification: `sign-09-spec.pdf` (27 pages), §3 "Specification Description"
 
 ## Parameters
 
-Field `F_q = F_2[x]/(x^8+x^4+x^3+x+1)`, `q = 2^r = 256`, `r = 8`; multi-byte
-counters fed to the hash are little-endian (§3.4).
+Field `F_q = F_2[x]/(x^8+x^4+x^3+x+1)`, `q = 2^r = 256`, `r = 8`; numeric
+values longer than two bytes fed to the hash are little-endian (§3.4).
 
 | parameter | DOVE128 | DOVE256 | DOVE512 | meaning |
 |---|---|---|---|---|
@@ -41,7 +41,7 @@ Sizes (bytes), specification (Table 2, p. 10) vs the built reference library:
 | dove_pkc_skc_512 | 5,062,192 | 5062192 | 72 | 72 | 648 | 648 | yes |
 
 All 12 sizes agree exactly. §3.4's formulae
-`pk = pk_seed_bytes + m*o(o+1)/2`, `sk = sk_seed_bytes`, `sig = n + salt_bytes`
+`pk = pk_seed_bytes + m*o(o+1)/2`, `sk = sk_seed_bytes` (with `sig = n + salt_bytes`, implied by σ = (s, salt) but not stated in §3.4)
 reproduce the pkc_skc rows.
 
 ## Pseudocode
@@ -113,7 +113,7 @@ SM3(x, L)       = KDF-SM3 counter mode (auxfunc.c:482 pseudoXOF):
 SM3(x ‖ ctr, L) = pseudoXOF(x ‖ LE16(ctr), L)   (auxfunc.c:26)
 ```
 The XOF's internal block counter is 32-bit big-endian while the DOVE-level index
-(`k`, `l+i`, `ctr`) is 2-byte little-endian per §3.4. No domain-separation tag
+(`k`, `l+i`, `ctr`) is 2-byte little-endian in the code (`auxfunc.c:26`); §3.4 fixes no index width. No domain-separation tag
 exists between the five call sites; separation rests only on input shape and on
 the `k` vs `l+i` index range.
 

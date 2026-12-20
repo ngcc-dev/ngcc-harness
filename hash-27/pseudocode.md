@@ -22,14 +22,14 @@ Specification: `hash-27-spec.pdf` (45 pages), §2.2–2.4 (algorithm), §3.2
 | rounds | 40 | 40 | 40 | §2.4, "40 iterations" |
 | S-box | 4-bit bijection, 640/round | idem | idem | §2.4.1 |
 | λ matrix | 10 × 10 binary, 4 copies | idem | idem | §2.4.2 |
-| ψ | P_w^(i) + ≪₃₂ m_i per row | idem | idem | §2.4.3, Table 2 |
+| ψ | P_w^(i) + ⋘₃₂ m_i per row | idem | idem | §2.4.3, Table 2 |
 | round constants | RC₀..RC₃₉, 32 bits each | idem | idem | Table 3 |
 | squeeze blocks ⌈ℓ/r⌉ | 1 | 1 | 2 | 1024 > 512 |
 | collision (classical) | 2²⁵⁶ | 2³⁸⁴ | 2⁵¹² | Table 6 |
 | preimage / 2nd-preimage | 2⁵¹² | 2⁷⁶⁸ | 2¹⁰²⁴ | Table 6 |
 | preimage (quantum) | 2²⁵⁶ | 2³⁸⁴ | 2⁵¹² | §4 (Grover) |
 
-Round margin: the spec's own best attacks (§4.3, Table) reach only **5 rounds**
+Round margin: the spec's own best attacks (§4.3, Table 8) reach only **5 rounds**
 (preimage on all three variants at 2⁵⁰⁸/2⁷⁶⁴/2¹⁰²⁰, collision on Vedak-1024 at
 2⁵¹⁰) against a 40-round permutation, and §3.2.3 shows the linear layer reaches
 full diffusion in 5 rounds and cannot in 4.
@@ -176,8 +176,8 @@ Verified:
 Discrepancies:
 
 1. **(a) Rotation direction in ψ contradicts the specification's notation.**
-   §2.4.3 writes the blockwise 32-bit rotation as `≪₃₂ m_i`, and §2.1 defines
-   `≪` (U+226A) as "left cyclic shift by m bits" — the second table entry, for
+   §2.4.3 writes the blockwise 32-bit rotation as `⋘₃₂ m_i`, and §2.1 defines
+   `⋘` as "left cyclic shift by m bits" — the second table entry, for
    the blockwise variant, reuses the *same glyph* and says only "blockwise
    32-bit cyclic shift by m bits" without restating the direction. The
    reference implementation performs a **right** rotation:
@@ -185,11 +185,10 @@ Discrepancies:
    with `shift = RHO[i]*4` equal to `m_i`. Since `rotr(x,m) = rotl(x,32−m)`, the
    two readings agree only for `m_i ∈ {0, 16}` — rows 3, 5 and 0. For the other
    **seven** rows (m = 4, 12, 28, 20, 12, 20, 4) an implementer following the
-   spec's left-shift notation builds a different permutation and fails the KATs.
+   spec's left-rotation notation builds a different permutation and fails the KATs.
    The magnitudes in Table 2 match the code exactly, so this is purely a
    direction/notation defect, but it makes §2.4.3 unimplementable as written.
-   (Note the same glyph-collision pattern as hash-26.)
-2. **(b) `≪₃₂` is never formally defined.** §2.1 gives a one-line gloss and
+2. **(b) `⋘₃₂` is never formally defined.** §2.1 gives a one-line gloss and
    §2.4.3/§3.2.3 give no formula, so even the "blockwise" granularity (each
    32-bit half rotated independently, as the code does, rather than the 64-bit
    word rotated by m) has to be inferred.

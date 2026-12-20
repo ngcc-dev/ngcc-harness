@@ -20,7 +20,7 @@ Specification: `sign-18-spec.pdf` (56 pages), §2 (protocol), Algorithms 1–5, 
 | k | 2 | 5 | 7 | 8 | local copies per main zone |
 | N | 200 | 968 | 1800 | 2312 | public input dim, `N = 32dk + 8` |
 | M | 104 | 488 | 904 | 1160 | public output dim, `M = 16dk + 8` |
-| l_j | 2 | 2 | 2 | 2 | hidden local algebra matrix dim |
+| l_j | 2 | 2 | 2 | 2 | hidden local algebra matrix dim (impl value; not listed in spec) |
 | µ_red | 49 | 81 | 114 | 146 | reduction parameter (spec Table 2) |
 | κ_sk = κ_pk = λ_salt | 128 | 256 | 384 | 512 | bits (16/32/48/64 B) |
 | \|I_res\| | 5952 | 29864 | 55776 | 71712 | residual coefficient positions |

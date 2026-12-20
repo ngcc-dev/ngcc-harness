@@ -17,7 +17,7 @@ signal/reconciliation §2.2.1 (Algorithms 2–3), parameters §2.5 Table 1, size
 
 ## Parameters
 
-Spec Table 1 (p. 21).
+Spec Table 1 (p. 22).
 
 | parameter | DKEM-128 | DKEM-256 | DKEM-512 | meaning |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@ Sizes (bytes), spec Table 2 (p. 30) vs the built reference library:
 | DKEM-256 | 1568 | 1568 | 3136 | 3136 | 1600 | 1600 | 32 | 32 | yes |
 | DKEM-512 | 3392 | 3392 | 6784 | 6784 | 3136 | 3136 | 64 | 64 | yes |
 
-Every size matches, and each is reproduced by the spec's own formulas:
+Every size matches, and each is reproduced by these formulas (ours; the spec states no size formulas):
 pk = k·n·⌈log2 q⌉/8 + n/8, sk = k·n·⌈log2 q⌉/8 + pk + n/8,
 ct = k·n·d/8 + n·l/8 + n/8.
 
@@ -49,7 +49,7 @@ ct = k·n·d/8 + n·l/8 + n/8.
 ```
 Sig:  for i in 0..n-1:  w[i] = the unique w in {0..2^l-1} with f[i]-b[i] mod q in I_w
 Rec:  for i in 0..n-1: ss[i] = (f[i] - w[i]*L mod q) mod 2
-      I_0 = (-L/2 .. L/2],  I_w = I_0 + wL,  L = (q-1)/2^l
+      I_0 = [-L/2 .. L/2] (L+1 values),  I_w = (wL-L/2 .. wL+L/2] mod q (w >= 1),  L = (q-1)/2^l
 ```
 b is a fresh uniform bit per coefficient; Lemma 2.1 shows the extracted bit is
 unbiased even given w.
@@ -74,7 +74,7 @@ unbiased even given w.
 10. uB' = Compress(uB, dB)
 11-12. kB = NTT^-1(uAbar o sBbar)
 13-15. r <- XOF(r||nonce; 2*eta*n); eB <- SampleBinomialPoly(r); kB = kB + eB
-16. kB = 2 * kB                               // randomized doubling
+16. kB = 2 * kB                               // doubling (with b in Sig: §3.2.1's "randomized doubling")
 17. w  = Sig(kB, b)
 18. c  = (uB' || w)
 19. ss = Rec(kB, w)
@@ -86,7 +86,7 @@ unbiased even given w.
 6.   ss = Rec(kA, w)
 ```
 There is no decoder and no failure symbol at the DKE layer: Rec always returns
-n bits. Correctness holds iff every coefficient of kA - kB is even and within
+n bits. Correctness holds if every coefficient of kA - kB is even and within
 the tolerance of Lemma 3.1; otherwise the derived ss differs and the CCA layer's
 re-encapsulation check fires (failure probabilities in Table 1 above).
 
@@ -142,7 +142,7 @@ Agreements:
   `get_random_number(&drng_algorithm, ...)`, i.e. the seeded NGCC DRNG.
   `randombytes.c` / `randombytes_sys.c` (getrandom(2)) are compiled out by
   `-DDKE_RANDOM=0` and not linked.
-- `DKE_poly_scale2` implements the randomized doubling of Algorithm 11 line 16,
+- `DKE_poly_scale2` implements the doubling of Algorithm 11 line 16,
   and `DKE_derive_ss` = apply_signal (subtract wL, centre) then mod 2, i.e.
   Algorithm 3.
 - Sig follows Algorithm 2 line 3: `DKE_rand_to_poly` (`dke_utils.c:72-81`)

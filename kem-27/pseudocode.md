@@ -3,7 +3,7 @@
 NTRU-style lattice KEM: an IND-CPA PKE (h = g·f⁻¹ with f ≡ 1 mod 2, ciphertext
 c = h·r + e, decryption by c·f mod ±q mod 2) over the non-power-of-two cyclotomic
 ring R_q = Z_q[X]/(X^n − X^{n/2} + 1), whose security the spec reduces to the
-R-NTRU_η and R-LWE_η problems. IND-CCA2 is obtained by a variant of the FO_AC
+R-NTRU_η and R-LWE2_η problems. IND-CCA2 is obtained by a variant of the FO_AC
 transform the submission calls **FOAC′** — an explicit-rejection FO in which the
 message is split into m1‖m2, m2 carries r masked by F(m1), and re-encryption plus
 an m1 equality check gate the shared secret. Symmetric primitives are the ICCS
@@ -61,10 +61,10 @@ return (pk, sk')
 
 ### CPAPKE.Enc(pk, m; r) — Algorithm 9
 ```
-r      := CBD1(r_[1..n/4-1])                       // r <-$ ψ_1^n      (Algorithm 3)
+r      := CBD1(r_[1..n/4-1])                       // r <-$ ψ_1^n      (Algorithm 3; sic: Alg. 9 line 1 omits r_0, CBD1 takes n/4 bytes)
 r_hat  := NTT(r)
 e      := CBD1'( m ‖ r_[n/4 .. 3n/8-1] )           // e := CBD1'(m, r'), Algorithm 4:
-                                                   //   message bits bias the error poly
+                                                   //   e mod 2 = m (message bits fix the support of e)
 e_hat  := NTT(e)
 h_hat  := Decode_q(pk)
 c_hat  := h_hat·r_hat + e_hat                      // c := h·r + e
@@ -152,7 +152,8 @@ Discrepancies / notes:
 
 Not verified: the NTT constants in `src/ntt.c` (zetas table, Montgomery constants
 for the X^n − X^{n/2} + 1 ring with base-degree d = 3 for NTRE-128 and d = 4 for NTRE-256/512) were not checked against
-any spec statement — the spec does not specify an NTT, only the ring. The DFR
+any spec statement — the spec defines the NTT only abstractly (§1.1), although pk, sk′ and c are
+Encode_q of NTT-domain vectors (Algorithms 8–9), so the wire format depends on it. The DFR
 analysis of §2.3 and the security estimates of Table 2 were not re-derived. The
 library was not executed; KAT conformance is reported in
 `kem-27/security_findings.md` and `RESULTS.md`.

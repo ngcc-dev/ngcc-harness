@@ -7,7 +7,7 @@ Isogeny-based signature on supersingular curves over Fp², p = c·2^f − 1. A
 recovers the commitment curve Ecom as a component of the split codomain. The
 "triangle" is the (E0, Epk, Ecom) diagram of Figure 4 (§4.1). Hardness: the
 supersingular endomorphism-ring / Deuring problem; security is argued in the
-hint-assisted weak-HVZK + FSwA framework (§6).
+hint-assisted weak-HVZK + Fiat–Shamir-with-hints framework (§6).
 
 Specification: `sign-27-spec.pdf` (63 pages), §4 (Algorithms 4.1–4.3),
 §7.2 (parameter sets, Table 8), §7.3 (sizes, Table 9).
@@ -68,7 +68,7 @@ Icom <- RandomIdealGivenNorm(Dmix, True);  Icom <- RandomEquivalentPrimeIdeal(Ic
 // challenge:
 (c1, c2) <- hash(Epk || msg || Ecom)            // c1 prime, c1 ≡ 3 mod 4; |ci| = λ/2 bits
 // response:
-I_rsp^(1) <- Isk · Icom
+I_rsp^(1) <- conj(Isk) · Icom
 I_rsp     <- EquivalentSpecialIdeal(I_rsp^(1), c1, c2)   // norm q with q ≡ c2 (mod c1)
 q     <- n(I_rsp)
 ersp  <- ceil(log2 q)
@@ -98,7 +98,7 @@ return (F1 = Ecom) or (F2 = Ecom)
 ```
 hash_to_challenge_prime_with_pk_j(j(Epk), j(Ecom), msg):
   absorb enc(j(Epk)) || enc(j(Ecom)) || msg into incremental SHAKE256
-  squeeze one block, split into two λ/2-bit candidates
+  repeatedly squeeze a block split into two λ/2-bit candidates, until one qualifies
   c1 <- the first candidate that is ≡ 3 (mod 4) and passes 40 Miller-Rabin rounds
   c2 <- the other half of the same SHAKE256 block
 ```

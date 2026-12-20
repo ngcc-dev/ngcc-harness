@@ -11,7 +11,7 @@ instead of by re-encryption. Security rests on NTRU and Ring-LWE over
 R = Z_q[X]/(X^n − X^{n/2} + 1).
 
 Specification: `kem-28-spec.pdf` (48 pages, English), §2.2 (Algorithms 1–10),
-§3.3 (the OAEP† transform, Figs. 2 and 4), parameters in §3.5 Table 1, sizes in
+§3.3 (the OAEP† transform, Figs. 2 and 4), parameters in §2.3 Table 1 (p. 15), sizes in
 Table 4.
 
 ## Parameters
@@ -26,7 +26,7 @@ Table 4.
 | plen = ⌈log2 q⌉·n/8 | 1053 | 2430 | 4860 | serialised polynomial bytes |
 | (d, L3, L2) | (3, 3, 2) | (2, 4, 2) | (3, 3, 4) | NTT layer configuration |
 | correctness error | 2^−159 | 2^−978 | 2^−652 | spec's DFR |
-| claimed security | ≥128 cl / ≥80 qu | ≥256 / ≥128 | ≥512 / ≥256 | bits (Table 1; Table 2 gives 144/138, 273/254, 512/468) |
+| claimed security | ≥128 cl / ≥80 qu | ≥256 / ≥128 | ≥512 / ≥256 | bits (Table 1; Table 5 gives 141/135, 262/246, 512/468, the minimum of Table 2's NTRU and Ring-LWE estimates) |
 
 Sizes (bytes), specification (Table 4) vs the built reference library:
 
@@ -209,5 +209,5 @@ Discrepancies:
 Not verified: the NTT/InvNTT layer configuration (d, L3, L2) of Table 1 against
 `ntt.c`; the `EncodePoly13/15` bit-packing routines (Alg. 11–14) beyond
 confirming `POLYBYTES` = ⌈log2 q⌉·n/8; the correctness-error and lattice-estimator
-numbers of §3.4/§5.3. The library was not executed; KAT conformance is reported
+numbers of §3.4/§4.4 (Table 2). The library was not executed; KAT conformance is reported
 in `kem-28/security_findings.md` and `RESULTS.md`.

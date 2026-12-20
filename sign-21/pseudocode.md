@@ -69,7 +69,7 @@ H := RSD.SampleMatrix(seed_pk); e := RSD.SampleNoise(seed_sk); y := H·e; pk := 
 (com, decom, (c_i)_{i in [1,τ)}, u, V) := VOLE.Commit(r, iv, µ, s)     # §4.3.3
    # BAVC.Commit expands r into one interleaved pcGGM tree with L = Σ_α N_α leaves (§4.4.1);
    # per instance α: (u_α, V_α) := VOLE.ConvertToVOLE(seeds_α, iv) (§4.3.6);
-   # u := u_0, c_α := u ⊕ u_α; V := [V_0 | ... | V_{τ-1}]     (rows = ℓvole, cols = λ)
+   # u := u_0, c_α := u ⊕ u_α; V := [V_0 | ... | V_{τ-1}]     (rows = ℓvole, cols = Σn_α = λ−wgrind)
 V := [V, 0, ..., 0]                              # pad λ-wgrind -> λ columns
 chall_1 := FSHash_1(com, (c_i))                  # §4.9.5, XOF(0x09 ‖ · ; 5λ+64)
 ũ := VOLEHash(chall_1, u);  Ṽ := VOLEHash(chall_1, V)          # §4.7.1 SoftSpoken check
@@ -136,7 +136,8 @@ Agreements:
 - `rsd_sample_noise` (`rsd.c:31-45`) matches §4.5.2 (little-endian `IntToBits(i;120)` IV,
   tweak 0, bitwise `mod ℓbs`); the grinding/rejection loop (`voleith_impl.c:356-381`)
   matches §4.2.2 lines 22-30; `t1 = (λ−wgrind) mod τ`, `k1 = ⌊(λ−wgrind)/τ⌋+1`,
-  `L = t1·2^k1 + t0·2^k0` (`instances.c:33-36`) match §4.1/§5.3.
+  `L = t1·2^k1 + t0·2^k0` (`instances.c:33-36`) match §4.1's L = Σ N_α; the spec states no t1/k1 formula, and §5.3's band variable
+  k_0 = ⌈(λ−wgrind)/τ⌉ is the larger depth (the code's k1 when τ ∤ λ−wgrind).
 
 Discrepancies:
 - **(b) spec inconsistency, ℓvole.** The spec gives three different values for the VOLE

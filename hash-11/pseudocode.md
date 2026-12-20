@@ -229,7 +229,8 @@ still not the specified serialization; for r = 640/768/896/1024 and for
 Garnet-1024a it covers only four of the five to eight rate cells. Either way
 the specification and the code define different functions. (The spec sentence
 is terse, so a reader could argue ambiguity, but `I_r` is defined explicitly
-two paragraphs earlier and does not admit replication.)
+in the same paragraph, just before the absorbing update (p. 9), and does not
+admit replication.)
 
 ### Discrepancy 3 (missing reference implementation): `Garnet_1024_DM4x4`
 
@@ -239,8 +240,9 @@ two KAT files directly: of 4097 common message lengths they agree for
 `Msg_Len = 0 … 511` and differ for **all 3585** lengths from 512 bits upward.
 Since `Garnet_1024.c` has rate 896 (so lengths 0..895 all take the same code
 path), the divergence at exactly 512 bits shows the `DM4x4` variant uses a
-512-bit rate — a parameter set that appears in neither Table 3 nor the
-`README.txt` build recipes. The only code for it in the tree is
+512-bit rate — a parameter set given neither in the spec (Table 3 lists only
+round counts; Garnet-1024a appears only with r = 896, in §2.1 counter_6 and
+§2.6) nor in the `README.txt` build recipes. The only code for it in the tree is
 `Optimized_Implementation/Garnet_1024_DM/Garnet_1024.S` (x86-64 assembly).
 Consequently the `Garnet_1024_DM4x4` label is built from the same C sources as
 `Garnet_1024` and MISMATCHes its KAT from length 512 on (already recorded in
@@ -279,7 +281,8 @@ fourth variant.
 ### Not verified
 
 - Starting states, recomputed with the code's round function: counters 0–4
-  (t0 = 512) and Garnet-1024a (t0 = 1024) match Sect. 2.3; Garnet-768 matches
+  (t0 = 512) and Garnet-1024a (t0 = 1024) match §2.3 (counter_0, p. 5) and
+  Appendix A (counter_1–6, pp. 34–37); Garnet-768 matches
   only with t0 = 512 (b). With t0 = 768 none of its 16 state words match.
 - The `gf128_mul_alpha_aa_*` helpers' field-reduction polynomials were read but
   not exercised against test vectors.

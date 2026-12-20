@@ -8,7 +8,7 @@ lattice code* ("B2-Minal") that packs 4 message bits into 2 Z_q coefficients,
 so the message space is µ = 2n bits and n can be as small as 64.
 
 Specification: `kem-34-spec.pdf` (33 pages), section 1.1–1.4 (Algorithms 1–15,
-parameters Table 1, sizes Table 2).
+parameters Table 1; sizes in §2.2 Table 2).
 
 ## Parameters
 
@@ -76,7 +76,8 @@ PKE.Encrypt(pk, m; seed_r):                          # Alg.11
   return PolyToBytes_p(u) || PolyToBytes_t(v)
 ```
 Encode (Alg. 6/8): for i = 0..µ/4−1, (c[i], c[i+n/2]) = G2·(m[4i..4i+3]) where
-G2 = [[⌊q/4⌉, β],[β, ⌊q/4⌉]] on the inner 2 bits plus ⌊q/2⌉·(outer 2 bits).
+G2 = [⌊q/2⌉·I_2 | G1], G1 = [[⌊q/4⌉, β],[β, ⌊q/4⌉]], i.e.
+(c[i], c[i+n/2]) = ⌊q/2⌉·(m[4i], m[4i+1]) + G1·(m[4i+2], m[4i+3]).
 
 ### Decaps — spec Alg. 15, calling Alg. 12 (PKE.Decrypt)
 ```

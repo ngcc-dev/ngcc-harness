@@ -7,7 +7,7 @@ modular FO transform with **implicit rejection**, variant `U^{≠⊥}_m` (the ci
 *not* an input to the encapsulation-time key derivation).
 
 Specification: `kem-22-spec.pdf` (49 pages), §4 "Algorithm Description", Algorithm 1;
-parameters in Table 2 (p. 17); security in §5.1.
+parameters in Table 2 (p. 19); security in §5.1.
 
 ## Parameters
 
@@ -38,7 +38,7 @@ The submitted `Test_Vectors/KAT_KEM_Mithril-*.txt` carry the same lengths
 
 ## Pseudocode
 
-Spec Algorithm 1 (p. 18). `[k−ℓ:k−1]` selects the ℓ most significant x-coefficients of
+Spec Algorithm 1 (p. 20). `[k−ℓ:k−1]` selects the ℓ most significant x-coefficients of
 a ring element, read in descending x-degree order.
 
 ### PKE.KeyGen / KEM.KeyGen
@@ -90,7 +90,7 @@ KEM.Decaps(sk, c):
  5  ss = (c == c') ? ss' : ss_bar                # constant time
 ```
 
-### Hashing / domain separation (spec §4, "Hashing", p. 19-20)
+### Hashing / domain separation (spec §4, "Hashing", pp. 21-22)
 ```
 encode(label, outlen, X_1..X_nf) =
       "ARCANE-Mithril-v1"          (17 bytes)
@@ -141,8 +141,8 @@ directories are byte-identical except for `parameters.h`.
   (`hash_domain.h:rrlwr_domain_encode_xof`): prefix `"AMX1"` (4 bytes), a numeric
   label id (1 = public/A, 2 = secret/s) instead of the string labels `XOF_A`/`XOF_S`
   that the header defines but never uses, `λ` (u16 LE), `k`, `outlen` (u16 LE),
-  1-byte seed length, seed, then a coefficient index and a lane byte. The spec
-  gives this compact `AMX1` encoding on p. 20 with the same fields in the same
+  1-byte seed length, seed, then a polynomial (stream) index byte and a lane byte. The spec
+  gives this compact `AMX1` encoding on p. 22 with the same fields in the same
   order (id 1 for XOF_A, id 2 for XOF_S). It is domain-separated from F/G/H by the
   different prefix, and it is the encoding the shipped KATs were generated with.
 - **Observation (c) — instance naming.** `kem.h:27` defaults
@@ -151,7 +151,7 @@ directories are byte-identical except for `parameters.h`.
   `KAT_KEM_Mithril-<level>.txt`. The candidate's own build therefore writes files
   under a name that does not match its own submitted vectors. Cosmetic.
 - **Not verified:** the claimed failure probabilities and Core-SVP estimates (spec
-  §5.1.4 ships the lattice-estimator script; not rerun), and the correctness of the
+  Appendix A.1 ships the lattice-estimator script; not rerun), and the correctness of the
   `ring_mul_Awin_*` lazy-accumulator arithmetic beyond the fact that it reproduces
   the KATs.
 

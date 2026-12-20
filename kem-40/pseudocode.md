@@ -36,8 +36,13 @@ Sizes (bytes), specification (Table 4) vs the built reference library:
 | yuanyang-1024 | 1568 | 1568 | — | 3168 | 1344 | 1344 | 32 | yes |
 | yuanyang-2048 | 3328 | 3328 | — | 6528 | 2880 | 2880 | 64 | yes |
 
-pk and ct reproduce §6's formulas B⌈log2(q)·d/8⌉/B and B⌈log2(q/k+2)·d/(8k)⌉/B + λ/8
-exactly. The spec gives **no secret-key size**; the implementation's
+§6 prints |pk| = ⌈B·log2 q⌉·d/8/B and |ct| = ⌈B·log2(q/k+2)⌉·d/(8k)/B + λ/8, naming
+B = 4 only for the 256-bit set. As printed these do not reproduce Table 4: the ct
+formula gives 229/360/768 bytes, whereas Table 4's 656/1344/2880 equal
+⌈B·log2(q/k+2)⌉·d/(8B) + λ/8 with B = 1/4/1 (d/(8k) is a misprint); pk 1568 and 3328
+match B = 4 and B = 1, but 736 at d = 512 needs B ≥ 2 (B = 1 gives 768). The
+implementation's pk and ct sizes equal Table 4. The spec gives **no secret-key
+size**; the implementation's
 sk = f ‖ f2^-1 ‖ H_pk ‖ K' ‖ pk = 3d/2 + 2·(λ/8) + |pk| matches all three
 observed values.
 
@@ -61,7 +66,7 @@ h      = f^{-1} g mod q
 f2^-1  = inverse of f in R_2                     # Newton iteration mod 2
 K'     <- U({0,1}^lambda)                        # implicit-rejection fallback key
 H_pk   = Hash_pk(pk)
-pk = h ;  sk = (f, f2^-1, H_pk, K', pk)
+pk = h ;  sk = (K', sk' = (f, g, f2^-1), pk, H_pk)   # spec; impl stores f ‖ f2^-1 ‖ H_pk ‖ K' ‖ pk (no g)
 ```
 
 ### Encrypt (Algorithm 3) and Encapsulate (Algorithm 8)
@@ -78,7 +83,7 @@ Encrypt(h, rho, msg):
   m     = (msg', 0, ..., 0)  in Z_2[X]/(X^{d/2}+1)
   s <-$ (D_{R,sigma_s}; rho) ,  e <-$ (D_{R,sigma_e}; rho)
   cbar  = (h*s + e + m*p^{-1}) mod q             # p^{-1} = (q+1)(1 - X^{d/2})/2
-  c     = Compress(cbar),  Compress(x) = floor((x - 1 + k mod 2)/k)
+  c     = Compress(cbar),  Compress(x) = round((x - 1 + k mod 2)/k)
   u     = F(msg') XOR msg
   return (c, u)
 ```

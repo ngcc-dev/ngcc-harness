@@ -107,7 +107,8 @@ accepts with probability 1.
 ```
 
 Hash / expansion structure (spec §6.3.2): one fixed-width `Hash` for the transcript chain
-(`Hash = SM3-256` at L1, the SM3/HMAC-SM3 cascade `pseudohash-512/1024` at L3/L5) plus
+(`Hash = SM3-256` at NGCC-128, `pseudohash-512/1024` at NGCC-256/512; the spec only names
+these suites in Table 2, and the SM3/HMAC-SM3 cascade is `auxfunc.c`'s construction) plus
 `derive_expand_bytes`/`pseudoXOF` keyed by the seven domain labels
 `SIG<n>:{H,e,commitment,intercheck,polyres,mask,open}`. Merkle nodes use the same `Hash`.
 
@@ -147,7 +148,7 @@ including `mh||pk||root` for α_com (`FS_COMMITMENT_INPUT_BYTES = HASH_DIGEST_LE
   42:41 at N_VC = 1568, 13:12 at N_VC = 5208 and 4:3 at N_VC = 19824, so the favoured slots are
   about 0.5%, 3.3% and 21% above uniform (the 6064 favoured slots of Sigurd-512) and the others
   1.9%, 4.6% and 9.3% below; the `% 6` bias is ≲2^-14. Not obviously exploitable, but
-  they mean the challenge/witness distributions are not exactly uniform as §6.3.1 claims.
+  they mean the challenge/witness distributions are not exactly uniform, as Alg. 4.1 and §8.1 assume (§6.3.1 itself only specifies `rnd_i mod B`).
 - **Not verified (time-boxed ~20 min):** the arithmetic of `Interactive_Check_Raw_*`,
   `PolyDef_Raw`, `ProverPolynomialResponse_Final_Raw` and `VerifierCheck_Raw` was not traced
   against Algorithms 5.2/5.3 coefficient by coefficient; the tower-field reduction polynomials

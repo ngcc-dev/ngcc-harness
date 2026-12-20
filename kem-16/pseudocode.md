@@ -1,7 +1,7 @@
 # kem-16 HARE — algorithm summary
 
 HARE is an HQC-style code-based KEM: an IND-CPA PKE over the quasi-cyclic ring
-R = F2[x]/(x^n − 1) whose hardness is quasi-cyclic syndrome decoding (2-QCSD),
+R = F2[x]/(x^n − 1) whose hardness rests on 2-DQCSD-P (keys) and 3-DUQCSD-PT (ciphertexts),
 lifted to IND-CCA2 by the Fujisaki–Okamoto transform in the HHK form with
 implicit rejection and a salt. Its three deltas from HQC are (i) *asymmetric*
 error weights (w, w_r for the key and r-vectors, a larger w_e for e),
@@ -11,8 +11,8 @@ within a threshold α, so the outer RS code can use erasure decoding), and
 (iii) ciphertext compression with a KR covering code [51,41] of radius 2
 applied to the first l2 bits of v.
 
-Specification: `kem-16-spec.pdf` (22 pages, v1.5), §3 (Algorithms 1–8: syndrome
-table decoding, RM Decode′, PKE.Keygen/Encrypt/Decrypt = Alg. 3–5,
+Specification: `kem-16-spec.pdf` (22 pages, v1.5), §2.2 (Algorithm 1: syndrome
+table decoding), §3 (Algorithms 2–8: RM Decode′, PKE.Keygen/Encrypt/Decrypt = Alg. 3–5,
 KEM.Keygen/Encaps/Decaps = Alg. 6–8), §4 Tables 2–3 (parameters and sizes).
 
 ## Parameters
@@ -82,8 +82,8 @@ Sizes (bytes), specification Table 3 vs the built reference library:
 ```
 `C1` = RS(n1,k) ∘ duplicated RM(n2); `C1.Decode` runs RM `Decode′` (Alg. 2)
 which returns ⊥ (an erasure) when the two nearest codewords differ in distance
-by less than α, and then an RS decoder that corrects g errors and h erasures
-whenever 2g + h ≤ n1 − k.
+by at most α (it decodes only when d2 − d1 > α), and then an RS decoder that corrects g errors and h erasures
+whenever 2g + h ≤ n1 − k/8 (the RS dimension is k/8 byte symbols).
 
 ### KEM.Keygen / Encaps / Decaps (spec Algorithms 6–8, FO with implicit rejection)
 ```

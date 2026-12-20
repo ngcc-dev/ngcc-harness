@@ -65,6 +65,8 @@ return A
 
 KeyExp(K, i):   # per sub-block: S-box on the FIRST ROW only, then a word
                 # transposition (Table 5), then a per-word rotation (Table 6);
+                # (MoFang-768/1024: the first, chaining-value sub-block is only
+                #  transposed, Alg. 4 lines 1-5)
                 # finally  K_last[0][0] ^= RC[i]     (RC = hex digits of pi)
 ```
 
@@ -76,7 +78,7 @@ for i = 1..s-1:  I = CF(I, M_i)
 I = CF(I XOR 1, M_s)             # MDP permutation before the LAST block
 CF(h, M)  =  MoFang-BC_M(h) XOR h                        # Davies-Meyer
           # (b) Sect. 2.3.1 (p. 5) writes BC-DM as BC_h(m) XOR m (MMO); Algorithm 5,
-          # Sect. 2.4.4 and Sect. 6.1 key the cipher with the message, as here
+          # Sect. 2.4.4 and Sect. 6.2 key the cipher with the message, as here
 T = MSB_min(ℓ,256 or 512)(I)
 # XOF extension (ℓ > 256):
 for i = 1..floor(ℓ/256):

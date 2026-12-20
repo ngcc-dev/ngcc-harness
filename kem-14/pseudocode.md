@@ -2,8 +2,8 @@
 
 NTRU-style KEM ("dual" in the sense that security rests on *both* the NTRU
 assumption for h = g/f and Ring-LWE for the ciphertext). The message is first
-mapped into a **scaled double-E8 lattice code** (two interleaved copies of the
-E8 Reed–Muller [8,4] code, one per half of the ring), so decryption is a
+mapped into a **scaled double-E8 lattice code** (each [8,4] E8 Reed–Muller
+codeword u repeated as (u,u), the copy n/2 coefficients later), so decryption is a
 minimum-distance decode rather than a coefficient-wise rounding; the ciphertext
 is then compressed from modulus q to q2. IND-CCA comes from the
 `FO^{not-perp}_{ID(pk),m}` transform of [DHK+21] — implicit rejection with the
@@ -29,7 +29,7 @@ Spec Table 1 (p. 6). B_k = centred binomial with parameter k.
 | claimed level | 128 | 192 | 256 | 384 | 512 | 128 | 256 |
 
 Sizes (bytes), spec Table 2 vs the built reference library. Table 2 has no
-secret-key column; the "sk spec" entries below are derived from Fig. 2's
+secret-key column; the "sk impl" entries below follow Fig. 2's
 sk = (sk', pk, s) and the code's own packing widths.
 
 | instance | pk spec | pk impl | sk impl | ct spec | ct impl | ss impl | match |

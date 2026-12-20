@@ -6,14 +6,14 @@ vector — s₂ is recovered deterministically at signing time), with power-of-t
 moduli q = 2^QBITS, p = 2^PBITS so that no NTT is used (Toom-Cook/Karatsuba
 instead). The structure otherwise follows Dilithium (§2.2): compressed public
 key via `decompose_keygen`, hint vector h, two rejection-sampling predicates.
-Claimed EUF-CMA and SUF-CMA in the (Q)ROM from MLWR + SelfTargetMSIS.
+Claimed EUF-CMA and SUF-CMA in the (Q)ROM from MLWR + SelfTargetMSIS + MSIS (MSIS for strong unforgeability, Theorem 3.1).
 
 Specification: `sign-15-spec.pdf` (61 pages), §2.2 (Algorithms 1–3), §2.3
-(Algorithms 4–7), §2.7 (sizes, Table 3), §4.1 (Table 2), §4.7 (NGCC API).
+(Algorithms 4–7), §2.7 (sizes, Table 3), §2.6 (Table 2), §4.7 (NGCC API).
 
 ## Parameters
 
-Spec Table 2 (§4.1); Λ is the spec's own quantum claim.
+Spec Table 2 (§2.6, p. 22); Λ is the spec's own quantum claim.
 
 | parameter | ATLAS-128 | ATLAS-192 | ATLAS-256 | ATLAS-512 | meaning |
 |---|---|---|---|---|---|
@@ -40,7 +40,7 @@ Sizes (bytes), specification (Table 1 / Table 3 formulae) vs the built library:
 The declared lengths all match. **But `sig_sign` writes only `sig spec` bytes
 while *reporting* `sig spec + |M|`** — see discrepancy 1.
 
-Spec formulae (§2.7, Table 3), all reproduced for 128/192/256:
+Spec formulae (§2.7; Table 3's σ row is the 512-level form), all reproduced for 128/192/256:
 `|pk| = (n/8)·k·(⌈log p⌉ − pkdrop + 1) + 32`,
 `|sk| = 112 + (n/8)·(l·6 + pkdrop·k)`,
 `|σ| = (n/8)·l·log(2γ₁) + ω + k + n/8 + 8`.
@@ -139,8 +139,8 @@ Discrepancies:
    finding: `security_findings.md` reports OVERFLOW on all four instances,
    2137 > 2081, 3421 > 3365, 4712 > 4656, 10137 > 10081; the excess is exactly
    the 56-byte KAT message, `KAT_SIG.c:56`).**
-   *What the spec says.* §2.2 and Algorithm 2 line 27 define the signature as
-   `σ = (z, h, c)`; §2.7.2 and Table 3 give its size as
+   *What the spec says.* §2.2 and Algorithm 2 line 26 define the signature as
+   `σ = (z, h, c)`; §2.7.2 gives its 128/192/256-level size as
    `(n/8)·l·log(2γ₁) + ω + k + n/8 + 8` bytes, and Table 1 fixes the four
    values 2081 / 3365 / 4656 / 10081. Separately, §4.7 ("NGCC API
    Implementation") states that `sig_sign` "outputs a signed message `sm`,
@@ -167,8 +167,8 @@ Discrepancies:
    κ = 69 for ATLAS-192; `src/lwrdsa192/params.h:68` sets `#define KAPPA 64U`
    with the in-source comment *"KAPPA should be 69 not 64, due to limitation in
    the implementation, we are temperorily using 64"*. The challenge space
-   C(n,κ)·2^κ is therefore smaller than the set the §3.3 security estimate is
-   computed over. All other ATLAS-192 constants match. `challenge()` reads its
+   C(n,κ)·2^κ is therefore ≈2^188.2 instead of ≈2^192.6 at κ = 69 (n = 128),
+   below the 2^192 that the §2.6 κ criterion requires. All other ATLAS-192 constants match. `challenge()` reads its
    position bytes from one 136-byte `pseudoXOF` output and, when that is used
    up, repeats the same call and restarts at position 0
    (`SIG_lwrdsa192.c:138-149`); sign-15-3 records that this happens in nearly
@@ -182,7 +182,7 @@ Discrepancies:
    `sig[OMEGA+i] > OMEGA+K+N/8+8` makes the decoder read past the end of the
    signature buffer. (Dilithium's reference `unpack_sig` returns an error for
    exactly these cases.) Consequence: malformed-signature memory unsafety and
-   loss of the canonical-encoding property the SUF-CMA claim of §1.1/§3.4
+   loss of the canonical-encoding property the SUF-CMA claim of §3.2 (Theorem 3.1, p. 25)
    depends on.
 4. **(a) real deviation — `sig_verify` reads past the signature.** After a
    successful check it executes `for(i=0;i<m_len_bytes;++i) m[i] =

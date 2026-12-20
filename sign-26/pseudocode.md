@@ -44,7 +44,7 @@ pk and sig agree at every level. **Every secret key size disagrees with the spec
 (Epk, γ, Isk1, Isk2, Ppk, Qpk, Upk, Vpk) <- DoublePath(0)      // Alg. 24
    // γ ∈ O0 of norm 2^{2e1}·3^{2e2}; two equivalent isogenies
    // φsk1: E0 -> Epk of degree 2^{2e1} and φsk2: E0 -> Epk of degree 3^{2e2},
-   // with Isk1·Isk2 = γO0
+   // with Isk1·conj(Isk2) = γO0
 (Ũpk, Ṽpk) <- TorsionofBasis(Epk, 3, e2)                       // deterministic basis
 Msk1 <- ChangeofBasis(Ũpk, Ṽpk, Upk, Vpk, 3, e2)
 sk <- (Epk, Ppk, Qpk, γ, Isk1, Msk1)        // §4.3 bullet list: 6 components
@@ -65,11 +65,12 @@ do
   // Challenge (§4.4.2)
   chl <- HASH(pk || j(Ecom) || msg)              // chl ∈ Z_{D_chl}
   // Response (§4.4.3)
-  I'chl <- KerToIdeal(a0, a1)   where (a0,b0) = Msk1·(1,chl)^T mod D_chl
+  I'chl <- KerToIdeal(⟨[a0]U0 + [b0]V0⟩)   where (a0,b0) = Msk1·(1,chl)^T mod D_chl
+                                                 // Alg. 27 l.7 prints KerToIdeal(a0, a1)
   Ichl  <- [Isk1]_* I'chl
   I     <- Icom · Isk1 · Ichl · γ̄ / n(Isk1)
   (found, Irsp) <- RandomEquivalentIdeal3(I)     // Alg. 18; fail prob < 2^-18
-while (not found)                                // <- FS with ABORTS
+while (not found)                                // <- FS with ABORTS; Alg. 27 l.11 prints "while(found=1)"
 Mᾱ  such that ε(ᾱrsp)(P0,Q0) = (P0,Q0)·Mᾱ
 drsp <- n(Irsp);  nrsp <- v2(drsp);  qrsp <- drsp / 2^nrsp
 qaux <- 2^ersp − qrsp;  v <- (qaux ≡ 0 mod 3) ? 1 : 0;  e'rsp <- ersp + v
@@ -94,7 +95,7 @@ Echl <- ThreeIsogenyChain(Epk, Ũpk + [chl]Ṽpk, ∅)
 K3 <- generator of Echl[3] ∩ ker(φ̂chl)
 if nrsp != 0:  strip the even part with TwoIsogenyChainSmall(...,nrsp) -> E'chl,K3',P'chl,Q'chl
 else:          E'chl <- Echl, K3' <- K3, ...
-(P'aux,Q'aux) <- [2^{nrsp+n1}](P̃aux,Q̃aux);  (P̃'chl,Q̃'chl) <- [−2^{n1}](P̃chl,Q̃chl)
+(P'aux,Q'aux) <- [2^{nrsp+n1}](P̃aux,Q̃aux);  (P'chl,Q'chl) <- [−2^{n1}](P'chl,Q'chl)
 E1, E2, {K3'} <- 2X2IsogenyChain( (P'aux,P'chl), (Q'aux,Q'chl), e'rsp − nrsp, {(K3',O)} )
    // the (2^{e'rsp−nrsp}, 2^{e'rsp−nrsp})-isogeny Φ: Eaux × E'chl -> E'com × F'
 chl' <- HASH(pk || j(E1) || msg)
@@ -107,7 +108,8 @@ Condition (a) — ker(φ̂rsp ∘ φchl) must not contain Epk[3], equivalently
 `HASH(pk || j(Ecom) || msg) -> Z_{D_chl}` is the only Fiat–Shamir hash
 (Alg. 27 line 5, Alg. 28 line 21). The spec fixes the input ordering but does
 **not** give a byte-level encoding for it, nor a domain separator, nor an XOF
-name; the ICCS build substitutes `src/iccs/xof_iccs.c` (a pseudo-XOF over
+name (§5.1(4) only requires grinding: HASH iterates a standard hash
+⌈2^λ/3^{e2}⌉ times); the ICCS build substitutes `src/iccs/xof_iccs.c` (a pseudo-XOF over
 `auxfunc.c`) for SHAKE. That is a spec gap, not an implementation deviation.
 
 ## Implementation vs specification

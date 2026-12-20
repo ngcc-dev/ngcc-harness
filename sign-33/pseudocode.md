@@ -73,7 +73,7 @@ VDOOCentPoly_Inversion(F, y):                            # Alg. 2
 9  S <- Affine(S,a) ;  T <- Affine(T,b)
 10 F <- VDOOCentPoly(params)
 11 P <- S ∘ F ∘ T
-12 pk = P ;  sk = (invS, a, invT, b, F)
+12 pk = P ;  sk = (invS, a, invT, b, F)     # Alg. 3 l.12 returns (invS, a, invT, b); F is listed only in its Ensure line
 ```
 
 ### Sign (spec Algorithm 4)
@@ -155,7 +155,8 @@ Discrepancies:
   the forbidden monomials merely zeroed (`generate_central_map` →
   `set_zero_forbidden_terms`), whereas §4.7 sizes F by its *structurally
   non-zero* coefficients only (diagonal layer Σ(v_i(v_i+1)/2 + v_i) plus two
-  UOV layers ≈ 290 326 field elements ≈ 145 163 B at level 128). Note the
+  UOV layers = 456 752 field elements = 228 376 B at level 128, or 240 314 B with
+  S and T's m(m+1) + n(n+1) entries). Note the
   spec's Table 1 does not agree with its own §4.7 formula either, so the
   spec side is internally inconsistent; the concrete fact is that the library
   reports 342 790 / 4 388 307 / 20 474 382 against 226.7 / 3529.0 / 15882.9 KB.

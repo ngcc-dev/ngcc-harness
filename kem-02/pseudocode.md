@@ -2,7 +2,7 @@
 
 RLWE-based KEM over the general cyclotomic ring `R_q = Z_q[X]/(X^{kn} - X^{kn/2} + 1)`
 (m = 2^s·3^t, n = φ(m) = m/3). Hardness: non-dual Ring-LWE (spec Def. 2.1). An
-IND-CPA PKE (§1.3) is lifted to an IND-CCA2 KEM by the `FO^{⊥}_{ID(pk),m}` transform
+IND-CPA PKE (§1.3) is lifted to an IND-CCA2 KEM by the `FO^{⊥̸}_{ID(pk),m}` (implicit-rejection) transform
 of [10] (§1.4). Message/shared-secret length is fixed at 512 bits for all five sets;
 a concatenated MSB + shortened-extended-Hamming code (§2.3.2) drives the DFR down.
 Nussbaumer's trick maps `R_q ≅ A_q[X]/(X^k - Y)` with `A_q = Z_q[Y]/(Y^n - Y^{n/2}+1)`
@@ -85,7 +85,7 @@ Decaps(sk=(ŝ, pk, z), ct):
 Sub-blocks: `NussNTT` (Alg. 1) = Nuss then n-point NTT per coefficient; `InvNussNTT`
 (Alg. 2); `NussMul` â∘b̂ (Alg. 3) = per-slot schoolbook mul mod (q, X^k−Y); `Sampler`
 ψ_η (Alg. 4) samples CBD β_η over Z[X]/(X^{km/2}+1) then reduces mod Φ_km. Hash/XOF/
-PRF/KDF are all instantiated with SM3 (§1.4); `ID: PK → {0,1}^512` is only required to
+PRF are instantiated with SM3 (§1.4; the KDF's instantiation is not stated); `ID: PK → {0,1}^512` is only required to
 have "sufficient min-entropy" — the spec does not define it concretely.
 
 ## Implementation vs specification
@@ -113,9 +113,9 @@ Discrepancies:
   COMPARE` (confirmed) in `security_findings.md`.
 - **(a) real deviation — explicit rejection / decryption-failure oracle.**
   `cpapke.c:444` returns −1 when `decode_ECC` reports a *detected* double error, and
-  `ccakem.c:60-62` propagates that as `return -1` **before** any key is derived. §1.4
-  and §2.3.2 say such a ciphertext is rejected, but the FO^⊥ transform demands the
-  rejection be *implicit* (`KDF(z, ct)`). The implementation therefore distinguishes
+  `ccakem.c:60-62` propagates that as `return -1` **before** any key is derived. §2.3.2
+  says decryption of such a ciphertext is explicitly rejected, but the FO^⊥̸ transform
+  of §1.4 demands the rejection be *implicit* (`KDF(z, ct)`). The implementation therefore distinguishes
   "ECC-undecodable" from "re-encryption mismatch" to the caller. Filed as kem-02-6 in
   `report.md`.
 - **(a) real deviation — KeyGen seeds.** Algorithm 5 line 1 samples ρ and σ
@@ -141,5 +141,5 @@ Discrepancies:
   inline` copy used for the NGCC build (see RESULTS.md:135).
 
 Not verified within the time box: the `zetas.c` root tables, the exact radix-2/radix-3
-butterfly schedule against §2.2.2 Eqs. (1)–(3), and the `syndrome_map`/`A_trunc`
+butterfly schedule against §1.3 Eqs. (1)–(3) and §2.2.2 Eqs. (15)–(16), and the `syndrome_map`/`A_trunc`
 tables of the shortened extended Hamming code.

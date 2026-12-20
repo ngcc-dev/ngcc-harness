@@ -20,9 +20,10 @@ OBSERVED reports `passes=2` for all four instances — **agrees**.
 
 ## Code-based machinery (from the companion TriQ-KEM spec; see `kem-37/pseudocode.md`)
 
-The KEX spec **does not restate** any of this — §III-B/§IV explicitly defer to the
-companion TriQ-KEM document, so everything below is cross-referenced from kem-37,
-not from `kex-09-spec.pdf`.
+The KEX spec restates only n, n1, n2, k and the weights (Table 1), the DFR/ISD figures
+(Table 4) and the G_KEM encapsulation/decapsulation steps (§III-B); for the code family,
+decoder and bounded-density rule §III-B/§IV defer to the companion TriQ-KEM document, so
+those parts below are cross-referenced from kem-37, not from `kex-09-spec.pdf`.
 
 * Family: HQC-style **2-quasi-cyclic** codes over `R = F2[X]/(X^n − 1)`, `n` a
   primitive prime. Block structure: `pk = (seed(h), s = x + h·y)`, one block of
@@ -213,7 +214,8 @@ contradicts the below. kem-37 is the same code base at KEM level.
    `triq_kex_id_a/b = "ID_A"/"ID_B"` (`KEX_AlgorithmInstance.c:62-63`) are fixed
    4-byte literals written into every message and into every transcript, and
    `triq_kex_has_id_pair` only checks that these literals are present. The spec
-   sanctions this for KAT purposes (§VII-A) but it means `U_A, U_B` contribute
+   defines `U_A, U_B` only as "role labels" (§II-A) and states these fixed strings
+   (§VII-A), but it means `U_A, U_B` contribute
    **zero entropy and zero identity binding** to `ST`; the CK+ claim's
    identity-misbinding/UKS resistance rests entirely on `ek_A^KEM, ek_B^KEM`
    being in `ST`. Worth stating because the spec's §III-G writes `ST` as if

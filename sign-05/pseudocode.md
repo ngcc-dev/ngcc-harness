@@ -14,8 +14,11 @@ Specification: `sign-05-spec.pdf` (125 pages), §2 (overview), §3.2 (parameters
 ## Parameters
 
 `param = (λ, λ_Q, λ_F, τ, w_grind, T_open, d, B, OWF, ℓ, λ_iv, N_block)` (spec §3.2).
-Sampling: 5 of 14 instances shown (one per OWF/EM/loose-tight family); the other 9
-differ only in the f/s split of (τ, w_grind, T_open).
+Sampling: 5 of 14 instances shown, from 5 of the 7 OWF/EM/loose-tight families. Each
+unsampled instance is either the s/f twin of a shown one (differing in τ, w_grind, T_open
+and the derived VOLE parameters) or belongs to one of the two unsampled families:
+uBlockith-d3-256s/f (ℓ = 4608, C = 4609, ℓ̂ = 5392) and SM4th-EM-d2-128s/f-ti
+(λ_F = 160, ℓ = 1024, ℓ̂ = 1360, λ_iv = N_block = 256).
 
 | parameter | SM4th-d3-128s-lo | SM4th-EM-d2-128f-lo | SM4th-d3-128s-ti | uBlockith-EM-d3-256s | Vistrutith-d3-512f | meaning |
 |---|---|---|---|---|---|---|
@@ -91,7 +94,7 @@ BAVC.Commit(sd_tree,iv):                                                  // Alg
 BAVC.Open(decom, I=(Δ_0..Δ_{τ-1})):                                       // Alg. p.34
   mark the τ root-to-leaf paths; n_h ← #marked nodes
   if n_h - 2τ + 1 > T_open: return ⊥
-  decom_I ← (com_{i,Δ_i})_{i<τ} ‖ every node whose sibling subtree is fully opened
+  decom_I ← (com_{i,Δ_i})_{i<τ} ‖ k_α for each unmarked node whose sibling is marked (scan i = L−2…0)
   zero-append decom_I to exactly 2N_block·τ + T_open·N_block bits
 ConvertToVOLE(sd_0..sd_{N-1}, iv, twk, ℓ̂):                                // Alg. p.38
   r_{0,i} ← PRG(sd_i,iv,twk; ℓ̂)  (0^ℓ̂ if sd_i = ⊥)
@@ -205,7 +208,7 @@ Discrepancies / notes:
 - **(b) naming, harmless.** `params.h:60` defines `is_em(params) ((params)->ske == 0)`.
   Vistrutith has `S_ke = 0` (Table 2) because Vistrutah's key schedule is *linear*,
   not because it is an EM construction — the spec explicitly says no EM variant of
-  Vistrutith exists (§3.2, p. 12). The Vistrutith instance uses its own
+  Vistrutith exists (§3.2, p. 13). The Vistrutith instance uses its own
   `utils_vistrutah/sig_impl_vistrutith.c` path, so the macro does not appear to
   mis-route, but the predicate is a misnomer.
 - **(c) deliberate.** `use_em_bavc` is set (`true` everywhere except

@@ -112,7 +112,7 @@ Verified agreements:
   `state[256-hash .. 255]` = `LSB_h(I)`. Exactly Algorithm 2.
 - **Squeeze:** the XOF loop emits `ceil(ℓ/r)` rate blocks with a permutation
   between them, which produces the same `MSB_ℓ` as Algorithm 1's
-  `1 + floor(ℓ/r)` blocks (the spec simply generates one unused trailing block).
+  `1 + floor(ℓ/r)` blocks (the spec generates one unused trailing block when r divides ℓ).
   The final partial byte is masked, so sub-byte `ℓ` is handled.
 
 ### Discrepancy 1 — **(a) real weakness: NO domain separation between the fixed-length hash and the XOF at the same rate**
@@ -150,8 +150,10 @@ Measured on the unmodified reference code:
 i.e. for every message of at most 1023 bits — which covers essentially all
 signature/KDF/commitment inputs — the four sponge instances
 `Megascon-384`, `Megascon-512`, `Megascon-384-XOF`, `Megascon-512-XOF`
-produce **one and the same output stream**, differing only in where it is
-truncated. Table 2's separate per-instance claims cannot all hold
+produce output streams that agree on their first 1024 bits (and are
+identical within each rate pair), so each fixed-length digest is a
+truncation of the others; XOF output beyond 1024 bits differs between the
+rates 1280 and 1024. Table 2's separate per-instance claims cannot all hold
 simultaneously in any multi-instance setting, and a collision or preimage on
 one instance immediately transfers to the others. This is a *specification*
 flaw (Algorithm 1 as written), faithfully implemented — the fix is an
@@ -164,9 +166,12 @@ different LSB windows, and I verified `Megascon-768(M) != LSB_768(Megascon-1024(
 ### Discrepancy 3 — **(b) spec internal inconsistencies** (implementation follows the right one)
 
 - Sect. 2.1 defines "`a/b` number of rounds of the permutation, **a = 20 and
-  b = 24**", but Table 1 says **15** and **16**, Sect. 5.2.2 computes the
+  b = 24**", but Table 1's Rounds column says **15** and **16** (its Algorithm column,
+  `SPONGE_{384,1280,20}` … `F-SPONGE_{1024,960,24}`, and Sect. 2.3 still use
+  20/24), Sect. 5.2.2 computes the
   security margins as `15-7=8` and `16-13=3`, and Table 3 lists exactly **16**
-  round constants. The code uses 15 / 16, i.e. Table 1. Sect. 2.1 is stale and
+  round constants. The code uses 15 / 16, i.e. Table 1's Rounds column. Sect.
+  2.1 and those subscripts are stale and
   should be corrected — as printed it would suggest a 25%/50% larger round count
   than anything actually built or analysed.
 - Sect. 5.5 item 2 says the F-sponge domain constant is `1 = 0^(c-1) ‖ 1`,

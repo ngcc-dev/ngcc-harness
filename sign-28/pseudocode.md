@@ -23,7 +23,7 @@ RSD parameters (Table 5.2) — the same for the `s` and `f` variant of a level:
 | w | 59 | 94 | 179 | regular weight; n/w = 279 / 279 / 279 |
 | ℓ | 2 | 2 | 2 | number of encoding blocks |
 | (ηj) | (2, 8) | (2, 8) | (2, 8) | block bit-widths; Σηj = 10 |
-| (rj) | (1, 3) | (1, 3) | (1, 3) | block repetitions; d = Σrj = 4 |
+| (rj) | (1, 3) | (1, 3) | (1, 3) | block weight bounds (≤ rj ones in block j); d = Σrj = 4 |
 | claimed security | 160 cl. / 80 q. | 256 / 128 | 512 / 256 | bits (spec's own claim) |
 
 VOLEitH proof-system parameters (Table 5.3):
@@ -134,7 +134,7 @@ trees reproduce the official λ = 160 KATs; λ = 256 and 512 agree with Alg. 8.
 The hash family is explicitly *not* SHAKE: §4.2.2 states "we instantiate the
 hash functions using the pseudo-XOF function provided by NGCC", with one-byte
 suffix domain separation. Domain separation is therefore specified and is
-byte-distinct across all six hash roles.
+byte-distinct across all eight hash functions (suffix bytes 0, 1, 3, 4 and 8–11).
 
 ## Implementation vs specification
 

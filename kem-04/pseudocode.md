@@ -6,8 +6,8 @@ Rank-metric code-based KEM. An IND-CPA PKE (BAG-Piglet.PKE) built from ideal
 decodable code; the salted Fujisaki–Okamoto (SFO) transform with implicit rejection
 gives the IND-CCA2 KEM (spec §1.1, §1.3, §1.4).
 
-Specification: `kem-04-spec.pdf` (25 pages, English; Alg. 1 = PKE p.5, Alg. 2 = KEM p.6,
-decoder §2.3 pp.10–11, parameters Tables 1–3 pp.7). The spec does **not** mention
+Specification: `kem-04-spec.pdf` (25 pages, English; Alg. 1 = PKE p.6, Alg. 2 = KEM p.7,
+decoder §2.3 pp.11–12, parameters Tables 1–3 p.8). The spec does **not** mention
 BAG-Loong (kem-03); the only stated ancestor is Piglet-1 (§2.4, ref. [14]), over which
 BAG-Piglet claims a vector (not matrix) public key `h`, 12 instead of 18 field
 multiplications per encryption, disjoint block errors, and pk+ct of 6mn/8 instead of 8mn/8.

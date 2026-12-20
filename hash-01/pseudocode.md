@@ -213,15 +213,15 @@ Verified agreements (computed, not just eyeballed):
 
 Discrepancies and observations:
 
-- **(b) spec gap — the lane serialisation `l <-> (x,y)` is never defined.**
+- **(b) spec gap — the lane serialisation `l <-> (x,y)` is stated only in a figure.**
   §1.7 indexes round constants by a flat lane index `l in [0,24]`, §1.10
   places the rate in "lanes A[0..r/64-1]", and §1.6 indexes `rho` and `pi` by
-  `(x,y)` — but the spec only says "under the lane-serialization convention of
-  §1.2", and §1.2 defines no such convention. The implementation uses
-  `l = x + 5y` (`AFS_IDX` in `afs_lmds1600_s6.c:23`). The alternative
-  `l = 5x + y` would give a different (and incompatible) hash with the same
-  written specification. This is a genuine reproducibility gap: an independent
-  implementer has a 50/50 chance of not matching the KATs. **Worth reporting.**
+  `(x,y)`. §1.3 (p. 9) refers to "the lane-serialization convention of §1.2",
+  but §1.2 defines no such convention; the only statement is the Fig. 3 caption
+  (p. 17), "25 lanes of 64 bits (A[0..24]), lane index x+5y". The
+  implementation uses `l = x + 5y` (`AFS_IDX` in `afs_lmds1600_s6.c:23`),
+  matching Fig. 3. The normative text should state it: `l = 5x + y` would give
+  a different (and incompatible) hash.
 - **(b) latent hazard — the round count is a compile-time constant while the
   mode is run-time dispatched.** `afs_tredm_hash()` (`afs_tredm.c:312-326`)
   selects `r`, `c` and the IV at run time from `digest_len_bits` and happily

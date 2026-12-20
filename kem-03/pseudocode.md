@@ -48,7 +48,7 @@ PKE.KeyGen(1^λ):
   ρ_H  <-$ {0,1}^{2λ}                       # spec text says {0,1}^512; size formula uses 2λ/8
   H    := shake256(ρ_H) in F_{q^m}^{n×n}
   (X,Y) <-$ S_A^{n×n1}(F_{q^m}) with A_(X,Y) = A and 1 in Supp(Y)   # blended-block rank pair
-  S    := H·X + Y                           # (§2.2 eq.(1) writes S = X·H + Y — spec inconsistency)
+  S    := H·X + Y                           # (§2.2 prose writes S = XH + Y, while its eq. (1) (I H)(Y;X) = S gives HX + Y — spec inconsistency)
   return pk' := (ρ_H, S), sk' := X          # code stores sk' = (ρ_H, X); ρ_H regenerates g and H; the keygen seed is not stored
 KEM.KeyGen:
   (pk',sk') <- PKE.KeyGen(1^λ);  ξ <-$ {0,1}^512
@@ -95,13 +95,13 @@ D_{G_g^+}(ybar):
   2. E2 := <tail>_{F_q};  ε' := dim E2   (assumed <= ε)
   3. V2 := unique monic q-polynomial annihilating E2      # linearized annihilator
   4. z_i := V2(y_i), i = 1..n'                            # eq. (*) : V2(y_i)=V2∘f(g_i)+V2(e_i)
-  5. decode z in the Gabidulin code G(g, n', ε'+k)        # d' = n'-ε'+k+1, corrects δ-ε' errors
+  5. decode z in the Gabidulin code G(g, n', ε'+k)        # d' = n'-ε'-k+1 (spec p.12 misprints n'-ε+k+1), corrects δ-ε' errors
      -> recovers the q-polynomial (V2 ∘ f)
   6. f := left-Euclidean-divide (V2 ∘ f) by V2 ; reject if remainder != 0
   7. return m = coefficients of f (k elements of F_{q^m})
 ```
-The spec does **not** fix the inner Gabidulin decoder of step 5 (it only says "apply the
-decoding algorithm for G(g, n′, ε+k)"); this is a genuine specification gap.
+The spec does **not** fix the inner Gabidulin decoder of step 5 (it only says "by applying the
+decoding algorithm for the Gabidulin code G(g, n′, ε+k)"); this is a genuine specification gap.
 
 Hashes (spec §1.2): `G = SHA3-512`, `K = SHAKE256`, expansion of ρ_H and of the error
 samplers by `shake256(·)`, `ID(·)` a deterministic entropy extraction from pk.
@@ -153,7 +153,7 @@ Checked `src/BAG-Loong-128/` (full read) plus a parameter diff over all four ins
   but that instance has m = 97; the implementation uses degree 97
   (`LOONG_FIELD_POLY_DEGREE 97`, with an explicit `LOONG_FIELD_POLY_NEEDS_ERRATUM 0`
   assert). Table 2's 512 row appears to be an erratum (n = 104 substituted for m = 97).
-  Also §1.3 writes S := H·X + Y while §2.2 eq.(1) writes (I H)(Y;X)ᵀ = S.
+  Also §1.3 writes S := H·X + Y (consistent with §2.2 eq. (1) (I H)(Y;X) = S) while §2.2's prose writes S = XH + Y.
 - **Not verified / caveats:** the support sampler `sample_support_pair_logical`
   (`loong_pke.c:350-418`) discards its XOF reader and fills the supports from the fixed
   pool 1, β, β², … (kem-03-3); only the matrix coefficients come from the seed. The

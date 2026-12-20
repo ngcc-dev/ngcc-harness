@@ -9,7 +9,7 @@ into an IND-CCA2 KEM by a Kyber-style FO transform with implicit rejection and a
 
 Specification: `kem-24-spec.pdf` (31 pages), §1 "Algorithm Specification and
 Description" — Algorithms 1–8 (helpers), 9–11 (PKE), 12–14 (KEM); parameters
-Table 1 (p. 12), sizes Table 2 (p. 19), security/δ Table 7 (p. 19).
+Table 1 (p. 12), sizes Table 2 (p. 16), security/δ Table 7 (p. 19).
 
 ## Parameters
 
@@ -138,7 +138,7 @@ Agreements:
   (`poly.c:53-74`), i.e. 4-bit two's-complement nibbles, N/2 bytes per polynomial.
 - Randomness comes only from the official DRNG
   (`get_random_number(&drng_algorithm, …)` in `indcpa.c:24,26` and
-  `KEM_scabbard128.c:63,80`), and both public seeds are passed through
+  `KEM_scabbard128.c:63,80`), and both `seed_A` and the message `m` are passed through
   `pseudoXOF` first, as spec Algorithm 9 line 2 / Algorithm 13 line 2 require.
 - Phase 1 of the Minal decoder really is *minimum*-distance decoding
   (`minal.c:128-134` uses `secure_min64` over `(dist²<<8)|idx`), matching
@@ -166,7 +166,7 @@ Discrepancies:
   δ = 2^−99 (Scabbard-128) and 2^−125 (Scabbard-256) of Table 7 are computed
   for the spec's centred rounding and therefore do not describe the shipped code;
   the true DFP is substantially larger. This matters directly: the spec itself
-  notes (p. 28) that at δ = 2^−99 a 2^64-ciphertext decryption-failure attack
+  notes (§3.2.6, p. 24) that at δ = 2^−99 a 2^64-ciphertext decryption-failure attack
   already reaches 2^−35, and §3 conditions the IND-CCA2 proof on δ being
   negligible. (The numeric DFR re-derivation above is an order-of-magnitude
   estimate, not a computed failure probability — but the code/spec mismatch itself

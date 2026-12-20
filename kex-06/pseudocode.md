@@ -65,8 +65,8 @@ ahat[i] = ( ( b[i] << g_x ) - d[i] ) & (q - 1)
 ```
 
 The point of the dither is that `e = ahat - a` is then a bounded error whose
-distribution `chi_{q,p}` is **independent of the hidden value `a`** (App. A.3.1,
-Thm. A.1), so `(a, bhat)` is an ordinary RLWE-type normal-form sample
+distribution `chi_{q,p}` is **independent of the hidden value `a`** (App. A.1,
+Thm. A.1; the quantizer itself is App. A.3.1), so `(a, bhat)` is an ordinary RLWE-type normal-form sample
 `bhat = a*s + e` and the whole security argument reduces to a standard lattice
 problem. This is what makes compression a "first-class primitive" rather than a
 post-processing step: the transmitted object is the `t_x`-bit label, never the
@@ -75,7 +75,8 @@ are both powers of two, both directions are a shift, an add and a mask — no
 modular reduction and no data-dependent branch.
 
 Dither derivation (spec §8.5): SHAKE-128 over `domain || seed`, coefficients
-read as 16-bit little-endian words masked to `Delta_x - 1`. Domain bytes:
+read as 16-bit little-endian words masked to `Delta_x - 1`. Domain bytes (from `nike.c`; the
+spec says only "distinct domain-separation labels"):
 `0xA0` for `d_pk` (from `rho`), `0xB0` for `d_u` and `0xB1` for `d_v` (both
 from `mu`).
 

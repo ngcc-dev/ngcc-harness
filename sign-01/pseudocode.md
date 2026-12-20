@@ -187,10 +187,10 @@ Discrepancies:
    specification gap, not only a coding slip.
 
 4. **(b) Minor: `HintUnpack` offset.** Spec Alg. 15 line 13 reads `y` from
-   `b[max+2 : ...]`, which is only correct when `max` is even; the implementation
+   `b[max+2 : ...]`, which never equals the true offset `1 + ⌈max/2⌉`; the implementation
    uses the consistent `1 + ⌈max/2⌉` advance returned by `unpack4bits`
    (`packing.c:319`). The implementation is right and the spec text is off by
-   `⌈max/2⌉ − max` — a spec typo, not a deviation.
+   `⌊max/2⌋ + 1` bytes — a spec typo, not a deviation.
 
 5. **(non-security) `msig_verf` leaks `buf`** on the two failure returns after
    `malloc` (`sign.c:194`, `sign.c:201`); only the success path reaches

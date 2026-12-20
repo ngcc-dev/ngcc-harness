@@ -27,7 +27,7 @@ Specification: `hash-31-spec.pdf` (37 pages), Chapter 1 §1.1–§1.3
 | n_r | 12 | 12 | 12 | 12 | 12 | 12 | permutation rounds |
 | squeeze permutation calls t = ⌈n/r′⌉−1 | 7 | 11 | 15 | 7 | 11 | 15 | |
 | "Sec. level" (Table 1.2) | 512 | 768 | 1024 | 512 | 768 | 1024 | spec's own column |
-| collision (§3.1.1) | 256 | 384 | 512 | 256 | 384 | 512 | min{c/2, n/2} |
+| collision (§3.4.1) | 256 | 384 | 512 | 256 | 384 | 512 | min{c/2, n/2} |
 | preimage | 512 | 768 | 1024 | 512 | 768 | 1024 | n bits |
 | 2nd preimage | min{n, c−log₂α} | ← | ← | ← | ← | ← | |
 | indifferentiability | c/2 = 288 | 416 | 544 | 288 | 416 | 544 | bits |
@@ -71,9 +71,12 @@ ZC-DMC-m-n(M):
 ```
 
 Rationale given in §1.3: `r′ = 64` "matches the security gap `c − n = 64`". The
-spec's Fig. 1.5 works out the best generic preimage attack for SPONGE-DMc as
-`2^{c/2}` when `min{r, r′} ≥ n` and `2^{(c + max{n−r,0})/2}` otherwise, which is
-why `r′` must be kept small rather than equal to `r`.
+spec's §1.2 (Fig. 1.5, Eqs. 1.2–1.4) gives the best generic (second) preimage
+attack on SPONGE-DMc as `2^{(c + max{n−r,0})/2}` when `r′ ≥ n` (Eq. 1.2; this is
+`2^{c/2}` when `min{r, r′} ≥ n`) and as
+`2^{(n + max{n − 2·min{r,r′}, c − min{r,r′}})/2}` when `r′ < n` (Eq. 1.4), which
+is `2^n` at `r′ = c − n = 64`; this is why `r′` must be kept small rather than
+equal to `r`.
 
 ## Implementation vs specification
 
@@ -109,7 +112,7 @@ Discrepancies:
   sequence. Six of twelve positions differ. Code written from the spec text
   will not reproduce the submitted KATs. Same issue in hash-30 and hash-32.
 - **(b) Spec presentation.** Table 1.2's "Sec. level" column equals `n`; that is
-  the preimage level, while collision resistance per §3.1.1 is `n/2` bits.
+  the preimage level, while collision resistance per §3.4.1 is `n/2` bits.
 - (cosmetic) `DIGEST_BIT_LENGTH` is unused by the `.c`; the digest length and
   hence the rate come from the caller's `digest_len_bits`. The six shipped
   libraries of a given width are the same function.
@@ -128,8 +131,8 @@ premise does not apply.** It is a sponge:
 - the absorption mapping `F` is non-invertible (`c`-bit feed-forward), so even
   a guessed state cannot be rolled back cheaply.
 
-The spec claims length-extension resistance explicitly (§3.5.1) and `c/2`
-indifferentiability (§3.1.1). Both are consistent with the implementation —
+The spec claims length-extension resistance explicitly (§3.5.1) and
+indifferentiability comparable to the sponge's (§1.2). Both are consistent with the implementation —
 **not a finding.** There is no finalization step and no counter, and none is
 required by the sponge structure.
 
@@ -143,6 +146,6 @@ required by the sponge structure.
 
 Padding, initialisation, `c = n+64` and the squeezing permutation are identical
 in all three. DMC's two changes (inner-only feed-forward, `r′ = 64`) buy a
-cheaper feed-forward — the design argument in §1.3 is that the feed-forward may
-shrink to `c` bits provided `r > r′ = c − n` — at the cost of `n/64` squeezing
-permutation calls instead of `⌈n/r⌉`.
+cheaper feed-forward — the design argument in §1.2 (p. 13) is that the feed-forward may
+shrink to `c` bits provided `r > r′ = c − n` — at the cost of `n/64 − 1` squeezing
+permutation calls instead of `⌈n/r⌉ − 1`.

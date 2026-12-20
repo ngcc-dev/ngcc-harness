@@ -90,7 +90,7 @@ Sizes (bytes), specification (Table 2, p. 13) vs the built reference library:
  6  mu~ <- H1(pk, M)
  7  if c != H2(w1~, mu~): return 0
 10  z2~ <- Decomp_d(w1~) - ( Abar*z1~ + ((q+1)/2)*c*alpha )  (mod q)
-12  return [ ||(z1~, z2~)||_2 < B'' ]        // B'' = B' + sqrt(n(k+l))/2 + sqrt(nk)*ceil(q/2^{d+1})  (Thm. 1)
+12  return [ ||(z1~, z2~)||_2 < B'' ]        // B'' = B' + sqrt(n(k+l))/2 + sqrt(nk)*round(q/2^{d+1})  (Thm. 1)
 ```
 
 ### Hashes / compression

@@ -43,8 +43,8 @@ Sizes (bytes), specification (Table 1 printed p.9 = Table 9) vs the built refere
 | BiT-256 | 2144 | 2144 | — | 4160 | 3456 | 3456 | yes |
 | BiT-512 | 5056 | 5056 | — | 9024 | 6695 | 6695 | yes |
 
-All six published sizes agree exactly. (Table 9's `pk+sig` cell for level 128 reads `332552`;
-Table 1 gives `2552 = 1048+1504`, so Table 9 has a typographic defect, not a size disagreement.)
+All six published sizes agree exactly. Table 9's 128-bit `pk+sig` cell is `2552 = 1048+1504`,
+matching Table 1 (text extraction merges it with the page number "33" printed over the cell).
 
 ## Pseudocode
 
@@ -143,7 +143,8 @@ Agreements:
   spec's Table 9 figures. No size mismatch.
 
 Discrepancies / notes:
-- **(a) partial re-randomisation of the mask.** Fig. 5 steps 16–18 say every rejection returns to
+- **(a) partial re-randomisation of the mask.** Fig. 5 steps 16–18 give no restart target for ⊥
+  (the framework, Fig. 2 step 7, says "if z = ⊥, go into step 1"); read as a restart at
   step 8, i.e. a *fresh* `y = (y_0, y_1, y_2)`. The implementation, on the first rejection branch
   (`z_{1,0}/z_{1,1}`), resamples only `y_0` and `y_1` (`sign.c:154–157`,
   `polyvecy_sample_y0`/`_y1`) and **reuses `y_2` from the rejected iteration**. Because `c`
@@ -153,8 +154,8 @@ Discrepancies / notes:
   iterations, and no analysis of this optimisation appears in the spec. Not exploited here —
   flagged as an unanalysed deviation.
 - **(b) spec-internal inconsistency in the norm bound.** §3.2.1(3) defines
-  `B_∞ = max{γ_{1,1} − 1, γ_2‖h‖_∞}`, but Table 9's `B_∞` equals `γ_{1,1}` alone (e.g. 2^13 for
-  BiT-256, whereas `γ_2‖h‖_∞ = 5517·3 = 16551`). The implementation resolves this by checking the
+  `B_∞ = max{γ_{1,1} − 1, γ_2‖h‖_∞}`, but Table 9's `B_∞` is below this maximum for
+  BiT-256 (`B_∞ = 2^13`, whereas `γ_2‖h‖_∞ = 5517·3 = 16551`). The implementation resolves this by checking the
   two bounds *separately* — `‖z_1‖_∞ ≤ B_∞` and `‖h‖_∞ ≤ B_h` in one pass
   (`sample.c:278–298`, `check_reject_norm`) — rather than the single `‖(z_1, γ_2 h)‖_∞ ≤ B_∞` of
   Fig. 5 step 23. Verify applies the same combined test (`sign.c:246`), so signer and verifier

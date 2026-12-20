@@ -145,8 +145,8 @@ Notes (not deviations):
   the compile-time `DIGEST_BIT_LENGTH` (1024), not the caller's value, so the
   shared library pins the XOF to 1024 bits. Same API shortcut as hash-14.
 - `ROL/ROR` would be UB on a 0-bit rotation; no `theta` constant is 0.
-- Litchi's claimed quantum collision resistance (Table 4-11) is `c/4`, *lower*
-  than the generic `2^{|h|/3}`; the spec acknowledges this is a proof artefact.
+- Litchi's claimed quantum collision resistance (Table 4-11) is the proven bound
+  `min(|h|/4, c/4)` (≥128/192/256 bits), *lower* than the generic `2^{|h|/3}`; the spec acknowledges this is a proof artefact.
   Not independently checked.
 - Not verified: the mode security proofs of Sect. 4.1.1 and the permutation
   cryptanalysis of Sect. 4.1.2. Because Litchi and Laurus share the same

@@ -24,7 +24,7 @@ identifiers), §2.6 Tables 1–2 (parameters), §4 Table 6 (implementation sizes
 | coding lattice | BW8 (E8) | BW32 | BW32 | Table 2 |
 | (n, τ, µ0) | (8, 2, 4) | (32, 2, 32) | (32, 2, 32) | codec block, scaling, bits/block |
 | N | 256 | 256 | 512 | ring degree, R_q = Z_q[x]/(x^N+1) |
-| q | 3329 | 3329 | 3329 | modulus (q̂ = 4096 decoding modulus) |
+| q | 3329 | 3329 | 3329 | modulus (decoding modulus q̂: no value in the spec; 4096 in `params.h`) |
 | k | 2 | 4 | 4 | module rank |
 | λ | 128 | 256 | 512 | seed / KEM-key bits |
 | (η_s, η_e, η_ct) | (6, 6, 5) | (3, 3, 3) | (2, 2, 2) | CBD widths |
@@ -58,7 +58,7 @@ key" is **2 × |sk_BW-KEM|** carrying `csk_U ‖ sk_U`; st = 4·λ/8 holds
 |ID(pk)| + λ/8 = 1585 / 3169 / 6337.
 
 **Table 4 Panel A gives pMAKE-BW's communication as 3136 / 6080 / 12288 bytes**, i.e.
-2·|pk| + 2·|ct| + 2·λ/8 — twice what the library transmits, because in Fig. 3 cpk_A and
+2·|pk| + 2·|ct| + 2·λ/8 — the library's total plus 2·|pk| (exactly twice only at C128), because in Fig. 3 cpk_A and
 cpk_B are *messages* (rounds 1 and 2) whereas the NGCC mapping makes them part of the
 long-term public key. §4 states this explicitly. See discrepancy 1.
 
@@ -247,8 +247,8 @@ Discrepancies:
 4. **(a) conceptual deviation with a security consequence — the "ephemeral" key is
    generated at init, not per session.** Fig. 3 round 1 reads "the initiator A **samples
    seedA**" inside the pass, making (seed_A, sk_e^A) per-session ephemeral; that is what
-   gives the protocol its forward secrecy (§3, "against a passive adversary with secret-
-   state exposure"). In the implementation `seed_U`, `pk_e`, `sk_e` and hence `cpk_U`,
+   gives the protocol its forward secrecy (§1.3 item 9: "deriving session keys from fresh
+   ephemeral KEM key material generated for each session"). In the implementation `seed_U`, `pk_e`, `sk_e` and hence `cpk_U`,
    `csk_U` are all produced inside `kex_init_a`/`kex_init_b` (`kex_init_self`) and stored
    in the ICCS **long-term** pk/sk. Under the ICCS API, `kex_init_*` is the long-term
    key-generation call and the passes are run many times against it, so a deployment that
@@ -285,7 +285,7 @@ Discrepancies:
    re-derives the whole prefix on every squeeze, so matrix generation is O(len²) and the
    stack usage grows with the number of rejection-sampling retries. Correct (pseudoXOF is
    SM3 in counter mode and therefore prefix-stable) but unbounded.
-8. **(informational)** Of the eight parameter rows in Table 1 and the eight in Table 3,
+8. **(informational)** Of the eight parameter rows in Table 1 and the seven in Table 3,
    only the three base BW rows are implemented; pUAKE-BW (Fig. 4), the strengthened rows,
    C384, and the whole AFS-KEM-ML family are absent.
 

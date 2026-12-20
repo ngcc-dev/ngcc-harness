@@ -79,8 +79,10 @@ GoppaPolynomial(d):                                     # Algorithm 1
 
 MatGen(Gamma):                                            # Algorithm 4
      build the t x n twisted parity check over F_q, expand to the u x n binary Hhat_T,
-     systematise: the first u-r0 rows must form [ I | T1 ] with T1 l-block-circulant,
-     the remaining r0 rows are kept verbatim as T2;  return _|_ if that fails
+     build the l-block-circulant H1 (l*u x n) by block-cyclic shifts of Hhat_T; l-circulant-block
+     Gaussian elimination with a block column permutation tau gives Q0*tau(H1) = (H ; 0),
+     H = [ I_{u-r0} T1 ; 0 T2 ], T2 an r0 x (n-u+r0) full-row-rank matrix;
+     psi(T1) = rows 1, l+1, 2l+1, ... of T1;  L' = tau(L);  return _|_ if that fails
 ```
 
 ### Encapsulation (spec Algorithms 5, 6, 10)
@@ -107,7 +109,7 @@ Decode(C, Gamma' = (g, L', eta), pk):                     # Algorithm 7
  2  rebuild H from (psi(T1), T2)
  3  find Q^{-1} with Hhat_T = Q^{-1} H
  4  Hhat_T e^T = Q^{-1} C                                 # map the u-bit syndrome back
- 5-7 lift to F_q coordinates -> the full t-coefficient syndrome  S = H^T e^T
+ 5-7 lift to F_q coordinates -> the full t-coefficient syndrome  S = H_T e^T
  8  e <- TwistedGoppaDecode(S, g, L', eta)                # [36,37], NOT Patterson
  9  if e does not exist or wt(e) != w: return _|_
 
@@ -210,7 +212,7 @@ Discrepancies:
   §3.3's own formula `pkbytes = ⌈((u−r0)/ℓ + r0)(n − u + r0)/8⌉` with the §3.2
   parameters gives 167,987 / 595,662 / 2,374,727, which is what §8.2, the library
   and the shipped KATs all say. §3.2's figures are low by 68 / 121 / 238 bytes;
-  Table 1.1-style quotes elsewhere inherit them.
+  they appear nowhere else in the spec.
 - **(a/b) The §3.3 private-key formula describes only part of the secret key.**
   §3.3 gives `skbytes = ⌈(n+t)m/8⌉` = 23,299 / 43,905 / 87,766, i.e. the Goppa
   data `Γ'` alone. The implementation's secret key is

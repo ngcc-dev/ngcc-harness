@@ -38,7 +38,7 @@ claims in §6.1 / Table 4. English-language spec.
 | claimed collision | 256 | 384 | 512 |
 | claimed preimage | 512 | 768 | 1024 |
 | claimed 2nd-preimage | 512 | 768 | 1024 |
-| claimed quantum coll. / preimage | 128 / 256 | 192 / 384 | 256 / 512 |
+| quantum coll. (proven d/4; claimed d/3) / preimage | 128 (170.7) / 256 | 192 (256) / 384 | 256 (341.3) / 512 |
 
 All OBSERVED digest sizes match the specification (spec Table 2). `c > d` for
 every instance, so a single squeeze produces the whole digest and no extra

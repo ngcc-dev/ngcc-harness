@@ -23,7 +23,7 @@ Pylon (spec Table 2) — one parameter set per variant, shared by the S and F pr
 | (e1,e2) | (70,75) | (94,105) | (129,136) | (248,273) | S-box exponents, S(x)=x^{(2^e−1)^{−1}} |
 | f(X) | X^137+X^21+1 | X^197+X^21+X^2+X+1 | X^263+X^93+1 | X^521+X^32+1 | irreducible poly |
 | r | 2 | 2 | 2 | 2 | Pylon rounds (2 S-boxes) |
-| ℓ = witness bits | 288 | 400 | 528 | 1056 | w=(pt,x1), each ⌈n/8⌉ bytes |
+| ℓ = witness bits | 288 | 400 | 528 | 1056 | w=(pt,x1), each padded to ⌈n/8⌉ bytes; byte-padded value implied by Table 10 sizes (spec text says ℓ = 2n = 274/394/526/1042) |
 | NGCC level (spec Table 3) | 1 | 1 | 3 | 5 | superseded by the clarification: — / 1 / 2 / 3 |
 
 VOLEitH profiles (spec Table 10; k0,k1,τ0 derived from Alg. 18 with n_ch = λ − w_grind):
@@ -172,7 +172,7 @@ Discrepancies:
    instantiations") defines k0 = ⌈λ/τ⌉, k1 = ⌊λ/τ⌋, τ0 = λ mod τ, but Alg. 18
    (ChalDec) uses n_ch = λ − w_grind. Alg. 14 l.9 (`pos != λ − w_grind`) and the
    implementation follow Alg. 18; the §2.3 text is wrong whenever w_grind > 0.
-5. **(b) Security-level table.** Spec Table 3 maps 128→L1, 192→L1, 256→L3, 512→L5;
+5. **(b) Security-level table.** Spec Table 3 (p. 31) maps 128→L1, 192→L1, 256→L3, 512→L5, contradicting §3.4 (p. 30), which makes 192/256/512 the mandatory levels and 128 an additional variant;
    `Clarification4GreatWall.pdf` remaps to 192→L1, 256→L2, 512→L3 with 128 an
    "additional variant". The two documents disagree; the clarification is newer.
 

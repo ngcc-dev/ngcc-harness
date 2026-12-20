@@ -185,8 +185,9 @@ Verified:
   `Sq`, writing 112 bytes of S0 then 16 bytes of S1 — precisely
   `H = S0 || ⌊S1⌋_128` of §1.7.3 ✓.
 - **`ROTL64(x, 0)`** is `(x << 0) | (x >> ((64-0)&63))` = `x`, i.e. the `&63`
-  mask makes the six zero rotation amounts in `m[]` well-defined (contrast
-  hash-23, which has the same situation without the mask) ✓.
+  mask makes the five zero amounts in `m[]` and the `y16 <<< 0` output rotation
+  well-defined (contrast hash-23, which has the same situation without the
+  mask) ✓.
 - **Digest-length check.** `CryptHash()` returns −1 unless
   `digest_len_bits == TAICHI_INSTANCE` ✓.
 

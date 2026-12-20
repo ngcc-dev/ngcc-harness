@@ -30,9 +30,11 @@ English.
 | failure prob. | 2^-132.7 | 2^-181.2 | 2^-167.0 | spec Table 2 |
 | NGCC level | 1 | 2 | 3 | |
 
-Sizes (bytes). The spec gives no size table for DKEX; the "spec" column below is derived
-from the algorithm definitions (VKBITS/SIGKBITS/SIGBITS = ML-DSA, PKBITS/SKBITS/CTBITS =
-DKE) and from the explicit state sizes stated in Algorithms 15/16/17/19.
+Sizes (bytes). The "spec" column below is derived from the algorithm definitions
+(VKBITS/SIGKBITS/SIGBITS = ML-DSA, PKBITS/SKBITS/CTBITS = DKE) and from the explicit state
+sizes stated in Algorithms 15/16/17/19. The spec's §4 Tables 4–5 also list the sizes
+(signature keys, signature, ss; states, messages, total); they agree with every column
+except st_B, where Table 5 gives the implementation's 1312 / 2592 / 2592.
 
 | instance | pk spec | pk impl | sk spec | sk impl | st_A spec | st_A impl | st_B spec | st_B impl | total msg | ss | passes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -203,7 +205,9 @@ Discrepancies:
    4 needs pk_B for the transcript. Consequently
    `ADKEX_STB_MAX_BITS = max(SIGPKBITS, 2·SSBITS)` and `kex_get_stb_len_bytes()` reports
    1312 / 2592 / 2592 instead of 64 / 64 / 128 — a 20× over-declaration at level 1 and
-   the only size in the whole candidate that does not match the specification. (The
+   the only size in the whole candidate that disagrees with the algorithms. The spec's
+   own Table 5 (§4) lists the same State B = 1312 / 2592 / 2592, so the spec is internally
+   inconsistent here. (The
    *post-pass-2* length returned through `*stb_len_bytes` is the correct 2N; only the
    declared maximum and the init_b state deviate.) kex-01 solved the same API problem
    differently, by slicing pk_B out of sk_B, and therefore kept st_B at 3N. The same
@@ -234,9 +238,10 @@ Discrepancies:
    the FIPS 204 empty-context prefix `{0,0}`). That is a legal FIPS 204 mode and is
    required for KAT reproducibility, but it should be stated normatively.
 5. **(b) spec ambiguity inherited from the DKE core** — `SampleBinomialPoly` in
-   Algorithm 11 line 14 carries no η subscript, and the spec does not say that the
-   `nonce` counter continues from the s_B/e_B loops (it does in the code, leaving nonce
-   at 2k). Any re-implementation that restarts the nonce will not interoperate.
+   Algorithm 11 line 14 carries no η subscript, and line 5 discards the nonce returned by the
+   second `SampleSecret` call, so read literally line 13 reuses nonce = k (the XOF input of
+   e_B[0]); the code instead continues the counter from the s_B/e_B loops, leaving nonce
+   at 2k. Any re-implementation that restarts the nonce will not interoperate.
 6. **(informational) the spec itself flags DKEX-512 as under-authenticated.** §2.1.3 and
    Table 1's ⋆ note that ML-DSA-87 cannot support a 512-bit authentication claim; only
    confidentiality reaches that level.

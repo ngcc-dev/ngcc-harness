@@ -8,12 +8,12 @@ no explicit error vectors) PKE with *randomized lifting* of the compressed publi
 wrapped not in an FO transform but in a lighter **IND-CPAF ("rigid") KEM**: the
 ciphertext carries a tag `t = F_m(c)` and decapsulation **explicitly rejects** (returns
 ⊥) when the tag does not match. The signature is **Shuttle** (an external NGCC
-submission, hash-and-sign over lattices). Hardness: Shifted-MLWR for confidentiality,
+submission, a Fiat–Shamir-with-aborts lattice signature). Hardness: Shifted-MLWR for confidentiality,
 MSIS (via Shuttle) for authentication.
 
 Specification: `kex-05-spec.pdf` (58 pages). §2.2 AKE.KeyGen/Init/Respond/AuthInit/
 AuthResp/Confirm (Algorithms 1–6), §2.2.7 KEM (Algorithms 7–15), §2.3 symmetric
-components + KDF+ (Algorithm 16, Table 3), §2.4 Tables 2, 4, 5. English.
+components + KDF+ (Algorithm 16, Table 3), §2.2.8 Table 2, §2.4 Tables 4, 5, §5.4 Tables 15–16 (sizes, message layout). English.
 
 ## Parameters
 
@@ -40,20 +40,20 @@ Sizes (bytes), specification vs the built reference library:
 
 | instance | passes spec | passes impl | pk spec | pk impl | sk spec | sk impl | st_A / st_B | total msg | ss spec | ss impl |
 |---|---|---|---|---|---|---|---|---|---|---|
-| LoomKEX-128 | 4 | 4 | (Shuttle) | 1264 | (Shuttle) | 2288 | 2657 / 2657 | 4038 | 16 | 16 |
-| LoomKEX-256 | 4 | 4 | (Shuttle) | 1952 | (Shuttle) | 3680 | 4609 / 4609 | 7706 | 32 | 32 |
-| LoomKEX-512 | 4 | 4 | (Shuttle) | 3648 | (Shuttle) | 7104 | 9665 / 9665 | 16170 | 64 | 64 |
+| LoomKEX-128 | 4 | 4 | 1264 | 1264 | 2288 | 2288 | 2657 / 2657 | 4038 | 16 | 16 |
+| LoomKEX-256 | 4 | 4 | 1952 | 1952 | 3680 | 3680 | 4609 / 4609 | 7706 | 32 | 32 |
+| LoomKEX-512 | 4 | 4 | 3648 | 3648 | 7104 | 7104 | 9665 / 9665 | 16170 | 64 | 64 |
 
-`pk`/`sk` are the Shuttle verification/signing keys; this spec does not state them (it
-defers to the Shuttle submission [16]), so there is nothing to compare against. Every
-size that *is* derivable from the spec checks out:
+`pk`/`sk` are the Shuttle verification/signing keys; the spec's Table 15 (§5.4) lists them
+(1264/2288, 1952/3680, 3648/7104) and they match. The sizes derivable from the
+algorithms also check out:
 `|ek| = d_t·k·n/8 + len_seed` = 752/1312/2880 ✓ (Table 4) and
 `|ct| = (d_u·k + d_v)·n/8 + len_F` = 736/1344/2944 ✓ (Table 4).
-The reported `total_msg` is the sum of the four wire messages as this implementation
-lays them out:
+The reported `total_msg` is the sum of the four wire messages in the serialized layout of
+the spec's Table 16 (§5.4), which the implementation follows:
 `|m1| = 8 + len_seed_nonce + |ek|`, `|m2| = 8 + |N| + |ct|`,
 `|m3| = |m4| = 2 + 32 + 2 + |σ| + |τ|` → 792+776+1235+1235 = 4038,
-1352+1384+2485+2485 = 7706, 2952+3016+5101+5101 = 16170 ✓ (all three reproduce exactly).
+1352+1384+2485+2485 = 7706, 2952+3016+5101+5101 = 16170 ✓ (all three reproduce exactly and equal Table 15's Total).
 `st` is a serialized context (see below): its packed length reproduces 2657/4609/9665 ✓.
 
 **Table 2's "Total Bandwidth" column does not follow its own footnote.** The footnote
@@ -237,13 +237,15 @@ Discrepancies:
    forced; the defect is that `loom.c` fully supports caller-supplied IDs
    (`crypto_loom_initialize_state(..., idself, idlen)`, `LOOM_MAX_IDBYTES`) and the
    wrapper throws that away. Anyone copying the wrapper gets no identity binding.
-4. **(a) wire-format deviation, self-declared.** `params.h` defines
+4. **(b) spec inconsistency — wire format fixed only in §5.4, flagged as a dispute in the code.** `params.h` defines
    `LOOM_SIGLENBYTES 2` with the comment "LOOM_DISPUTE: 2-byte sig length prefix; not in
    AKE PDF wire format", and `prf_mac.c` carries "LOOM_DISPUTE: exact PRF not named in
    AKE PDF; SHAKE256 chosen". So msg3/msg4 are
-   `idlen(2) ‖ ID(32, zero-padded) ‖ siglen(2) ‖ σ(|σ|_max, zero-padded) ‖ τ`, where the
-   spec's msg is just `(ID, σ, τ)`. `LOOM_MAX_IDBYTES` is additionally capped at 32 (an
-   8191 bound is commented out). None of this is in the specification.
+   `idlen(2) ‖ ID(32, zero-padded) ‖ siglen(2) ‖ σ(|σ|_max, zero-padded) ‖ τ`, where
+   Algorithms 4–5 give only `(ID, σ, τ)`. `LOOM_MAX_IDBYTES` is additionally capped at 32 (an
+   8191 bound is commented out). The spec's Table 16 (§5.4) specifies exactly this layout
+   (`idlen` (LE16) + 32-byte maximum identity, `siglen` (LE16) + maximum-size signature, τ),
+   so the code follows §5.4; the algorithms of §2.2 never state it.
 5. **(a) PRF counter reuse in `indcpa_enc` — inherited from the shared Weaver core.**
    Algorithm 11 lines 3–5 spend exactly one counter value on the lift (`ctr = 0`, then
    `ctr++`) so that r[i] uses counters 1..k. `kem/indcpa.c:351` calls
@@ -270,7 +272,8 @@ Discrepancies:
    level 1. `kemparams.h:87` sets
    `WEAVER_KEM_DERAND_COINBYTES = WEAVER_INDCPA_MSGBYTES + WEAVER_SYMBYTES` = 16 + **32**,
    so r is 32 bytes. Levels 3 and 5 coincide because there len_ss = len_seed. Not a
-   weakening (more randomness), but the stated encapsulation randomness is wrong.
+   weakening (more randomness), and the spec contradicts itself: Algorithm 11 takes its
+   coins as `seed_1 ∈ B^{len_seed}` (32 bytes), which is what the code supplies.
 8. **(b) no domain separation between G and F.** Table 3 lists them as distinct
    primitives, but `kem_cpaf.c` instantiates both as the same XOF with no label:
    `K = XOF(m, len_ss)` and `t = XOF(m ‖ c, len_F)`. They are collision-free only because

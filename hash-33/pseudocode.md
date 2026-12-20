@@ -53,9 +53,10 @@ Sizes (bytes), specification vs the built reference library (OBSERVED):
 
 The three XOFs are exposed through the fixed-length `CryptHash` API at exactly
 one squeeze block (`DIGEST_BIT_LENGTH = SQUEEZE_BIT_LENGTH = r′`), so no
-squeezing permutation call is made. Their `r′ > c` (e.g. 1280 > 576): a squeeze
-block spans the whole inner part plus part of the outer part, which the mode
-permits because of the feed-forward (spec §2.5).
+squeezing permutation call is made. Their `r′ > r`
+(1280 > 1024, 1152 > 768, 1024 > 512), which the spec attributes to the
+feed-forward (§2.5); for XOF-256 and XOF-384 `r′ > c` as well, so a squeeze
+block spans the whole inner part plus part of the outer part.
 
 ## Pseudocode
 
@@ -200,7 +201,7 @@ Discrepancies / notes:
 2. **Distinct rate/capacity split** for the three security levels
    (576/832/1088), so messages are even blocked differently.
 3. **Final-block constant** `C = 0^{c-1}‖1` separating the last block from all
-   others; this is also the length-extension defence (§2.2, Table 1 footnote),
+   others; this is also the length-extension defence (§1, p. 1; §4.4.10),
    which matters more than usual because the digest is read from the inner part.
 
 The one caveat is inherent to any XOF: within a single XOF instance, outputs of

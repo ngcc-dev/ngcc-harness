@@ -153,10 +153,11 @@ Discrepancies:
 - (b, consequence) Because `CryptHash` ignores `DIGEST_BIT_LENGTH` and `wish.c`
   is identical in both directories, `libWish512.so` and `libWish1024.so` are the
   **same function**; the instance is chosen entirely by the caller's argument.
-- (cosmetic) Algorithm 2 line 3 writes the separation constant as "`θ = 1c`",
-  while §3.4 defines `θ = 0^{c-1}1`. The implementation follows §3.4. Also, the
-  `wish.h` comment documents a `num_steps` parameter that the prototype does not
-  have.
+- (b) Algorithm 2 line 3 writes the separation constant as `θ = 1^c` (all
+  ones; the superscript is lost in text extraction), while §3.4 defines
+  `θ = 0^{c-1}1`. The implementation follows §3.4.
+- (cosmetic) The `wish.h` comment documents a `num_steps` parameter that the
+  prototype does not have.
 - (cosmetic) `malloc()` return values are never checked, and a fresh `temp`
   buffer is `malloc`/`free`d inside the innermost step loop. Correct but
   wasteful; no security impact.

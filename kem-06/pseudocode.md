@@ -83,7 +83,7 @@ z = v − u·y = m·G_AG + (x·r2 + e − r1·y)    # Alg. 5 step 1; residual er
  4. m = first k coefficients of f
 ----------------------------------------------------------------------------
 (u',v') = PKE.Enc(pk, m; G(pk, m, salt))          # re-encryption
-if m = ⊥ or (u',v') ≠ (u,v) :  K = H(pk, σ, u, v, salt)   # implicit rejection
+if m = ⊥ or (u',v') ≠ (u,v) :  K = H(pk, σ, u', v', salt)   # implicit rejection; Alg. 9 hashes the re-encryption ct̄
 else                        :  K = H(pk, m, u, v, salt)
 ```
 Hashes: `G` and `H` are the NGCC `pseudohash` (SM3 / HMAC-SM3), 512-bit output (§3.1);

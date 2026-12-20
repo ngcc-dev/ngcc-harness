@@ -149,7 +149,7 @@ unused top bits masked for L3/L5) per Alg 24; verify rejects `siglen != CRYPTO_B
   claimed here; this is the transcript/domain-separation item left `not_tested` in
   `security_findings.md`.
 - **D5 (spec internal inconsistency).** Alg 2 line 18 writes `SmallPoly(c, t0, 2^{d-1}, k)`;
-  the prose two lines below writes `h' := SmallPoly(c, t0, 2^d, k)`. The third argument is the
+  the prose after the algorithm (p. 7) writes `h' := SmallPoly(c, t0, 2^d, k)`. The third argument is the
   coefficient bound of `t0`, which is `2^{d-1}`, so the prose is the erroneous one.
 - **D6 (editorial).** Alg 10 UnpackSK returns `(ρ, key, tr, s1, s2, t0)` — a `key` field that
   PackSK (Alg 9) never writes and that the sk size does not account for (ML-DSA leftover).

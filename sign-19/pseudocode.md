@@ -9,7 +9,7 @@ whose Merkle overlap is pruned by an Octopus algorithm, giving a *variable-lengt
 few-time signature).
 
 Specification: `sign-19-spec.pdf` (51 pages) — §2.3 (hash/PRF interface), §3
-(GWOTS+C, Alg. 1–3), §4 (TFORS/Octopus), §5 (XMSS/hypertree, Alg. 14–16),
+(GWOTS+C, Alg. 1–3), §4 (TFORS/Octopus), §5 (XMSS/hypertree, Alg. 12–16),
 §6 (Phoenix, Alg. 17–19), §8 (parameters, Tables 3–4).
 
 ## Parameters
@@ -29,7 +29,7 @@ parameter numbers, so one table covers all 20 instances.
 | m (msg chains) | 20 | 37 | 29 | 57 | 38 | 59 | 56 | 75 | 101 | 86 | GWOTS+C, Table 3 |
 | m + d_off | 21 | 38 | 30 | 58 | 39 | 60 | 57 | 76 | 102 | 87 | incl. 1 offset chain |
 | [L,U] | [870,901] | [189,204] | [1473,1504] | [275,290] | [2077,2108] | [594,609] | [3284,3315] | [1298,1313] | [1661,1692] | [2637,2652] | checksum window |
-| claimed security | 128 | 128 | 192 | 192 | 256 | 256 | 384 | 384 | 512 | 512 | bits, classical (Table 9: quantum = half) |
+| claimed security | 128 | 128 | 192 | 192 | 256 | 256 | 384 | 384 | 512 | 512 | bits, classical (Table 4 "Security"; §8.1 "security parameter equals to 8n"; no quantum figure stated) |
 
 Sizes (bytes). Spec: `pk = 2n`, `sk = 4n` (§6.1); signature size from Table 4
 (same column for SHAKE and SM3). Impl: `OBSERVED/sign-19.txt`. Identical for the

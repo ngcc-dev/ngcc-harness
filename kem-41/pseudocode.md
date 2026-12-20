@@ -27,7 +27,7 @@ second divides the first. Decryption peels them off in two binary layers:
 1. **First zero divisor x^{n/2}+1** — decryption multiplies by (x^{n/2}+1) before
    reducing mod 2, which makes the noise term ε_wrap = (x^{n/2}+1)(gs + fe + f·e_compress)
    carry the factor x^{n/2}+1 and therefore *vanish* modulo ⟨2, x^{n/2}+1⟩. What survives
-   is m′ ≡ (x^{n/4}+1)m + e_wrap·f_inv (mod ⟨2, x^{n/2}+1⟩), where e_wrap = ⌊z_wrap/q⌋ is
+   is m′ ≡ (x^{n/4}+1)m + e_wrap·f_inv (mod ⟨2, x^{n/2}+1⟩), where e_wrap = ⌊z_wrap/q⌉ (rounded) is
    the *integer wrap* count, not a small additive error. So the "error" left to correct is
    only the per-coefficient q-wrap indicator, a binary vector.
 2. **Second zero divisor x^{n/4}+1** — modulo ⟨2, x^{n/4}+1⟩ the four positions of a group

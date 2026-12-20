@@ -107,14 +107,14 @@ Q(a0..a6):
     t2 = (a3 AND a4) XOR a2
     t3 = (a4 OR  a5) XOR a3
     t4 = (a5 AND a6) XOR a4
-    t5 = (NOT a6 AND a0) XOR a5      # <-- NOT is in Figure 1.3, NOT in Algorithm 4
+    t5 = (NOT a6 AND a0) XOR a5      # complement as printed in Algorithm 4 and Figure 1.3
     t6 = (a0 OR  a1) XOR a6
     b0 = (t0 AND t5) XOR t2
     b1 = (t5 OR  t3) XOR t0
     b2 = (t3 AND t1) XOR t5
     b3 = (t1 OR  t6) XOR t3
     b4 = (t6 AND t4) XOR t1
-    b5 = (NOT t4 AND t2) XOR t6      # <-- same, complement present only in the figure
+    b5 = (NOT t4 AND t2) XOR t6      # complement as printed in Algorithm 4 and Figure 1.3
     b6 = (t2 OR  t0) XOR t4
     return (b0..b6)
 ```
@@ -143,6 +143,11 @@ Verified:
   verbatim, and rounds consume `rc[0..R-1]` ✓.
 - **Linear layer**: `n1[28]`, `n2[28]`, `m[28]` reproduce spec Table 1.2
   entry for entry (all 84 values checked) ✓, applied per column ✓.
+- **S-box**: Algorithm 4 (p. 7) prints the complements `t5 = (¬a6 ∧ a0) ⊕ a5`
+  and `b5 = (¬t4 ∧ t2) ⊕ t6` (overlines, lost in plain-text extraction), as
+  does Figure 1.3; the code's `t[i][5] = ((~y[i][6]) & y[i][0]) ^ y[i][5];` and
+  `x[(i+5)%7][5] = ((~t[i][4]) & t[i][2]) ^ t[i][6];`
+  (`CryptHash_AlgorithmInstance.c:53` and `:60`) implement exactly this ✓.
 - **ρQ**: `y[i][j] = y_L[i][(7-i+j)%7]` = `y_{i,j-i}` ✓.
 - **ρL**: output component k of row i is written to `x[(i+k)%7][k]`, i.e.
   `x_{i,j} → x_{i+j,j}`, the inverse-indexed form of `x_{i,j} ← x_{i-j,j}` ✓.
@@ -160,24 +165,7 @@ Verified:
 
 Discrepancies:
 
-1. **(a)/(b) The specification's Algorithm 4 does not match the specification's
-   own Figure 1.3, and the implementation follows the figure.** Algorithm 4
-   writes `t5 = (a6 ∧ a0) ⊕ a5` and `b5 = (t4 ∧ t2) ⊕ t6`, with **no
-   complement anywhere in the S-box**. Figure 1.3 draws the wrap-around gate of
-   each half with an extra constant-`1` input (the standard notation for a
-   complemented input), and the reference code implements exactly that:
-   `t[i][5] = ((~y[i][6]) & y[i][0]) ^ y[i][5];` and
-   `x[(i+5)%7][5] = ((~t[i][4]) & t[i][2]) ^ t[i][6];`
-   (`CryptHash_AlgorithmInstance.c:53` and `:60`).
-   Corroborating evidence that the figure/code are right and Algorithm 4 is the
-   typo: §2 ("Features") and §3.2.2 both discuss *lane-complementing transforms
-   to reduce the number of NOT operations in the S-box*, which presupposes NOTs
-   that Algorithm 4 does not contain; and the mixed AND/OR pattern of Algorithm
-   4 is precisely the lane-complemented form of χ₇ ∘ χ₇, whose odd 7-cycle
-   forces exactly one `¬x ∧ y` gate per half. **An implementer working from
-   Algorithm 4 alone would build a different hash function that fails the KATs.**
-   This is the highest-value finding for this candidate.
-2. **(a) Undefined behaviour: 64-bit rotate by zero.**
+1. **(a) Undefined behaviour: 64-bit rotate by zero.**
    `CryptHash_AlgorithmInstance.h:30` defines
    `#define ROL64(a, offset) ((((uint64_t)a) << (offset)) | (((uint64_t)a) >> (64-(offset))))`
    and `m[]` contains **twelve zero offsets** (indices 0–5 and 20–25). Every one
@@ -188,25 +176,25 @@ Discrepancies:
    ("for x86_64 architectures, we have optimized the number of rotate
    operations by setting several offsets to zero", §2), so this is not a rare
    path — it is 12 of 28 shifted XORs in every round.
-3. **(a) No validation of `digest_len_bits`.** `CryptHash()` never compares the
+2. **(a) No validation of `digest_len_bits`.** `CryptHash()` never compares the
    argument against `DIGEST_BIT_LENGTH` and never range-checks it. Any value is
    accepted: `rate_bits = 3136 - 2*digest_len_bits` goes to 0 at 1568 (the
    absorb loop then never terminates / divides state indices by zero-length
    blocks) and negative beyond that; non-multiples of 64 silently truncate
    `rate_words` and desynchronise `rate_bytes` from `rate_words*8`. Robustness
    defect only — the KAT driver always passes `DIGEST_BIT_LENGTH`.
-4. **(a) Endianness.** The state words are loaded and stored with
+3. **(a) Endianness.** The state words are loaded and stored with
    `memcpy(&val, ptr, 8)`, i.e. host byte order. The reference implementation is
    therefore little-endian-only, and the spec does not define the byte encoding
    of `x_{i,j}`, so the KAT files are only reproducible on LE hosts.
-5. **(a) Header/portability defects** (already captured in `hash-23/Makefile`):
+4. **(a) Header/portability defects** (already captured in `hash-23/Makefile`):
    `CryptHash_AlgorithmInstance.h:28-29` contains
    `typedef unsigned long long uint64_t; typedef unsigned char uint8_t;`
    which collides with `<stdint.h>` on LP64 (where `uint64_t` is `unsigned
    long`) as soon as both headers are visible in one translation unit; and the
    shipped `KAT_CryptHash.c` includes the Windows-only `<direct.h>` and
    `<io.h>`. Neither affects the algorithm; the uniform build works around both.
-6. **No digest-length domain separation.** All three variants start from the
+5. **No digest-length domain separation.** All three variants start from the
    all-zero state with the same `10*1` pad and no suffix bits. This follows the
    spec (IV = 0^{c/2}), and the variants are still structurally distinct because
    r, c and Nr all differ, so no cross-variant relation follows — but it is

@@ -36,7 +36,7 @@ Sizes (bytes), specification (Table 4) vs the built reference library:
 | BW_KEM_C256 | 1568 | 1568 | 3169 | 3169 | 1440 | 1440 | 32 | 32 | yes |
 | BW_KEM_C512 | 3136 | 3136 | 6337 | 6337 | 2944 | 2944 | 64 | 64 | yes |
 
-The spec also defines c384 and eight `-s` (low-DFR) sets; only c128/c256/c512
+The spec also defines c384 and four `-s` (low-DFR) sets; only c128/c256/c512
 are submitted as code (§7.1).
 
 ## Pseudocode
@@ -79,7 +79,7 @@ coefficients of a block *d positions apart*.
 A ∼ R_q^{l×l} := SampleA(ρ)
 (s, e) ∼ β_{η1}^l × β_{η1}^l := SampleSE_{η1}(σ)
 t := A·s + e
-return pk := (t, ρ),  sk := (s, pk, ID(pk), z)
+return pk := (t, ρ),  sk := (s, z)    # Fig. 4; the code also stores pk and ID(pk)
 ```
 
 ### Encaps (Fig. 4 + BW-PKE.Enc)
@@ -102,7 +102,7 @@ w  := ⌊(q̂/q)(v' − s^T u')⌉                    # modulus switch q → q̂
 m' := PolyDecode(w mod± q̂)
 (K', r') := H(ID(pk), m')
 K̃  := H1(ID(pk), z, c)
-if BW-PKE.Enc(pk, m'; r') ≠ c: return K̃  else return K'   # implicit rejection
+if m' = ⊥ or BW-PKE.Enc(pk, m'; r') ≠ c: return K̃  else return K'   # implicit rejection
 ```
 Hashes: all of `H`, `H1`, `SampleA` (XOF), `SampleSE/R/E` (PRF) are
 instantiated from the ICCS **SM3**-based auxiliary functions, not SHAKE (§7.1).
@@ -161,8 +161,7 @@ it repeats the same steps and then returns `KEM_API_DECAP_FAILURE` when
 - (b) **Spec typos/collisions.** `λ` is the §3 lattice scaling factor, but the
   Table 2 column headed `λ` holds 128/256/512 = the seed/key bit-length κ
   (matches `SYMBYTES` 16/32/64); Table 2 gives no column for the real scaling
-  factor. Fig. 2 `PolyEncode` line 1 ("for j from 0 to N−1") should read
-  `N/n − 1`.
+  factor.
 
 **Not verified** (time-boxed): the C256/C512 `BDD_*` scaling algebra
 line-by-line against Alg. 2, and the §5 DFR derivations. No build or shipped

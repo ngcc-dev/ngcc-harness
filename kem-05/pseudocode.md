@@ -106,16 +106,16 @@ BIKE_MLThre.Decoder_theta(s, h0, h1, lambda):
 is affine in the syndrome weight S, spec Table 2:
 
 ```
-  T(S) = max( 0.0069722 * S + 13.530  , 36 )    # BIKE_MLThre-128
-  T(S) = max( 0.0052650 * S + 15.2588 , 52 )    # BIKE_MLThre-256
-  T(S) = max( 0.0001734 * S + 136.5610, 138 )   # BIKE_MLThre-512
+  T(S) = max( floor(0.0069722 * S + 13.530)  , 36 )    # BIKE_MLThre-128
+  T(S) = max( floor(0.0052650 * S + 15.2588) , 52 )    # BIKE_MLThre-256
+  T(S) = max( floor(0.0001734 * S + 136.5610), 138 )   # BIKE_MLThre-512
 ```
 
 The effective threshold is `T_i = clip(T_base,i + ΔT_i, T_min, T_max)` with ΔT_i drawn
 from the per-category action set of Table 4:
 `D_128 = {-7..0}` (8), `D_256 = {-10..0}` (11), `D_512 = {-2,-1,0,1,2}` (5).
-Spec §1.4 prescribes f_theta as "a small **quantized** multilayer perceptron with 11
-input features, **one hidden layer of width 16**, and |D_sec| output classes", to "be
+Spec §1.4 gives as its "recommended reference instantiation" of f_theta "a small **quantized** multilayer perceptron with 11
+input features, **one hidden layer of width 16**, and |D_sec| output classes", which "should be
 implemented using **fixed-size integer arithmetic** and a fixed execution schedule",
 with an *optional* confidence gate forcing ΔT_i = 0 below τ_conf. T_min, T_max, τ_conf,
 the quantization format and the normalization constants are declared part of the
@@ -160,9 +160,9 @@ coefficients actually used are in `mlthre_policy.c:27-46`:
 
 | level | spec Table 2 | implemented (`mlthre_var_threshold`) |
 |---|---|---|
-| 128 | max(0.0069722·S + 13.530, 36) | 0.006254868353074983·S + 11.101432337243956 |
-| 256 | max(0.0052650·S + 15.2588, 52) | 0.0036083738659016262·S + 15.430866686308178 |
-| 512 | max(0.0001734·S + 136.5610, 138) | **not affine at all** — see Discrepancy 2 |
+| 128 | max(⌊0.0069722·S + 13.530⌋, 36) | 0.006254868353074983·S + 11.101432337243956 |
+| 256 | max(⌊0.0052650·S + 15.2588⌋, 52) | 0.0036083738659016262·S + 15.430866686308178 |
+| 512 | max(⌊0.0001734·S + 136.5610⌋, 138) | **not affine at all** — see Discrepancy 2 |
 
 In addition the implementation imposes a per-iteration *lower bound*
 (`mlthre_lower_bound`, `mlthre_policy.c:48-105`: `t0 + c`, `t0 + c - x`, `t0 + c - 2x`

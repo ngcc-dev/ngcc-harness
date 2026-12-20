@@ -179,18 +179,13 @@ Verified:
 
 Discrepancies:
 
-1. **(a)/(b) The specification cannot be implemented as written: shift and
-   rotation use the same symbol.** §1.3 defines two operations with the
-   *identical* Unicode character U+226A (`≪`) — "left-shift by n bits" and
-   "left-rotation (circular shift) by n bits" — and §1.6.1 then uses U+226A for
-   all four left operations (29, 31, 13, 7). The reference implementation
-   resolves this as **29, 31, 13 = rotations (`rol64`), 7 = plain left shift
-   (`<< 7`)**, and the single `≫ 5` (U+226B, which §1.3 never defines at all)
-   as a **plain right shift (`>> 5`)**. Nothing in §1.6.1, §3.1 or elsewhere
-   distinguishes them; §3.1's title ("Choice of the Shift and rotation
-   offsets") confirms both kinds are intended but gives no assignment. An
-   independent implementer has no way to reproduce CHIME from the document.
-   This is the highest-value finding for this candidate.
+1. **(b) `≫` is not defined.** §1.3 defines `≪` ("left-shift by n bits") and
+   `⋘` ("left-rotation (circular shift) by n bits") with distinct glyphs; the
+   PDF text layer maps both to U+226A, so plain-text extraction makes them look
+   identical. §1.6.1 (p. 6) uses `⋘` for 29, 31 and 13 and `≪` for 7, exactly
+   as the reference code does (`rol64` for 29, 31, 13; `<< 7`). Only `≫ 5`
+   (U+226B) has no definition in §1.3; the code reads it as a plain right
+   shift (`>> 5`), the natural counterpart of `≪`.
 2. **(b) Direction ambiguity of Π_perm64 / Π_perm32.** §1.6.1 writes these with
    a leftward arrow (`b‖c‖d‖a ←− a‖b‖c‖d`). Read literally as "output ← input",
    `Π_perm64` is the left rotation `(a,b,c,d) → (b,c,d,a)`; the code's

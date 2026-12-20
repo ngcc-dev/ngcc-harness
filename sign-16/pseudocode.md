@@ -10,13 +10,13 @@ HighBits/LowBits/Power2Round are plain bit shifts with no Dilithium-style bounda
 anomaly, and no rejection sampling is needed anywhere in the samplers.
 
 Specification: `sign-16-spec.pdf` (53 pages, English; a Chinese translation exists at
-`中文资料/Octarine_中文.pdf`, not needed). Section 4 "Algorithm Description" (pp. 14–24):
-Table 2 (parameters, p. 15), Algorithm 1 (supporting routines, p. 19), Algorithm 2
-(SampleInBall, p. 22), Algorithm 3 (KeyGen/Sign/Verify, p. 24).
+`中文资料/Octarine_中文.pdf`, not needed). Section 4 "Algorithm Description" (pp. 16–26):
+Table 2 (parameters, p. 17), Algorithm 1 (supporting routines, p. 21), Algorithm 2
+(SampleInBall, p. 24), Algorithm 3 (KeyGen/Sign/Verify, p. 26).
 
 ## Parameters
 
-Table 2, p. 15. `q = 2^{εq}`, `p = 2^{εp}`, `η = q/(2p)`, `β = τ·η`.
+Table 2, p. 17. `q = 2^{εq}`, `p = 2^{εp}`, `η = q/(2p)`, `β = τ·η`.
 
 | parameter | Octarine-128 | Octarine-256 | Octarine-512 | meaning |
 |---|---|---|---|---|
@@ -36,7 +36,7 @@ Table 2, p. 15. `q = 2^{εq}`, `p = 2^{εp}`, `η = q/(2p)`, `β = τ·η`.
 | expected repetitions | 2.1 | 2.3 | 3.6 | signing loop |
 | claimed security | 128 | 256 | 512 | classical bits (quantum ≥ 80/128/256) |
 
-Sizes (bytes). Spec formulae, p. 20: `pk = 64 + (log2 p − d)kn/8`;
+Sizes (bytes). Spec formulae, p. 22: `pk = 64 + (log2 p − d)kn/8`;
 `sk = 64+64+128 + (2 log2(2η) + d)kn/8`; `sig = λ/4 + log2(2γ1)kn/8 + 10(ω+k)/8`.
 "spec" = formula evaluated here (identical to Table 2's own printed sizes).
 
@@ -48,15 +48,15 @@ Sizes (bytes). Spec formulae, p. 20: `pk = 64 + (log2 p − d)kn/8`;
 
 ## Pseudocode
 
-Hashing (Sect. 4 "Hashing", p. 16): prefix `P = "ARCANE-Octarine-v1"`;
+Hashing (Sect. 4 "Hashing", pp. 18–19): prefix `P = "ARCANE-Octarine-v1"`;
 `Head(L,o,t) = P ‖ |L| ‖ L ‖ λ(2B) ‖ k(1B) ‖ o(4B) ‖ t(1B)`, `Field(X) = |X|(8B LE) ‖ X`,
 `H_L(X1..Xt; o) = H(Head(L,o,t) ‖ Field(X1)‖…‖Field(Xt), o)`; labels `H_KDF, H_TR, H_MU,
 H_RHOPP, H_CH`. Seed-expansion XOFs use the compact header `"AOX1" ‖ id ‖ λ ‖ k ‖ o ‖ |s| ‖
 s ‖ i ‖ ℓ`, id=1 `XOF_A`, id=2 `XOF_S`, label `XOF_C` for challenge expansion. H is the
-SM3-based pseudoXOF in the reference family. `|ξ|=|ρ|=|K|=|rnd|=64`,
+SM3-based pseudoXOF in the reference family. `|ξ|=|ρ|=|K|=|rnd|=64` (|rnd| from code `RRLWR_SIGN_RND_LEN`; the spec does not fix it),
 `|ρ'|=|ρ''|=|tr|=|µ|=128` bytes, `|c̃| = λ/4`.
 
-### KeyGen — Algorithm 3, p. 24
+### KeyGen — Algorithm 3, p. 26
 ```
  1: ξ ← U(B^64)
  2: (ρ, ρ', K) ∈ B^64 × B^128 × B^64 ← H_kdf(ξ; 256)
@@ -72,7 +72,7 @@ SM3-based pseudoXOF in the reference family. `|ξ|=|ρ|=|K|=|rnd|=64`,
 12: return (pk, sk)
 ```
 
-### Sign — Algorithm 3, p. 24 (hedged: `rnd` random ⇒ randomized, constant ⇒ deterministic)
+### Sign — Algorithm 3, p. 26 (hedged: `rnd` random ⇒ randomized, constant ⇒ deterministic)
 ```
  1: (ρ, K, tr, s1, s2, b0) ← skDecode(sk);  A ← D_A(S; ρ)
  3: µ ← H_mu(tr, M; 128);  ρ'' ← H_rhopp(K, rnd, µ; 128);  κ ← 0;  (z,h) ← ⊥
@@ -89,7 +89,7 @@ SM3-based pseudoXOF in the reference family. `|ξ|=|ρ|=|K|=|rnd|=64`,
 23: return σ = c̃ ‖ Pack(z, log2 2γ1) ‖ hintEncode(h)
 ```
 
-### Verify — Algorithm 3, p. 24
+### Verify — Algorithm 3, p. 26
 ```
  1: (ρ, b1) ← pkDecode(pk);  (c̃, z, h) ← sigDecode(σ)   # rejects non-canonical hints
  3: A ← D_A(S; ρ);  tr ← H_tr(pk; 128);  µ ← H_mu(tr, M; 128);  c ← SampleInBall(c̃)
@@ -98,7 +98,7 @@ SM3-based pseudoXOF in the reference family. `|ξ|=|ρ|=|K|=|rnd|=64`,
 10: return [||z||∞ < γ1 − β] and [c̃ = c̃'] and [HW(h) ≤ ω]
 ```
 
-### Supporting routines — Algorithm 1 (p. 19), Algorithm 2 (p. 22), encoding (p. 19-20)
+### Supporting routines — Algorithm 1 (p. 21), Algorithm 2 (p. 24), encoding (pp. 21–22)
 ```
 HighBits_Q(r,m)    : r0 ← r mod m ; return ((r−r0)/m) mod Q/m
 LowBits_Q(r,m)     : return r mod m                    # centered in [−m/2, m/2−1]
@@ -140,12 +140,12 @@ Agreements:
   `arith/packing.c:7,11,55-62`; sk field order ρ‖K‖tr‖s1‖s2‖b0 matches `skDecode`.
   Signing increments `kappa += RRLWR_K` (`sign.c:200`), matching `κ = κ + k`.
   Verify does the spec's three checks; `HW(h) ≤ ω` is enforced by the canonical
-  decoder `ring_unpack_hint`, which the spec (p. 23) itself calls redundant with Verify.
+  decoder `ring_unpack_hint`, which the spec (p. 25) itself calls redundant with Verify.
 
 Deviations:
 
-- **(c) equivalent optimisation — rejection order.** `||r0||∞` is tested before
-  `||z||∞` (`sign.c:230` then `:245`), the reverse of Algorithm 3 line 15; spec p. 21
+- **(no deviation) — rejection order.** `||r0||∞` is tested before
+  `||z||∞` (`sign.c:230` then `:245`), the same order as Algorithm 3 line 15; spec p. 23
   explicitly recommends this. The accept set is a conjunction, so no behaviour change.
 - **(c) equivalent optimisation — hint.** The signer keeps `w` reduced to
   `r0 = LowBits_q(w+c·s2, 2γ2)` and calls `poly_make_hint(r0, r0 + c(q/p)b0)`

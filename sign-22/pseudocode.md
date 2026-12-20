@@ -11,7 +11,7 @@ BimodalSelfTargetMSIS in the (Q)ROM. Signatures are entropy-coded with rANS.
 Specification: the submission's spec/basic-information PDFs are **swapped** (known,
 RESULTS.md). The 71-page algorithm specification is `Basic information.pdf`;
 `Algorithm specifications.pdf` is the 3-page basic-information sheet. All citations
-below are to `Basic information.pdf`: §3.3.2–3.3.4 (Constructions 1–3), §3.4
+below are to `sign-22-spec.pdf` (the submitted `Basic information.pdf`): §3.3.2–3.3.4 (Constructions 1–3), §3.4
 (Algorithms 5–7), §4.1 (ID protocol), §5.1 Table 3 (parameters).
 
 ## Parameters
@@ -28,7 +28,7 @@ one column per level covers both.
 | D | 10 | 10 | 14 | 10 | widened unimodular dimension (D > 4k+1) |
 | τ | 30 | 58 | 113 | 115 | challenge Hamming weight |
 | η | 2 | 4 | 5 | 6 | CBD width of the short rows |
-| σ_y | 122.0 | 180.0 | 182.0 | 266.0 | std. dev. of y1 |
+| σ_y | 122.0 | 180.0 | 182.0 | 266.0 | Gaussian parameter of y1 (ρ_σ(v) = exp(−πv²/σ²)) |
 | B1 (‖z1‖∞) | 388 | 598 | 605 | 916 | bound, code name `RHYME_B0` |
 | B2 (‖z_bottom‖∞) | 581 | 1219 | 1654 | 2209 | bound, code name `RHYME_B1` |
 | B_L2 (‖z‖2) | 4685.06 | 12842.68 | 20258.77 | 31350.08 | bound |
@@ -52,7 +52,7 @@ instance of each level).
 ```
 seed <- {0,1}^ρ0 ;  (seed_A, seed_sk, K) <- H_gen(seed)
 A_gen <- expandA(seed_A) ∈ R_q^{k×(l-1)}
-(B_ext, s'_tail) <- GenUnimod(1^λ, D)             # D×D unimodular over Z, first column s'_tail
+(B_ext, s'_tail) <- GenUnimod(1^λ, D)             # D×D unimodular over R (Dn×Dn over Z), first column s'_tail
 (s_gen, e_gen, v) <- s'_tail                      # s_gen∈R_q^{l-1}, e_gen∈R_q^k, v∈R_q^{D-(k+l-1)} discarded
 b_gen <- A_gen·s_gen + e_gen  mod q  ∈ R_q^k
 A     <- (-2 b_gen + q j | 2 A_gen | 2 I_k) mod 2q ∈ R_2q^{k×(k+l)}
@@ -75,7 +75,7 @@ while (z1, 2x) = ⊥:
     y_bottom <- 2·B_sig·X' + e_bottom ∈ R_2q^{k+l-1}
     w  <- A·(y1, y_bottom)^T mod 2q
     c  <- SampleInBall(w, µ) ∈ R_2                       # weight-τ binary challenge
-    (z1, 2x) <- Sample_Z(c, y1, rt2)                     # Alg. 3, lightweight rejection
+    (z1, 2x) <- Sample_Z(c, y1, rt2)                     # Alg. 4 (per-coefficient Alg. 3 Rejection_Sampling)
     if failed: count++ ; continue
     2X0      <- 2x + c ∈ R_2q                            # fix parity
     z_bottom <- y_bottom + 2·s_tail·X0 ∈ R_2q^{k+l-1}
@@ -164,5 +164,5 @@ Not verified. `GenUnimod` (spec §3.3.3-3.3.4) was read only at the level of the
 (`USE_DP1_CHECK` / `USE_FULL_MNTRU_SOLVER` / `kg_solve_coprime_descent`); the
 spec gives no algorithm box for it, so the resampling and coprimality criteria
 could not be checked against spec text. The rANS frequency tables
-(`rans_freqs.h`) and `Sample_Z` (spec Alg. 3, Appendix A) were not verified
+(`rans_freqs.h`) and `Sample_Z` (spec Alg. 4, calling Alg. 3; Appendix A) were not verified
 line-by-line. No instance was built or run.

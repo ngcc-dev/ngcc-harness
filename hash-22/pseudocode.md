@@ -46,8 +46,9 @@ and >86 linearly active S-boxes at **7** rounds, already past 2⁻⁵¹² for a 
 characteristic; the design target derived from diffusion analysis was
 `Dsub = 6`, `Dbyte = 7`, and the §2.5 cost model uses `Rsec = 2·Dsub = 12`.
 Shipping 24 rounds is therefore **2× the spec's own security-round target**, i.e.
-a large declared margin; the MITM (§3.3.2) and rebound (§3.3.3) analyses reach
-at most 7–11 rounds.
+a large declared margin; the MITM analysis (§3.3.2) reaches 7 rounds, and the
+rebound bounds (§3.3.3) reach the birthday thresholds from 12 rounds
+(Pavelor-768/1024) or 13 rounds (Pavelor-512, two-round Super-Sbox model).
 
 ## Pseudocode
 
@@ -165,14 +166,15 @@ Verified item by item:
 
 Discrepancies and notes:
 
-- **(b) Apparent spec inconsistency, resolved — worth stating because it reads
+- **Apparent spec inconsistency, resolved — worth stating because it reads
   like a defect.** §1.3 / Algorithm 6 put the round-constant injection at
   *output* subblock `j = 7`, while §2.5.2 gives `ΓR` with its single zero at
-  *index 11*. These are consistent only once one notices that `ΓR` is indexed by
+  *index 11*. These are consistent once one notices that `ΓR` is indexed by
   the **input** subblock and `p1(7) = 11`; i.e. the masked intermediate word
-  `T_11 = RC_i` is routed to output 7 by `p1`. The spec never says which
-  indexing `ΓR` uses. The implementation follows §1.3 (`next[7] = RC ^ s[8]`),
-  which is the correct reading. No deviation, but the spec should state it.
+  `T_11 = RC_i` is routed to output 7 by `p1`. §2.4.2 (p. 17) states this
+  indexing: `T_{i,j} = A(S_{i,j})` if `ΓR[j] = 1`, else `RC_i`, and
+  `S_{i+1,j} = T_{i,p1(j)} ⊕ S_{i,p2(j)}`. The implementation follows §1.3
+  (`next[7] = RC ^ s[8]`), which agrees. No deviation and no spec defect.
 - **(a) Minor API deviation: the instance's declared digest length is not
   enforced.** `CryptHash()` (line 290) checks only `digest_len_bits % 8 == 0`
   and that `init_state()` recognises the length; it never compares against

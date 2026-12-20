@@ -232,7 +232,7 @@ column and cannot hold `Encode_12(ŝ)` (3n/2 bytes) let alone `pk‖H1(pk)‖s`.
 Algorithm 18 gives `sk ∈ B^{3n/2+3κ'+n·d_t/8}` = 1456/2912/5824, which is what
 `params.h:70` implements and what OBSERVED reports. Table 1 is a documentation error,
 not an implementation deviation. (Two further cosmetic spec slips: Algorithms 19/20
-declare `K ∈ B^32` in the header while line 8 and Table 3 give `K ∈ B^{κ'}`; and
+declare `K ∈ B^32` in the header while Algorithm 19 line 3, Algorithm 20 line 8 and Table 3 give `K ∈ B^{κ'}`; and
 Algorithm 19 line 4 / Algorithm 20 line 7 write `Aigis-Enc+.Enc_internal` where
 `Aigis-PKE+.Enc_internal` is meant.)
 

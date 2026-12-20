@@ -8,8 +8,8 @@ an IND-CCA KEM by the FO transform with implicit rejection. The code is an
 ML-KEM (Kyber) reference tree with the error additions commented out.
 
 Specification: `kem-11-spec.pdf` (31 pages), §2.4 (PKE, Algorithms 1–3) and
-§2.5 (KEM, Algorithms 4–6); parameters in §3.2 Table 1, sizes Table 2, DFR
-Table 3.
+§2.5 (KEM, Algorithms 4–6); parameters in §3.2 Table 1, sizes Table 2; DFR
+§3.3 Table 3.
 
 ## Parameters
 
@@ -115,7 +115,7 @@ Agreements:
 - The FO transform is complete and standard: `crypto_kem_dec` (`kem.c:142`)
   decrypts, re-derives `(K', r') = G(m' || h)` with the stored `h = H(ek)`,
   re-encrypts, compares with `verify()`, computes `rkprf(z, ct)` and selects
-  with `cmov` — constant-time, no branch on the reject flag, as §2.5.3 demands.
+  with `cmov` — constant-time, no branch on the reject flag, consistent with §2.5.3's rule that the reject flag be destroyed and never output.
 - The message encoding uses `(q-1)/2`, which equals the spec's `floor(q/2)`
   for both 3329 and 7681; the decode window `[(q-1)/4, (q-1)/4 + (q-1)/2)` is
   the spec's `[floor(q/4), floor(3q/4))`.

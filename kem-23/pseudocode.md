@@ -8,7 +8,7 @@ The message is protected by a concatenated **Reed–Solomon ∘ duplicated Reed�
 RM(1,7)** code; the KEM is an FO transform with **implicit rejection** and a salt.
 
 Specification: `kem-23-spec.pdf` (56 pages), §3 "Algorithm Specification"
-(Algorithms 5–10, pp. 26–31); parameters Tables 3.5–3.8 (pp. 32–33);
+(Algorithms 5–10, pp. 27–32); parameters Tables 3.5–3.8 (pp. 33–34);
 DFR analysis §4.2; IND-CCA §4.3.2.
 
 ## Parameters
@@ -118,7 +118,7 @@ Decode(E, w):                       # w = noisy concatenated codeword, n' bits
   E = 1 : spec Thm 4.2.2 -- succeeds while  2*sigma + t <= N_out - K_out
 ```
 Hashes are the official ICCS `pseudohash` (SM3-based): H_seed = `hash_i`
-(1024-bit), H_comp = `hash_h` (512-bit), H_gen = `hash_g` (1024-bit),
+(1024-bit), H_comp = `hash_h` (512-bit; spec §3.1.2 gives H_comp : F_2^∞ → B^{2λ_seed}, i.e. 1024 bits), H_gen = `hash_g` (1024-bit),
 H_mask = `hash_j` (512-bit). The XOF is the official DRNG in "expand a seed" mode
 (`init_random_number` / `get_random_number`).
 
@@ -181,7 +181,8 @@ Discrepancies:
 - **(a) Deviation — σ is k bytes, not λ_seed bytes.** Spec Algorithm 8 line 5 and
   Table 3.3 both say `σ ∈ B^{λ_seed}` = 64 bytes; `mito_kem.c:31,43` samples
   `sigma[PARAM_K_BYTES]` = 16 bytes at λ = 128 (32 at 256, 64 at 512). The spec's
-  own size formula `|dk| = |ek| + 2λ_seed + k` (§3.4.2) implies the k-byte version,
+  own size formula `|dk| = |ek| + 2λ_seed + k or λ_seed` (§3.4.2), whose Table 3.8 values
+  use the `+ k` branch, implies the k-byte version,
   so the specification is internally inconsistent and the code follows the size
   formula. Effect: the implicit-rejection secret carries only λ bits of entropy —
   adequate at the claimed level, but not what Algorithm 8 states.

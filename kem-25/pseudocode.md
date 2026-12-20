@@ -10,7 +10,7 @@ The IND-CCA KEM is the FO transform with **explicit rejection**.
 
 Specification: `kem-25-spec.pdf` (98 pages), §3.1 (Pt2noise/Noise2Pt, Lemma 3),
 §3.2 (NEV-PKE-OW), §3.5 (NEV-KEM-CCA); implementation-level restatement
-§5.7/§5.10 (Algorithms 15–18, 25–27); parameters Table 2 (p. 18).
+§5.7/§5.10 (Algorithms 15–18, 25–27); parameters Table 2 (p. 22).
 
 ## Parameters
 
@@ -87,8 +87,9 @@ Noise2Pt(w):
 ### NEV-PKE-OW (spec §3.2 / Algorithms 15–18)
 ```
 KeyGen():
-  repeat  f' <- chi_f ;  f = f' + v^{-1}   until f invertible in R_q
-  repeat  g  <- chi_g                       until g invertible in R_q
+  rnd <-$ B^κ ;  sigma = H1(rnd) ;  N = 0           # Alg. 15 lines 1-3
+  repeat  g  <- SamplePoly_{chi_g}(sigma, N++)   until g invertible in R_q
+  repeat  f' <- SamplePoly_{chi_f}(sigma, N++) ;  f = f' + v^{-1}   until f invertible in R_q
   return pk = h = g/f,  sk = f
 
 Enc(pk = h, M ; rho):
@@ -163,13 +164,18 @@ Agreements:
 - Randomness in the NGCC build comes only from the official DRNG:
   `kat_test/rng.c` defines `randombytes()` as
   `get_random_number(&drng_algorithm, x, 8*xlen)`, replacing the shipped
-  `randombytes.c`. `ow_pke_keypair` additionally hashes the seed before use.
+  `randombytes.c`. `ow_pke_keypair` hashes the seed before use, as Algorithm 15 line 2 (`σ := H1(rnd)`) specifies.
 
 Discrepancies:
 
+- **(b) Key generation samples f before g.** Algorithm 15 (p. 31) draws g first
+  (lines 4-8) and then f (lines 9-13), advancing one nonce N. The code draws f first
+  and then g from the same advancing nonce (`owpke.c:27,34`). For one seed the two
+  orders therefore give different key pairs, so a conformant implementation does not
+  reproduce the submitted KATs.
 - **(b) Spec-internal inconsistency the code inherits: the compressed sets use
   explicit rejection although §4 says they require implicit rejection.**
-  Spec §4 (p. 18) states that the `c' = ⌊h^{-1}m·256/769⌉` compression comes "at
+  Spec §4 (p. 21) states that the `c' = ⌊h^{-1}m·256/769⌉` compression comes "at
   the cost of introducing a rounding-based hardness assumption **and requiring an
   implicit rejection strategy for the security proof**". But the spec's own
   Algorithm 27 (§5.10) returns ⊥, and `cca.c:47-51` is the single shared
@@ -189,7 +195,7 @@ Discrepancies:
   `|caddq(w_i) − ⌊q/2⌋|` — i.e. `(q−1)/2`, one less than `(q+1)/2` — and then
   decides `M_j = 1` iff `t_j − q` is negative, i.e. `t_j < q` rather than
   `t_j < q − 1`. The decision boundary therefore sits up to 5 units away from the
-  spec's. Since the correct/incorrect gap is ≈ `k(q+1)/2 − k(q−1)/4 ≈ 1400`, this
+  spec's. Since the correct/incorrect gap is ≈ `k(q+1)/2 − k(q−1)/4 = q + 3` (772 / 1412 / 3332 for q = 769 / 1409 / 3329), this
   is far inside the noise margin and does not measurably change the tabulated DFRs,
   but it is not the stated rule, and the implementation is internally inconsistent
   (`poly_add_vinv` uses `(q+1)/2`, `flipabs` uses `⌊q/2⌋`).
@@ -205,7 +211,8 @@ Discrepancies:
   stay separated only because their input lengths happen to differ (`H1` absorbs
   `POLY_BYTES`, `H2` absorbs `2κ`, `KDF` absorbs `κ+1`, the keygen seed hash
   absorbs `κ`). Nothing in the code enforces that, and the spec's §5.3 "Instantiating
-  of PRG" (Table 3) describes the SHAKE instantiation, not this one.
+  of PRG" (Table 3) describes the SHA-3/Keccak instantiation (Hash-128/256/512/1024 for H1/H2,
+  XOF-128/256/512 = SHAKE for the PRG), not this one.
 - **(c) Non-canonical decoding is not rejected.** `poly_frombytes` (`pack.c`)
   is base-q decoding (`encode16`/`decode6` pack two/six coefficients into a
   radix-q integer) and performs no range check; a ciphertext whose packed integer
@@ -214,11 +221,11 @@ Discrepancies:
   here, but there is no explicit input validation.
 - **(c) Serialization note.** The uncompressed ciphertext is written from the
   *partial-NTT domain* (`owpke.c:142-147`: no inverse NTT before `poly_tobytes`),
-  and the stored `sk = f` is likewise in the NTT domain. This is a bijective
-  re-encoding of the spec's ring elements, but the spec's §5.5 "Encoding of R_q
-  Elements" describes the coefficient-domain base-q packing without saying which
-  domain the packed element is in, so the wire format is not reconstructible from
-  the specification alone.
+  and the stored `sk = f` is likewise in the NTT domain. This matches the
+  spec, which keeps "the public key, secret key and ciphertext in their NTT forms"
+  (§5.1, p. 23) and packs ĥ, f̂ and v̂ (Algorithms 15–16, p. 31). But §5.1 details
+  the partial NTT only for q = 1409 ("In the following, we fix q = 1409"), so for
+  q = 769 and 3329 the packed format is not fixed by the specification alone.
 
 Not verified: the DFR, Core-SVP and MATZOV† numbers of Table 2; the partial-NTT
 identities; and the exact coefficient-index permutation used by `poly_tomsg`

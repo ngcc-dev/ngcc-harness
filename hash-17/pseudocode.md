@@ -24,7 +24,7 @@ Algorithms 1–4, Appendix A (test vectors).
 | Cube-f branch rounds | 9 + 9 | 9 + 9 | 9 + 9 | Algorithm 4 |
 | squeeze blocks | 1 | 2 | 3 | `ceil(d/r)` |
 | max message | 2^64 - 1 bits | " | " | Sect. 2.3 |
-| claimed (2nd-)preimage | 512 | 768 | 1024 | Table 2 (uses `2^(c-1)`, the transformation bound) |
+| claimed (2nd-)preimage | 512 | 768 | 1024 | Table 2 (from the Sect. 3.1 transformation bounds: `2^(c-1)` for preimage, `2^c` over the message length for second preimage) |
 | claimed collision | 256 | 384 | 512 | Table 2 |
 
 Digest length, specification vs the built reference library

@@ -44,7 +44,7 @@ sk difference is exactly +pk bytes (see below).
 ### KeyGen — Alg. 7 (KEM) over Alg. 3 (PKE)
 ```
 BRQC.PKE.KGen(par):                       # Algorithm 3
-  1  g  <- F_{q^m}^n  from seed θ1, with ||g||_R = n (full weight m)
+  1  g  <- F_{q^m}^n  from seed θ1, with ||g||_R = n (full rank weight n; n < m in all three sets)
   2  h  <- F_{q^m}^n  from seed θ1
   3  (x, y) <- S^{(n,n)}_{(w_x,w_y)}  from seed θ2     # blockwise: Supp(x) ⊕ Supp(y)
   4  s  = x + h·y                                       # in R = F_{q^m}[X]/<P(X)>
@@ -90,8 +90,8 @@ BRQC.KEM.Decaps(sk, ct):                  # Algorithm 9
                   else return ⊥
   3  θ = G(pk, m, salt)
   4  (u', v') = BRQC.PKE.Enc(pk, m; θ)                  # re-encryption check
-  5  if (u', v') != (u, v)  or  m = ⊥ : K = H(pk, σ, ct, salt)
-     else                              : K = H(pk, m, ct, salt)
+  5  if (u', v') != (u, v)  or  m = ⊥ : K = H(pk, σ, ct̄, salt)      # Alg. 9 hashes the re-encryption
+     else                              : K = H(pk, m, ct̄, salt)      # on both branches
 ```
 
 Hashes (§3.1): `G` and `H` are the NGCC `pseudohash` construction over **SM3 / HMAC-SM3**
@@ -129,10 +129,11 @@ Discrepancies / notes:
   i.e. 2066/3471/6712 = spec value + pk. This matches OBSERVED exactly. The pk copy is
   needed because Decaps hashes pk (`kem.c:212`) and re-encrypts; the spec's size table
   simply does not account for it. Reporting-level deviation, not a security flaw.
-- **(b) Spec ambiguity in Alg. 9.** Line 3 rebinds `ct ← Enc(...)`, so line 4's
-  `K := H(pk, σ, ct, salt)` literally names the *re-encrypted* ciphertext, which on the
-  rejection branch differs from the received one. The implementation hashes the **received**
-  (u, v) on both branches (`kem.c:265-267`), which is the standard and correct FO reading.
+- **(b) Spec ambiguity in Alg. 9.** Line 3 assigns the re-encryption to a separate `ct̄ ← Enc(...)`, and line 4's
+  `K := H(pk, σ, ct̄, salt)` (both branches hash ct̄) literally names the *re-encrypted* ciphertext, which on the
+  rejection branch differs from the received one. The implementation hashes a **re-serialization of the parsed**
+  (u, v) on both branches (`kem.c:265-267`), which equals the received bytes only when the
+  encoding is canonical; `kem-07-2` covers the difference.
 - **(c) No ⊥ from the decoder.** Alg. 1 line 8 returns ⊥; `rbc_gabidulin_decode` is `void`
   and always produces some m (`gabidulin.c:94`), relying entirely on the FO re-encryption
   check to reject. Equivalent in effect, but the spec's explicit failure symbol is absent.

@@ -6,15 +6,15 @@ parameters `w = (w_0,...,w_{len-1})`, plus a constant-sum "checksum-free" encodi
 a counter search), signing a FORS+C few-time key at the bottom layer. Security rests only
 on the (2nd-)preimage / collision resistance of SM3 and the XOF derived from it. The spec is
 in English (53 pages) and is a near-verbatim re-write of the SLH-DSA/SPHINCS+ document;
-§5.1 states the deltas explicitly (inhomogeneous chains, per-layer tree heights, WOTS+C and
-FORS+C counters).
+§5.1 states two deltas explicitly (inhomogeneous chains, per-layer tree heights); the WOTS+C
+and FORS+C counters come from SPHINCS+C.
 
 Specification: `sign-03-spec.pdf` (53 pages), Chapter 1 §1.1–§1.11 (Algorithms 1–18);
-parameter sets Table 1.1 (p. 36), hash instantiations Tables 1.2/1.3 (p. 37).
+parameter sets Table 1.1 (p. 38), hash instantiations Tables 1.2/1.3 (pp. 39–40).
 
 ## Parameters
 
-Spec Table 1.1. `h_i` is not in Table 1.1; §2.3 (p. 43) fixes it as
+Spec Table 1.1. `h_i` is not in Table 1.1; §2.3 (p. 44) fixes it as
 `h_0..h_{κ-1} = ⌈h/d⌉`, `h_κ..h_{d-1} = ⌊h/d⌋`, `κ = h − d⌊h/d⌋`.
 `n_ctr^OTS = n_ctr^FTS = 4` for all sets.
 
@@ -63,8 +63,10 @@ return SK = (SK.seed, SK.prf, PK.seed, PK.root), PK = (PK.seed, PK.root)
 optRand ← addrnd (hedged) or PK.seed (deterministic)
 R ← PRF_MSG(SK.prf, optRand, msg)
 ctrFTS ← 0
-repeat  ctrFTS++ ; digest ← H_MSG(R, PK.seed, PK.root, msg, ctrFTS)
-until   trailingBits(digest[0 : ⌈a'/8⌉], a') = 0^{a'}          // Alg. 17 l.5-10
+digest ← H_MSG(R, PK.seed, PK.root, msg, ctrFTS)                // Alg. 17 l.5
+while   trailingBits(digest[0 : ⌈a'/8⌉], a') ≠ 0^{a'}:          // Alg. 17 l.7-10
+        ctrFTS++ ; digest ← H_MSG(R, PK.seed, PK.root, msg, ctrFTS)
+                                                  // code: first tries 1; Verify rejects 0
 md      ← digest[⌈a'/8⌉ .. +⌈k·a/8⌉]                            // FORS message
 idxTree ← toInt(next ⌈(h-h_0)/8⌉ bytes) mod 2^{h-h_0}
 idxLeaf ← toInt(next ⌈h_0/8⌉  bytes) mod 2^{h_0}

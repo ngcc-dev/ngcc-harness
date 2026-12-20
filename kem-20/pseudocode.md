@@ -23,7 +23,7 @@ label       b  = Q_{Λ_x, d}(a) / Δ_x = ((a + d + 2^{g_x-1}) >> g_x) & (2^{t_x}
 compensate  â  = Δ_x·b - d           = ((b << g_x) - d) & (q - 1)
 ```
 
-so `â = a + e_Q` with `e_Q = Q_Λ(a+d) − (a+d)`. **Theorem 5** (spec p. 26): for
+so `â = a + e_Q` with `e_Q = Q_Λ(a+d) − (a+d)`. **Theorem 5** (spec p. 27): for
 any fixed `a`, if `d` is uniform over a complete residue system mod `Δ`, then
 `e_Q` is *independent of `a`* and uniform over `{−Δ/2+1,…,Δ/2}`. **Theorem 6**
 then states that the LWQ normal form `Q_Λ(As+d) − d = As + e_Q` is *identically
@@ -209,7 +209,7 @@ derived static assertions, which the compiler checks for every profile.
 - **Discrepancy 4 (packaging).** `MAMBA-Frost-CC-128` is byte-identical to
   `MAMBA-Frost-128` apart from symbol names and a comment banner, and their
   submitted KAT files are identical (`md5 05853e50…` for both). The same holds
-  at 192 and 256. The spec states this openly (§4, last paragraph: the
+  at 192 and 256. The spec states this openly (§4, penultimate paragraph, p. 13: the
   directories exist "to keep a uniform API and KAT structure"), so three of the
   ten "instances" are not distinct parameter sets.
 

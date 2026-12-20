@@ -19,11 +19,11 @@ English-language spec.
 
 ## Parameters
 
-The spec's Table 2 gives **six** sets (C1/C2/C3 "compact" and R1/R2/R3
-"recommended"), plus C1*/C2*/C3*, the compressed variants which "use the same
-parameters" and differ only in `chi_r = T*_{1/3}` (rounding) instead of
-`T_{1/3}`. The submission builds **nine** instances: the six plus the three
-compressed ones (directory suffix `-c`, label suffix `_C`). `k = 4` and
+The spec's Table 2 gives **six** sets: C1*/C2*/C3* ("compact", compressed by rounding,
+`chi_r = T*_{1/3}`) and R1/R2/R3 ("recommended"). §5 defines the uncompressed C1/C2/C3
+as the same sets with `chi_r = T_{1/3}`, whose security and failure rates "remain
+essentially the same". The submission builds **nine** instances: C1/C2/C3, R1/R2/R3 and
+the three compressed C1*/C2*/C3* (directory suffix `-c`, label suffix `_C`). `k = 4` and
 `v = 1 - x^{n/4}` throughout.
 
 | spec set | impl label | `n` | `q` | `chi_f` | `chi_g` | `chi_r` | `chi_e` | compressed | dec. failure | target |
@@ -149,7 +149,7 @@ Encap(h)       : r <- chi_r ; m <- B_eta ; c = h*r + m ; K = Ext(v_bar * m mod 2
 Decap(f, c)    : u = f*c ; K = Noise2Pt(u)          # identical to Dec
 ```
 
-Compressed variant (spec Remark 7): `pk = h^{-1}`, `sk = g`,
+Compressed variant (spec Remark 7; rounding formula §5): `pk = h^{-1}`, `sk = g`,
 `c' = round( h^{-1} m * 256/769 ) in R_256`, `Dec: u = g * decompress(c')`.
 The rounding error takes the place of `r`, so `chi_r` becomes `T*_{1/3}`.
 
@@ -221,7 +221,7 @@ Agreements:
   stored contiguously at offset `NTT_DIM*l`): under that permutation the spec's
   group `{j, j+n/4, j+n/2, j+3n/4}` maps exactly onto the implementation's
   offsets. **Not a bug** — but it is only correct because of the permuted
-  storage, and the specification never states the storage order, so this is
+  storage, and the specification states the storage order only in §6.1 (not in §4.1), so this is
   easy to get wrong when reimplementing.
 
 Discrepancies:
@@ -266,7 +266,8 @@ Discrepancies:
   weaknesses" while "the non-compression version is a better choice for
   standardization". Submitting them as first-class instances alongside the
   recommended R sets is at odds with the specification's own recommendation,
-  and Table 2 gives no separate security or failure numbers for them.
+  and Table 2's compact rows are themselves labelled C1*/C2*/C3* (`chi_r = T*_{1/3}`);
+  it is the uncompressed C1/C2/C3 that have no rows of their own.
 - **(b) the KEM ciphertext is not compressed in the compressed variants.**
   With `COMPRESS == 1`, `PKE_OW_CT_BYTES = n` but `KEM_OW_CT_BYTES =
   POLY_BYTES`. Remark 7 says the compression "property also extends to other

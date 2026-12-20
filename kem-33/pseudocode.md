@@ -13,8 +13,8 @@ Specification: `kem-33-spec.pdf` (27 pages), §1.3 (Figs 1–3, PKE), §1.4
 
 ## Parameters
 
-Spec Table 1 / Table 2. `*QUBE-192` is marked in the spec as "included for
-reference and better comparison to HQC", not as a submitted level.
+Spec Table 1 / Table 2. `*QUBE-192` is included in the spec "for reference and better
+comparison to the HQC algorithm" (§1.5), not as a submitted level.
 
 | parameter | QUBE-128 | *QUBE-192 | QUBE-256 | QUBE-384 | QUBE-512 | meaning |
 |---|---|---|---|---|---|---|
@@ -168,7 +168,8 @@ Encaps(pk, m, sigma):                 # m in B^{lambda/8}, salt sigma in B^{lamb
 Decaps(sk, c):
     parse sk_PKE || pk || rho_k = sk ;   parse c_PKE || sigma = c
     m'      = PKE.Dec(sk_PKE, c_PKE)
-    (k',c') = Encaps(pk, m', sigma)                 # deterministic re-encapsulation
+    (k',c') = Encaps(pk, m', sigma)                 # deterministic re-encapsulation;
+                                                    # Fig. 6 line 4 writes Enc(pk, m') without sigma
     k*      = J( rho_k || c || H(pk) )
     return  c' == c  ?  k'  :  k*                   # implicit rejection
 ```

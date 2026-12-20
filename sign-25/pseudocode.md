@@ -71,11 +71,11 @@ M_ver,2 <- ChangeOfBasis2(E_chl,(P_chl,Q_chl),(U2,V2))
 S <- (E_aux, M_ver,2, hint2,aux, hint2,chl)                            // Alg. 3.2 line 32
 (C) push the response through Isogeny22Chain onto E_A x E_3; t,g from the Tate pairings
     t_{3^b}(T,R_chl), t_{3^b}(T,S_chl); bin <- [Montg.coeff(E_chl) > Montg.coeff(E_aux)];
-    S <- (E_3, M_ver,2, t, g, bin, chl)                                // Alg. 3.5 line 47
+    S <- (E_3, M_ver,2, t, g, bin)   // Alg. 3.5 line 47; chl is only in §3.5.2's prose form, but Alg. 3.6 line 20 needs it
 ```
 
 ### Verify (uncompressed) — spec §3.4.4 text + Algorithm 3.3
-The spec's §3.4.4 prose mandates **five** checks; Algorithm 3.3 only writes down the last two.
+The spec's §3.4.4 prose mandates four checks, (V1)–(V4); Algorithm 3.3 writes down only (V4) and adds the torsion check (V5), which the prose does not mention.
 ```
 (V1) E_A and E_aux are supersingular — checked by verifying that the hint-derived bases of
      E_A[2^a], E_aux[2^a], E_chl[2^a] really span the full 2^a-torsion (§3.4.4 ¶1-2)

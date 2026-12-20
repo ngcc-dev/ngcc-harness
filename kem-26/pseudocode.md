@@ -69,7 +69,7 @@ e  <- R_{w_e}  via Expand(θ ∥ "e",  ·)
 u      <- r1 + h·r2
 v_raw  <- C.Encode(m) + π_{n_C}(s·r2 + e)                  // C = dup_mult ∘ RM(1,7) ∘ RS(n1,k1)
 d_base <- Expand(salt ∥ pk ∥ "dither", n1·n2); d <- dup_mult(d_base)   // M2 dither
-v̂      <- Q.CompressBlockwise(v_raw ⊕ d)                   // b = 2 bits per RM block
+v̂      <- Q.CompressBlockwise(v_raw ⊕ d)                   // one b = 2-bit symbol per group of mult bits (n1·n2 symbols)
 return ct = (u, v̂)
 ```
 

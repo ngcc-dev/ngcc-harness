@@ -9,10 +9,11 @@ Security rests only on the (2nd-)preimage / collision resistance of the SM3-deri
 `XOF_SM3(·,8n)` gives 8n-bit security and ignores known Merkle–Damgård issues in SM3.
 
 Specification: `sign-04-spec.pdf` (53 pages, English), Chapter 1 §§1.2–1.11,
-Algorithms 1–21. Two differences from SLH-DSA/SPHINCS+ are claimed (§2.2, §5.1):
+Algorithms 1–21. Two differences from SLH-DSA/SPHINCS+ are claimed (§2.2, §2.3, §5.1):
 (i) WOTSα is *inhomogeneous* — chain `j` has its own length `w_j`, and the message is
 mapped by a constant-sum encoding `τ_w^cs = ρ_w^cs ∘ Int` (Alg. 3) instead of base-`w`
-digits + checksum, so no checksum chains are needed; (ii) FORC replaces FORS — each
+digits + checksum, so no checksum chains are needed; (ii) the hypertree layers have
+different heights `h_i` (§2.3). Separately, FORC (§1.9) replaces FORS — each
 FORS leaf is the end of a length-`w'` hash chain, and `log2 w'` extra digest bits per
 tree select how far along that chain the signer reveals, adding `k·log2 w'` bits of
 signed message at zero signature-size cost.
@@ -32,9 +33,9 @@ signed message at zero signature-size cost.
 | claimed security | 160 | 160 | 256 | 256 | 384 | 384 | 512 | 512 | classical bits (half that quantum) |
 
 Derived: `cs = ⌊Σ(w_j−1)/2⌋`, `m = ⌈k(a+log₂w′)/8⌉ + ⌈(h−h₀)/8⌉ + ⌈h₀/8⌉`.
-The spec defines per-layer heights `h = (h₀,…,h_{d−1})` with `Σhᵢ = h` but **never
-gives their values**; the implementation fixes `h₀..h_{k−1} = ⌊h/d⌋+1`,
-rest `= ⌊h/d⌋`, with `k = h − d⌊h/d⌋` (`sign.c:133-139`).
+The spec defines per-layer heights `h = (h₀,…,h_{d−1})` with `Σhᵢ = h`; no table lists
+them, but §2.3 fixes `h₀..h_{k−1} = ⌈h/d⌉`, rest `= ⌊h/d⌋`. The implementation follows this
+(`h₀..h_{k−1} = ⌊h/d⌋+1`, rest `= ⌊h/d⌋`, `k = h − d⌊h/d⌋`, `sign.c:133-139`).
 
 Sizes (bytes), specification (Table 1.1) vs the built reference library:
 
@@ -124,7 +125,8 @@ sig = R (n) || [ FORC node_i (n) || AUTH_i (a*n) ]_{i<k} || [ OTS_j (len*n) || A
 ```
 n <= 32 (160,256):  PRF_MSG = Trunc_n(SM3(SK.prf || optRand || M))
                     PRF/F/H/T_l = Trunc_n(SM3(PK.seed || toByte(0,64-n) || ADRS_c || X))
-n >  32 (384,512):  all of PRF_MSG, PRF, F, H, T_l = XOF_SM3(PK.seed || ADRS || X, 8n)
+n >  32 (384,512):  PRF_MSG = XOF_SM3(SK.prf || optRand || M, 8n)
+                    PRF/F/H/T_l = XOF_SM3(PK.seed || ADRS || X, 8n)
 both:               H_MSG = XOF_SM3(R || PK.seed || PK.root || M || ctr, 8m)
 ADRS: 32 bytes = layerAddr(4) || treeAddr(12) || addrType(4) || 12 type-specific bytes;
       8 types (OTS_HASH/OTS_PK/XMSS_TREE/FTS_TREE/FTS_ROOT/OTS_PRF/FTS_PRF/FTS_CHAIN).
@@ -184,11 +186,12 @@ Discrepancies found:
    counters (`sign.c:116-160`) and the observed sizes confirm the counter-free
    formula, so this is leftover text from the counter ("+C") sibling submission.
 
-4. **(b) spec gap — per-layer heights `h_i` are undefined.** §1.4 introduces
-   `h = (h₀,…,h_{d−1})` and every algorithm indexes it, but no table gives it, and for
-   several sets `d ∤ h` (e.g. 160s: 68/9). The implementation's split (5×8 + 4×7 for
-   160s) is a choice the spec does not state; `SPX_BOTTOM_TREE_HEIGHT` used for the
-   `idxLeaf` bit width is derived consistently with it.
+4. **(c) per-layer heights `h_i` are fixed only in §2.3.** §1.4 introduces
+   `h = (h₀,…,h_{d−1})` and every algorithm indexes it; no table gives it, and for
+   several sets `d ∤ h` (e.g. 160s: 68/9), but §2.3 sets `h₀..h_{k−1} = ⌈h/d⌉` and the
+   rest `⌊h/d⌋`. The implementation's split (5×8 + 4×7 for 160s: ⌈68/9⌉ = 8, k = 5) is
+   exactly that rule; `SPX_BOTTOM_TREE_HEIGHT` used for the `idxLeaf` bit width is derived
+   consistently with it.
 
 5. **(c) deliberate equivalent relabelling — reversed chain indexing.**
    `encode()` writes `out[l-1-i]` and `gen_chain`/`wots_pk_from_sig` use

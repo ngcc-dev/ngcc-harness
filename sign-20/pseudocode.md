@@ -31,7 +31,7 @@ Spec §1.11 table (p, z, g are fixed at all levels, as in CROSS-RSDP).
 | SEED_BYTES | 16 | 32 | 48 | 64 | λ/8 |
 | SALT/HASH_BYTES | 32 | 64 | 96 | 128 | 2λ/8 |
 | HASH_PIPES | 1 | 2 | 3 | 4 | ⌈2λ/256⌉ SM3 pipes |
-| claimed security | 128 | 256 | 384 | 512 | classical bits (§2.2.6: raw forgery 128.8 / 257.2 / 384.3 / 512.1; quantum claimed = classical/2) |
+| claimed security | 128 | 256 | 384 | 512 | classical bits (§2.2.6: raw forgery 128.8 / 257.2 / 384.3 / 512.1; §3.2.4: quantum = classical/2) |
 
 Sizes (bytes), spec §1.12 vs the built reference library:
 
@@ -94,7 +94,7 @@ reproduce the observed values exactly:
 ### Verify (spec §1.9)
 ```
  1  parse pk -> Seed_pk, s = unpack(.); expand V, H = [V|I_r]
- 2  reject unless |sigma| is exactly the fixed length; parse the five fields
+ 2  reject unless |sigma| is exactly the fixed length; parse the six fields (Salt, digest_cmt, digest_chall2, Path, Proof, resp)
  3  pk_hash, digest_Msg, digest_chall1, chall1 recomputed as in Sign; chall2 from digest_chall2
  4  for i = 1..t:
  5      if chall2[i]=1:  cmt1[i] = Hash(0x06||Seed[i]||Salt||dom);
@@ -112,7 +112,7 @@ reproduce the observed values exactly:
 ```
 Hash(msg) = SM3(0x00||msg) || SM3(0x01||msg) || ... || SM3(byte(P-1)||msg), P = ceil(2λ/256)
             truncated to 2λ/8 bytes;  P = 1 (λ=128) uses plain SM3 with NO prefix byte.
-XOF: absorb with the multi-pipe hash -> key; squeeze O_i = SM3(key || BE32(i)).
+XOF: absorb with the multi-pipe hash -> key; squeeze O_i = SM3(key || BE(i)) (width unspecified in the spec; code uses 4 bytes).
 DRBG: SM3 Hash-DRBG (GM/T 0005), 32-byte seed, auto-reseed every 1024 outputs.
 ```
 Honest caveat stated by the spec itself: multi-pipe widens preimage/2nd-preimage/TCR to

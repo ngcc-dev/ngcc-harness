@@ -9,7 +9,7 @@ Fujisaki–Okamoto transform with implicit rejection gives the KEM. Decoding use
 BIKE-style bit-flipping decoder plus a key-generation-time weak-key rejection test.
 
 Specification: `kem-36-spec.pdf` (35 pages), section 1.4 (Algorithms 1–8),
-parameters in section 1.5 (Tables 1–3).
+parameters in section 1.5 (Tables 1–2), sizes in §2.2 (Table 3).
 
 ## Parameters
 
@@ -23,7 +23,7 @@ parameters in section 1.5 (Tables 1–3).
 | c_a | 0.0026330727 | 0.0018298784 | 0.0013203507 | 0.0010658397 | affine threshold slope |
 | c_b | 16.52 | 21.05 | 25.52 | 30.25 | affine threshold intercept |
 | δ | 4 | 6 | 6 | 7 | threshold offset |
-| I_max | 7 | 7 | 7 | 7 | BF iterations (**not in the spec**, see below) |
+| I_max | 7 | 7 | 7 | 7 | BF iterations (spec §3.3 text only, not in a table; see below) |
 | claimed security | 128 | 256 | 384 | 512 | classical bits (quantum 80/128/192/256) |
 | claimed DFR | 2^-128 | 2^-256 | 2^-384 | 2^-512 | spec Table 1 |
 
@@ -93,10 +93,10 @@ for it = 1..I_max:
 return e'
 
 threshold(w, w', it):  M <- (d+1)/2;  Tnow <- ca*w' + cb;  Tinit <- ca*w + cb
-    T' <- Tinit + d            if it = 1
-          (2*Tinit + M)/3 + d  if it = 2
-          (Tinit + 2*M)/3 + d  if it = 3
-          M + d                if it >= 4
+    T' <- Tinit + δ            if it = 1
+          (2*Tinit + M)/3 + δ  if it = 2
+          (Tinit + 2*M)/3 + δ  if it = 3
+          M + δ                if it >= 4
     return max(Tnow, T')       # <-- implementation returns min, see below
 ```
 
@@ -162,16 +162,17 @@ is checked anywhere in the file; `sample.c:233` and `decoder.c:89,119` instead
 return silently on allocation failure, which would leave an all-zero error vector
 or an undecoded syndrome rather than signalling an error.
 
-**(b) Spec ambiguity — weak-key rejection is undocumented.** `sample.c` rejects
+**Weak-key rejection is specified in Appendix A.** `sample.c` rejects
 keys whose secret-block distance spectra exceed `PARAM_S` / `PARAM_SS`
-(46/83, 105/172, 235/405, 433/737 for TRIKE-2/5/7/9). The spec advertises weak-key
-rejection (§1.1, Appendix A) but neither the two thresholds nor the spectrum
-statistic appear in any parameter table, so the rule cannot be checked against
-the specification.
+(46/83, 105/172, 235/405, 433/737 for TRIKE-2/5/7/9). These are the thresholds
+s / s′ of spec Table 11 (Appendix A, p. 29); Appendix A (pp. 28–29) defines the
+intra-block and inter-block 4-cycle statistics and Algorithm 9 (Weak key Test).
+The rule is absent only from the main parameter tables (Tables 1–2).
 
-**(b) Spec ambiguity — `I_max` is never given.** Algorithm 8 takes `I_max` as an
-input and §2.3 says "fixed-iteration", but no table lists it; the implementation
-hard-wires `BIT_FLIP_ITER 7` for all four instances.
+**(b) `I_max` is not in the parameter tables.** Algorithm 8 takes `I_max` as an
+input and §2.3 says "fixed-iteration"; no table lists it, but §3.3 (p. 15) evaluates
+the DFR "by fixing bit-flipping decoding to 7 iterations", which matches the
+implementation's hard-wired `BIT_FLIP_ITER 7` for all four instances.
 
 **(b) Spec internal inconsistencies.** §1.4.3 prose writes `pk = (σ, σ′, r2)`
 while Algorithm 4 line 4 writes `pk ← (σ, r2)`; the size formula `⌈r/8⌉ + ⌈l/8⌉`

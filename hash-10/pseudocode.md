@@ -214,18 +214,18 @@ Spec §2.1 lists `IV7 = 0x3D84D5B5B5470917`. The implementation uses
 `0x3f84d5b5b5470917` (l. 170). The IV is documented as "the first decimal
 digits of pi"; the correct 8th 64-bit word of frac(pi) is
 `0x3F84D5B5B5470917` (the same value appears in the well-known pi word table,
-and the spec itself uses `0x3F84D5B5B5470917` in hash-06/hash-08's copies of
-the same table). So the implementation is right and the **specification has a
-one-nibble typo**. Anyone implementing from the document alone would produce
+and the specification's own Appendix B test vectors (p. 55) print the IV with
+`3f84d5b5b5470917`). So the implementation is right and the **specification has a
+one-nibble typo**. Anyone implementing from §2.1 alone would produce
 digests that disagree with the KATs.
 
 ### Minor observations
 
-- The spec never states the byte order used to map message bytes to the
-  64-bit words `m0..m15`, nor the order used to serialise the digest words.
-  The implementation uses **little-endian** within each 64-bit word
-  (`load_block`, `store_state`, ll. 60–68 / 115–127). This is a spec gap, not
-  a deviation.
+- The spec's only byte-order statement is the §3.2 bullet "FEILIAN is
+  little-endian" (p. 16); it gives no explicit mapping of message bytes to the
+  64-bit words `m0..m15` or of the digest words to bytes. The implementation
+  uses **little-endian** within each 64-bit word (`load_block`, `store_state`,
+  ll. 60–68 / 115–127), consistent with that statement.
 - The counter is carried in `size_t msg_bits` and two 64-bit accumulators
   where the high word can only ever be incremented by carry from a `size_t`
   value, so the effective maximum message length is 2^64 - 1 bits, not the

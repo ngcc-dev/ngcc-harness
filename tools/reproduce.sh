@@ -2113,6 +2113,27 @@ run_target kem-23 kem-23-7 sh kem-23/reproduce_mito_tie_dfr.sh
 run_target kem-33 kem-33-11 sh kem-33/reproduce_tie_dfr.sh
 run_target kem-37 kem-37-7 sh kem-37/reproduce_tie_dfr.sh
 
+echo "== 2026-12-20: GitHub issues #295-#314 =="
+run_target kem-37 kem-37-8 sh kem-37/reproduce_alloc_failure.sh
+run_target kem-33 kem-33-12 sh kem-33/reproduce_opt_short_inputs.sh
+run_target sign-26 sign-26-12 sh sign-26/reproduce_concurrent_verify.sh
+run_target kem-02 kem-02-11 sh kem-02/reproduce_parse_bias.sh
+run_target hash-11 hash-11-7 sh hash-11/reproduce_additional_reversal.sh
+run_target sign-03 sign-03-7 sh sign-03/reproduce_thash_alloc_graft.sh
+run_target sign-03 sign-03-8 sh sign-03/reproduce_randomizer_alloc.sh
+run_target sign-04 sign-04-7 sh sign-04/reproduce_thash_alloc_graft.sh
+run_target sign-04 "sign-04-5 randomizer" sh sign-04/reproduce_randomizer_alloc.sh
+run_target sign-17 sign-17-6 sh sign-17/reproduce_use_hint_avx.sh
+run_target sign-16 sign-16-8 sh sign-16/reproduce_pack5_overrun.sh
+run_target sign-15 sign-15-21 sh sign-15/reproduce_chknorm_boundary.sh
+run_target kem-04 kem-04-8 sh kem-04/reproduce_nth_root_hang.sh
+run_target kex-08 kex-08-8 sh kex-08/reproduce_lv512_fp2_im.sh
+run_target kex-03 "kex-03-7 pk digest" sh kex-03/reproduce_k2k_pk_digest.sh
+run_target kex-03 kex-03-21 sh kex-03/reproduce_polarlac_rejection_timing.sh
+run_target kex-03 kex-03-22 sh kex-03/reproduce_polarlac_llr_lookup.sh
+run_target kex-03 kex-03-23 sh kex-03/reproduce_polarlac_xof_status.sh
+run_target kex-05 kex-05-15 sh kex-05/reproduce_kem_prf_alloc_failure.sh
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"

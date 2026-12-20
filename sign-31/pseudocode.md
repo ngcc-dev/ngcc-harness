@@ -73,7 +73,7 @@ F*_s = Σ_a E^{sa} ⊗ F_a ,  P*_s = Σ_a E^{sa} ⊗ P_a ,  P*_s = (I_k⊗S^T) F
  8          for j = i..k-1: U_ij[r] = π_1(v_i^T P_{r,1} v_j)        # U_ij ∈ F_q^{m1}
  9  ctr = 0; u = 0^{m2}; A_i = 0^{m2×ℓo}
 10  for i = 0..k-1: for j = k-1 down to i:
-11      u += E^{ctr} U_ij ;  A_i += E^{ctr} M_j ;  A_j += E^{ctr} M_i ;  ctr++
+11      u += E_ctr U_ij ;  A_i += E_ctr M_j ;  A_j += E_ctr M_i ;  ctr++   # E_ctr ∈ F_q^{m2×m1}
 12  L := [A_0, …, A_{k-1}] ∈ F_q^{m2 × kℓo}
 13  loop:
 14      salt <-$ {0,1}^λ
@@ -93,7 +93,7 @@ F*_s = Σ_a E^{sa} ⊗ F_a ,  P*_s = Σ_a E^{sa} ⊗ P_a ,  P*_s = (I_k⊗S^T) F
 5      for i = 0..k-1:  c = π_ℓ(s_i^T P_r)
 6          for j = i..k-1:  U_ij[r] = c · π_ℓ(s_j)
 7  y = 0 ; ctr = 0
-8  for i = 0..k-1: for j = k-1 down to i:  y += E^{ctr} π_1(U_ij) ; ctr++
+8  for i = 0..k-1: for j = k-1 down to i:  y += E_ctr π_1(U_ij) ; ctr++
 9  return (y == t)
 ```
 
@@ -140,8 +140,8 @@ Discrepancies:
 - **(b, spec arithmetic) TSUOV 128 public key: spec says 778 B, library reports
   779 B.** ⌈log q⌉·m1·ℓ·o(o+1)/2 = 5·61·2·10 = 6100 bits = 762.5 B, which the
   code rounds up per key (`CEIL_DIV(L·m1·O·(O+1)·5, 16) + SEED_LEN` = 763+16 =
-  779) while Table 1 truncated to 762+16 = 778. The 256 and 512 rows were
-  rounded up in the table, so Table 1 is internally inconsistent; the
+  779) while Table 1 truncated to 762+16 = 778. The 256 row was
+  rounded up (2169.5 → 2170 B) and the 512 row is exact (21 319 B), so Table 1 is internally inconsistent; the
   implementation is the self-consistent one. Not a code defect.
 - **(a) Non-canonical signature/public-key encodings are accepted.**
   `Fql.h:91 restore_Fq` returns a raw 5-bit value in [0,31], but F31 elements
