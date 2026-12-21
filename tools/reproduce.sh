@@ -2133,6 +2133,32 @@ run_target kex-03 kex-03-21 sh kex-03/reproduce_polarlac_rejection_timing.sh
 run_target kex-03 kex-03-22 sh kex-03/reproduce_polarlac_llr_lookup.sh
 run_target kex-03 kex-03-23 sh kex-03/reproduce_polarlac_xof_status.sh
 run_target kex-05 kex-05-15 sh kex-05/reproduce_kem_prf_alloc_failure.sh
+run_target kem-24 "kem-24-1 h1 DFR" sh kem-24/reproduce_dfr_h1.sh
+
+echo "== 2026-12-21: GitHub issues #315-#338 =="
+run_target hash-18 hash-18-7 sh hash-18/reproduce_xof_int_overflow.sh
+run_target hash-19 hash-19-9 sh hash-19/reproduce_xof_int_overflow.sh
+run_target kem-04 kem-04-9 sh kem-04/reproduce_message_mask_bug.sh
+run_target kem-09 kem-09-9 sh kem-09/reproduce_sample_vector_endian.sh
+run_target kem-12 kem-12-6 sh kem-12/reproduce_max_v1_latch.sh
+run_target kem-13 kem-13-7 sh kem-13/reproduce_dkem512_acc_wrap.sh
+run_target kem-14 kem-14-9 sh kem-14/reproduce_prime_cbd_oob.sh
+run_target kem-17 kem-17-11 sh kem-17/reproduce_rejection_threshold.sh
+run_target kem-19 kem-19-11 sh kem-19/reproduce_gen_matrix_reuse.sh
+run_target kem-41 "kem-41-3 kem-41-9 platform" sh kem-41/reproduce_platform_sidechannels.sh
+run_target kem-41 kem-41-12 sh kem-41/reproduce_avx2_inv_check.sh
+run_target kem-41 kem-41-13 sh kem-41/reproduce_m4_simpledecoding_f2.sh
+run_target kex-03 kex-03-24 sh kex-03/reproduce_bit256_triangular13.sh
+run_target kex-04 kex-04-8 sh kex-04/reproduce_concurrent_coin_hook.sh
+run_target kex-05 kex-05-16 sh kex-05/reproduce_loom512_acc_wrap.sh
+run_target sign-01 sign-01-16 sh sign-01/reproduce_reject_uniform_pos13.sh
+run_target sign-02 sign-02-7 sh sign-02/reproduce_bit256_triangular13.sh
+run_target sign-05 sign-05-12 sh sign-05/reproduce_h3_zero_rootkey.sh
+run_target sign-05 sign-05-13 sh sign-05/reproduce_em_uninit_witness.sh
+run_target sign-13 sign-13-10 python3 -B sign-13/reproduce_eps_sim_budget.py
+run_target sign-13 sign-13-11 sh sign-13/reproduce_sign_error_discard.sh
+run_target sign-16 sign-16-9 sh sign-16/reproduce_awin_acc_overflow.sh
+run_target sign-25 sign-25-11 sh sign-25/reproduce_q_search_restarts.sh
 
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
