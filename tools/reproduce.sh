@@ -2159,6 +2159,25 @@ run_target sign-13 sign-13-10 python3 -B sign-13/reproduce_eps_sim_budget.py
 run_target sign-13 sign-13-11 sh sign-13/reproduce_sign_error_discard.sh
 run_target sign-16 sign-16-9 sh sign-16/reproduce_awin_acc_overflow.sh
 run_target sign-25 sign-25-11 sh sign-25/reproduce_q_search_restarts.sh
+run_target hash-17 hash-17-6 python3 -B hash-17/reproduce_table67_arithmetic.py
+run_target hash-27 hash-27-4 sh hash-27/reproduce_set_bit_branch_timing.sh
+run_target kem-12 kem-12-7 sh kem-12/reproduce_crt_parity_lift.sh
+run_target kem-14 kem-14-10 sh kem-14/reproduce_prime_avx2_ntt_race.sh
+run_target kem-14 kem-14-11 sh kem-14/reproduce_avx2_baseinv_testz.sh
+run_target kem-19 kem-19-12 sh kem-19/reproduce_rej_uniform_q_cast.sh
+run_target kem-25 kem-25-10 sh kem-25/reproduce_hashkdf_oom.sh
+run_target kex-01 kex-01-8 sh kex-01/reproduce_adkex512_acc_wrap.sh
+run_target kex-03 kex-03-25 sh kex-03/reproduce_opt_polarlac512_psi9.sh
+run_target kex-04 kex-04-9 sh kex-04/reproduce_dkex512_acc_wrap.sh
+run_target kex-07 kex-07-8 sh kex-07/reproduce_ake_hashkdf_oom.sh
+run_target kex-08 kex-08-9 sh kex-08/reproduce_fp_decode_noncanonical.sh
+run_target sign-22 sign-22-13 sh sign-22/reproduce_sm3_xof_realloc_oom.sh
+run_target sign-27 sign-27-12 sh sign-27/reproduce_fips202_oom.sh
+run_target sign-28 sign-28-8 sh sign-28/reproduce_opt_pseudoxof_oom.sh
+run_target sign-28 sign-28-9 sh sign-28/reproduce_ref_vole_calloc_oom.sh
+run_target sign-28 sign-28-10 sh sign-28/reproduce_ref_aes_tables.sh
+run_target sign-29 sign-29-13 sh sign-29/reproduce_bavc_calloc_oom.sh
+run_target sign-33 sign-33-13 sh sign-33/reproduce_hash_msg_oom.sh
 
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
