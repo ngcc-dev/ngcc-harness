@@ -1,14 +1,14 @@
-# SDitH-5 — Low: Twelve further places where the code and KATs depart from the literal specification
+# SDitH-5 — Low: Thirteen further places where the code and KATs depart from the literal specification
 
 Severity: Low
 Status: Confirmed
 Layer: Design
 Affected: Specification text for all 12 parameter sets; the submitted code and KATs are internally consistent
 Discovery: Moderate
-Exploitation: Literal-specification interoperability and pseudocode correctness failures; no forgery or key-recovery consequence shown
+Exploitation: Literal-specification interoperability, pseudocode correctness, and deterministic KAT keypair generation failures; no forgery or key-recovery consequence shown
 Remediation: Local
-Credit: Items 1-5 by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; items 6-8 identified in ePrint 2026/3185 by Xiangzheng Zhao, Yihang Cheng, Zhiyu Zhang, and Siwei Sun and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; items 9-12 reported by Bhabani Sankar Das (@007bsd) and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
-Date: 2026-12-14
+Credit: Items 1-5 by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; items 6-8 identified in ePrint 2026/3185 by Xiangzheng Zhao, Yihang Cheng, Zhiyu Zhang, and Siwei Sun and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; items 9-12 reported by Bhabani Sankar Das (@007bsd) and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; item 13 identified in Anthropic crypto-notes (000008-threshold-mpc-in-the-head) and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
+Date: 2026-12-22
 
 ## Inconsistencies
 
@@ -20,6 +20,9 @@ Items 6–8 were noted in §2.2 and Appendix D.1 of Zhao, Cheng, Zhang, and Sun
 ([ePrint 2026/3185](https://eprint.iacr.org/2026/3185)) and verified against the
 submitted C package; items 9–12 were reported in
 [ngcc-harness#258](https://github.com/ngcc-dev/ngcc-harness/issues/258) and
+independently verified here against the submitted C package; item 13 was
+identified in Anthropic's [`crypto-notes`](https://github.com/anthropics/crypto-notes)
+(`000008-threshold-mpc-in-the-head`, `code/schemes/README.md`) and
 independently verified here against the submitted C package.
 
 1. **Witness encoding.** Algorithm 1 lines 10–11 (p.11) drop the last
@@ -170,6 +173,35 @@ independently verified here against the submitted C package.
     `tau` yields negative `w_pow` on 5 of 6 hash-grinding profiles
     (`L3-short: -10`, `L5-short: -18`, `L1-fast: -14`, `L3-fast: -22`,
     `L5-fast: -30`).
+13. **KeyGen `seed_sk` / `seed_pk` sampling order in Algorithm 2.**
+    Algorithm 2 lines 1–2 (p.12 / PDF p.14) specify sampling
+    `seed_sk <- {0, 1}^lambda` first and `seed_pk <- {0, 1}^lambda` second, and
+    the §3.1.1 prose (p.11 / PDF p.13) likewise introduces `seed_sk` first and
+    `seed_pk` second. By contrast, the submitted C implementation
+    (`generator/sign.c:26-27` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/generator/sign.c#L26`),
+    `sdith_signature.c:273-274` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L273`),
+    both byte-identical across all 24 `Reference_Implementation` and
+    `Optimized_Implementation` directories) draws one `2 * lambda`-bit buffer
+    via `randombytes(entropy, entropy_bytes)` (`2 * lambda_bytes`,
+    `sdith_signature.c:184-188` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L184`))
+    and assigns `pk.pkey_seed = entropy0..lambda_bytes)` *first* and
+    `skey_seed = entropy[lambda_bytes..2*lambda_bytes)` *second*. Across 24
+    deterministic seeds spanning `cat1_fast`, `cat3_fast`, and `cat5_fast` (8
+    keys per set), `crypto_sign_keypair` makes one `2 * lambda_bytes`
+    `randombytes` call and copies `entropy[0..lambda_bytes)` into `pk` and `sk`
+    (`24/24`, differing from `entropy[lambda_bytes..2*lambda_bytes)` in
+    `24/24`); invoking `sdith_keygen` with literal Algorithm 2 order
+    (`seed_sk = entropy[0..lambda_bytes)`,
+    `seed_pk = entropy[lambda_bytes..2*lambda_bytes)`) matches `0/24`
+    `crypto_sign_keypair` keypairs, whereas swapping the two `lambda`-byte
+    halves matches `24/24`. All generated keys sign and verify cleanly under
+    both conventions (`24/24` each), so the mismatch affects deterministic
+    seed/DRBG-to-keypair KAT reproducibility rather than verification
+    interoperability or security. As a positive control, signing Algorithm 3
+    lines 3–4 (p.13 / PDF p.15) draws `salt` first and `rseed` second, matching
+    [`generator/sign.c:42,45` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/generator/sign.c#L42`)
+    and `sdith_signature.c:349-350` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L349`)
+    (`sig.global_salt == entropy[0..lambda_bytes)` in `24/24` signatures).
 
 Each check includes a passing control using the submitted C convention.
 
@@ -178,11 +210,13 @@ Each check includes a passing control using the submitted C convention.
 Low / Confirmed / Design: specification/code mismatches and pseudocode bugs
 that break literal-specification correctness and interoperability against the
 submitted C code and KATs (with item 12 documenting stale parameter-selection
-prose contradicting the normative tables). No forgery or key-recovery
-consequence is shown. Runtime tests for items 2–8 and 11 were run on
-`cat1_fast` (and across `cat1_fast`, `cat3_fast`, and `cat5_fast` for items 1,
-9, and 10; item 12 checks all 12 parameter sets against Tables 4 and 5); the
-relevant C sources are byte-identical across all 24 reference and optimized
+prose contradicting the normative tables and item 13 affecting deterministic
+seed/DRBG-to-keypair KAT generation rather than signature verification
+interoperability). No forgery or key-recovery consequence is shown. Runtime
+tests for items 2–8 and 11 were run on `cat1_fast` (and across `cat1_fast`,
+`cat3_fast`, and `cat5_fast` for items 1, 9, 10, and 13; item 12 checks all 12
+parameter sets against Tables 4 and 5); the relevant C sources (including
+`generator/sign.c`) are byte-identical across all 24 reference and optimized
 parameter-set directories. The cipher-grinding half of item 4 is a source check.
 
 ## Reproduction

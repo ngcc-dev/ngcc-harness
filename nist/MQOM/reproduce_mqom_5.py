@@ -99,7 +99,16 @@ SPEC_MARKERS = {
     43: ["Hash1:hashcommitment", "Hash4:Fiat-Shamirhash", "Hash7:hashcommitmentofleafseedcommitments", "XOF8:generationofthebatchingchallenge"],
     74: ["Theorem5.1", "EUF-KO", "(4N+1)·QRO·QIC", "QRO≤2λ", "QIC≤2λ−1", "QSign≤264"],
     75: ["q2=(pk,com1,com2)", "q4=(pk,presigid,msghash)", "q7=(e,salt,lscom[e],...)toHash6", "3·Q2+Q3+3·Q4+Q6+Q9", "(14)"],
-    76: ["4N·QRO·QIC", "(2λ−2λ−1)2", "(15)", "(16)", "onequery(6,·,·)ofQHash"],
+    76: [
+        "4N·QRO·QIC",
+        "(2λ−2λ−1)2",
+        "(15)",
+        "(16)",
+        "onequery(6,·,·)ofQHash",
+        "thereexistsaseedlseed[e][i]suchthat",
+        "lscom[e][i]=SeedCommit(TweakSalt(salt,0,e),TweakSalt(salt,1,e),lseed[e][i])",
+        "Tx[q7]:=∆x+",
+    ],
     77: ["4N·QRO·QIC", "2−4·", "(18)", "(19)", "q4=(pk,presigid,msghash)toHash7", "q7[e]=(e,salt,lscom[e],...)toHash7givingthehashdigestcom1[e]"],
     91: ["TAESis215or216"],
 }
@@ -137,16 +146,18 @@ def parse_header(text: str) -> dict:
     }
 
 
-def bound(p: dict, q_ro: int, q_ic: int, with_term: bool = True, bad_coeff: int = 3):
+def bound(p: dict, q_ro: int, q_ic: int, with_term: bool = True, bad_coeff: int = 3, ic_sq_coeff: int = 0):
     """Theorem 5.1 without eps_mq, as (total, value of the (4N+1) term)."""
     lam = p["lambda"]
     two_lam = Fraction(1, 1 << lam)
     term = Fraction((4 * p["N"] + 1) * q_ro * q_ic, 1 << (2 * lam))
+    ic_sq = Fraction(ic_sq_coeff * q_ic * q_ic, 1 << (2 * lam))
     total = (
         Fraction(q_ro, 1 << (p["log2_K"] * p["eta"]))
         + Fraction(1, 1 << p["w"]) * Fraction(2, p["N"]) ** p["tau"] * Fraction(4 * q_ic, 3)
         + Fraction(bad_coeff * q_ro * q_ro, 1 << (2 * lam))
         + (term if with_term else 0)
+        + ic_sq
         + Fraction(1, 64) * q_ic * two_lam
         + Fraction(1, 1 << 68) * q_ro * two_lam
         + two_lam
@@ -154,13 +165,38 @@ def bound(p: dict, q_ro: int, q_ic: int, with_term: bool = True, bad_coeff: int 
     return total, term
 
 
-def last_query_count_below_one(p: dict, with_term: bool = True, bad_coeff: int = 3) -> int:
+def last_query_count_below_one(
+    p: dict, with_term: bool = True, bad_coeff: int = 3, ic_sq_coeff: int = 0
+) -> int:
     """Largest Q with bound(Q, Q) < 1; the bound is increasing in Q."""
     low, high = 0, 1 << p["lambda"]            # bound(0) = 2^-lambda < 1 <= bound(2^lambda)
-    assert bound(p, low, low, with_term, bad_coeff)[0] < 1 <= bound(p, high, high, with_term, bad_coeff)[0]
+    assert (
+        bound(p, low, low, with_term, bad_coeff, ic_sq_coeff)[0]
+        < 1
+        <= bound(p, high, high, with_term, bad_coeff, ic_sq_coeff)[0]
+    )
     while high - low > 1:
         middle = (low + high) // 2
-        if bound(p, middle, middle, with_term, bad_coeff)[0] < 1:
+        if bound(p, middle, middle, with_term, bad_coeff, ic_sq_coeff)[0] < 1:
+            low = middle
+        else:
+            high = middle
+    return low
+
+
+def last_ic_count_below_one_at_q_ro_1(
+    p: dict, with_term: bool = True, bad_coeff: int = 3, ic_sq_coeff: int = 2
+) -> int:
+    """Largest Q_IC <= 2^(lambda-1) with bound(1, Q_IC) < 1."""
+    low, high = 0, 1 << (p["lambda"] - 1)
+    assert (
+        bound(p, 1, low, with_term, bad_coeff, ic_sq_coeff)[0]
+        < 1
+        <= bound(p, 1, high, with_term, bad_coeff, ic_sq_coeff)[0]
+    )
+    while high - low > 1:
+        middle = (low + high) // 2
+        if bound(p, 1, middle, with_term, bad_coeff, ic_sq_coeff)[0] < 1:
             low = middle
         else:
             high = middle
@@ -170,6 +206,7 @@ def last_query_count_below_one(p: dict, with_term: bool = True, bad_coeff: int =
 def spec_text_check(pdftotext: str):
     """Look up the transcribed terms in the specification text, page by page."""
     missing = []
+    qic_sq_pages = []
     for page, markers in SPEC_MARKERS.items():
         try:
             done = subprocess.run(
@@ -177,12 +214,14 @@ def spec_text_check(pdftotext: str):
                 capture_output=True, text=True, timeout=120, check=False,
             )
         except (OSError, subprocess.TimeoutExpired):
-            return None
+            return None, None
         if done.returncode != 0:
-            return None
+            return None, None
         flat = re.sub(r"\s+", "", done.stdout)
         missing += [f"p.{page}: {marker}" for marker in markers if marker not in flat]
-    return missing
+        if page in (74, 76, 77) and ("Q2IC" in flat or "Q_IC^2" in flat):
+            qic_sq_pages.append(page)
+    return missing, qic_sq_pages
 
 
 def main() -> int:
@@ -226,13 +265,19 @@ def main() -> int:
     )
 
     pdftotext = shutil.which("pdftotext")
-    missing = spec_text_check(pdftotext) if pdftotext and checks["specification_pdf_matches_pinned_sha256"] else None
+    missing, qic_sq_pages = (
+        spec_text_check(pdftotext)
+        if pdftotext and checks["specification_pdf_matches_pinned_sha256"]
+        else (None, None)
+    )
     if missing is None:
         measurements["specification_text_lookup"] = "not run: pdftotext not available"
     else:
         measurements["specification_text_lookup"] = "run with pdftotext on physical pages 17, 43, 74, 75, 76, 77, 91"
         measurements["specification_text_markers_missing"] = missing
+        measurements["pages_with_Q_IC_squared_in_thm51_eqs_15_16_19"] = qic_sq_pages
         checks["transcribed_terms_found_in_specification_text"] = not missing
+        checks["theorem_5_1_eqs_15_16_19_omit_Q_IC_squared_term"] = not qic_sq_pages
 
     rows = []
     try:
@@ -252,6 +297,17 @@ def main() -> int:
         q_last_tau2 = last_query_count_below_one(p, with_term=True, bad_coeff=p["tau"] + 2)
         q_last_tau4 = last_query_count_below_one(p, with_term=True, bad_coeff=p["tau"] + 4)
         q_last_without_tau2 = last_query_count_below_one(p, with_term=False, bad_coeff=p["tau"] + 2)
+        # Missing 2*Q_IC^2/2^(2*lambda) SeedCommit-collision term alongside tau+2 (and alone).
+        q_last_tau2_ic2 = last_query_count_below_one(p, with_term=True, bad_coeff=p["tau"] + 2, ic_sq_coeff=2)
+        q_last_without_tau2_ic2 = last_query_count_below_one(p, with_term=False, bad_coeff=p["tau"] + 2, ic_sq_coeff=2)
+        q_last_without_3_ic2 = last_query_count_below_one(p, with_term=False, bad_coeff=3, ic_sq_coeff=2)
+        # IC-dominated adversary at Theorem 5.1's hypothesis boundary: Q_RO = 1, Q_IC = 2^(lambda-1).
+        q_ic_max = 1 << (lam - 1)
+        ic_dom_printed, _ = bound(p, 1, q_ic_max, with_term=True, bad_coeff=3, ic_sq_coeff=0)
+        ic_dom_with_ic2, _ = bound(p, 1, q_ic_max, with_term=True, bad_coeff=p["tau"] + 2, ic_sq_coeff=2)
+        ic_dom_term_val = Fraction(2 * q_ic_max * q_ic_max, 1 << (2 * lam))
+        ic_dom_binom_bound = Fraction(q_ic_max * (q_ic_max - 1), 2) * Fraction(1, (1 << (lam - 1)) ** 2)
+        q_ic_dom_last = last_ic_count_below_one_at_q_ro_1(p, with_term=True, bad_coeff=p["tau"] + 2, ic_sq_coeff=2)
         # Smallest Q at which the term alone is at least one.
         q_term = math.isqrt((1 << (2 * lam)) // (4 * n + 1))
         while (4 * n + 1) * q_term * q_term < (1 << (2 * lam)):
@@ -260,6 +316,10 @@ def main() -> int:
         log2_q_tau2 = math.log2(q_last_tau2 + 1)
         log2_q_tau4 = math.log2(q_last_tau4 + 1)
         log2_q_without_tau2 = math.log2(q_last_without_tau2 + 1)
+        log2_q_tau2_ic2 = math.log2(q_last_tau2_ic2 + 1)
+        log2_q_without_tau2_ic2 = math.log2(q_last_without_tau2_ic2 + 1)
+        log2_q_without_3_ic2 = math.log2(q_last_without_3_ic2 + 1)
+        log2_q_ic_dom = math.log2(q_ic_dom_last + 1)
         # As the query count approaches the boundary the bound approaches one,
         # so queries/bound approaches the boundary query count itself.  The
         # review report's "lambda - 7 to lambda - 4.2" is this ratio at the last
@@ -291,10 +351,18 @@ def main() -> int:
             "eq14_tau_plus_4_full_shift_bits": round(log2_q - log2_q_tau4, 4),
             "eq14_tau_plus_2_control_bits_below_2^lambda_without_term": round(lam - log2_q_without_tau2, 3),
             "eq14_tau_plus_2_control_log2_gates_without_term": round(log2_q_without_tau2 + LOG2_GATES_PER_QUERY[lam], 3),
+            "ic_sq_extra_full_shift_beyond_tau2_bits": round(log2_q_tau2 - log2_q_tau2_ic2, 5),
+            "ic_sq_combined_full_shift_from_printed_bits": round(log2_q - log2_q_tau2_ic2, 5),
+            "ic_sq_control_bits_below_2^lambda_without_term_tau2": round(lam - log2_q_without_tau2_ic2, 3),
+            "ic_sq_control_log2_gates_without_term_tau2": round(log2_q_without_tau2_ic2 + LOG2_GATES_PER_QUERY[lam], 3),
+            "ic_sq_control_bits_below_2^lambda_without_term_printed3": round(lam - log2_q_without_3_ic2, 3),
+            "ic_dom_q_ro_1_q_ic_half_printed_bound": round(float(ic_dom_printed), 6),
+            "ic_dom_q_ro_1_q_ic_half_with_ic_sq_bound": round(float(ic_dom_with_ic2), 6),
+            "ic_dom_q_ro_1_cross_bits_below_2^lambda": round(lam - log2_q_ic_dom, 4),
             "log2_gates_at_bound_one": round(log2_q + LOG2_GATES_PER_QUERY[lam], 3),
             "log2_queries_over_bound_at_last_power_of_two_below": round(ratio_at_power_of_two, 3),
             "nist_log2_gates": NIST_LOG2_GATES[lam],
-            "_exact": (total, without_term_there, term),
+            "_exact": (total, without_term_there, term, ic_dom_printed, ic_dom_with_ic2, ic_dom_term_val, ic_dom_binom_bound, q_last_tau4, q_last_tau2_ic2),
         })
 
     if rows:
@@ -357,6 +425,44 @@ def main() -> int:
             and cat1_wo_tau2_gates[0] == 140.492
             and cat1_wo_tau2_gates[-1] == 140.727
         )
+        # Missing 2*Q_IC^2/2^(2*lambda) SeedCommit-collision term checks.
+        ic_sq_extra_shifts = [row["ic_sq_extra_full_shift_beyond_tau2_bits"] for row in rows]
+        ic_sq_comb_shifts = [row["ic_sq_combined_full_shift_from_printed_bits"] for row in rows]
+        ic_sq_wo_tau2 = [row["ic_sq_control_bits_below_2^lambda_without_term_tau2"] for row in rows]
+        ic_sq_wo_3 = [row["ic_sq_control_bits_below_2^lambda_without_term_printed3"] for row in rows]
+        cat1_wo_tau2_ic2_gates = sorted(
+            {row["ic_sq_control_log2_gates_without_term_tau2"] for row in cat1}
+        )
+        cat3_wo_tau2_ic2_gates = sorted(
+            {row["ic_sq_control_log2_gates_without_term_tau2"] for row in rows if row["lambda"] == 192}
+        )
+        cat5_wo_tau2_ic2_gates = sorted(
+            {row["ic_sq_control_log2_gates_without_term_tau2"] for row in rows if row["lambda"] == 256}
+        )
+        ic_dom_cross_bits = [row["ic_dom_q_ro_1_cross_bits_below_2^lambda"] for row in rows]
+        checks["ic_sq_diagonal_equals_tau_plus_4_exactly_across_18_sets"] = all(
+            row["_exact"][7] == row["_exact"][8] for row in rows
+        )
+        checks["ic_sq_full_shift_beyond_tau2_is_0.00004_to_0.00133_bits"] = (
+            min(ic_sq_extra_shifts) == 0.00004
+            and max(ic_sq_extra_shifts) == 0.00133
+            and min(ic_sq_comb_shifts) == 0.00024
+            and max(ic_sq_comb_shifts) == 0.02458
+        )
+        checks["ic_sq_without_term_control_is_2.349_to_2.927_bits"] = (
+            min(ic_sq_wo_tau2) == 2.349
+            and max(ic_sq_wo_tau2) == 2.927
+            and set(ic_sq_wo_3) == {1.888}
+            and cat1_wo_tau2_ic2_gates[0] == 140.438
+            and cat1_wo_tau2_ic2_gates[-1] == 140.651
+        )
+        checks["ic_dominated_q_ro_1_missing_term_is_exact_half_and_pushes_bound_above_one"] = all(
+            row["_exact"][5] == Fraction(1, 2)
+            and row["_exact"][6] < row["_exact"][5]
+            and Fraction(259, 384) < row["_exact"][3] < Fraction(68, 100)
+            and Fraction(451, 384) < row["_exact"][4] < Fraction(118, 100)
+            for row in rows
+        ) and set(ic_dom_cross_bits) == {1.1643}
 
         def single(values):
             """One number when all parameter sets of a group agree, else the list."""
@@ -433,6 +539,22 @@ def main() -> int:
                     "control_without_term_log2_gates": row["eq14_tau_plus_2_control_log2_gates_without_term"],
                 }
                 for row in rows
+            },
+        }
+        measurements["seedcommit_ic_sq_summary"] = {
+            "missing_term": "2 * Q_IC^2 / 2^(2*lambda)",
+            "extra_full_bound_shift_beyond_tau_plus_2_bits_min_max": [min(ic_sq_extra_shifts), max(ic_sq_extra_shifts)],
+            "combined_full_bound_shift_from_printed_bits_min_max": [min(ic_sq_comb_shifts), max(ic_sq_comb_shifts)],
+            "control_without_term_tau_plus_2_bits_below_2^lambda_min_max": [min(ic_sq_wo_tau2), max(ic_sq_wo_tau2)],
+            "control_without_term_printed3_bits_below_2^lambda": single(ic_sq_wo_3),
+            "category_1_without_term_tau_plus_2_log2_gates_distinct": cat1_wo_tau2_ic2_gates,
+            "category_3_without_term_tau_plus_2_log2_gates_distinct": cat3_wo_tau2_ic2_gates,
+            "category_5_without_term_tau_plus_2_log2_gates_distinct": cat5_wo_tau2_ic2_gates,
+            "ic_dominated_q_ro_1_q_ic_2^(lambda-1)": {
+                "missing_term_exact": "1/2",
+                "printed_bound_approx": single(row["ic_dom_q_ro_1_q_ic_half_printed_bound"] for row in rows),
+                "bound_with_ic_sq_approx": single(row["ic_dom_q_ro_1_q_ic_half_with_ic_sq_bound"] for row in rows),
+                "q_ic_crossing_bits_below_2^lambda": single(ic_dom_cross_bits),
             },
         }
         measurements["category_1_log2_queries_over_bound_at_last_power_of_two_below_by_N"] = {

@@ -142,7 +142,7 @@ PREREQUISITES = {
     "MQOM-1": "Python 3; GCC; x86-64 Linux host with single-CPU affinity pinning",
     "SDitH-1": "Python 3; cmake; GCC; make; objdump; x86-64 Linux host with single-CPU affinity pinning; optional clang",
     "SQIsign-2": "Python 3; cmake; GCC; make; objdump; GMP development files; x86-64 Linux host with single-CPU affinity pinning",
-    "FAEST-12": "Python 3; GCC; OpenSSL development files",
+    "FAEST-12": "Python 3; GCC with POSIX pthread; OpenSSL development files; pdftotext",
     "MAYO-8": "Python 3; C compiler; pdftotext; optional x86-64 CPU with AVX2",
     "MQOM-13": "Python 3; C compiler; make; linker with --wrap; optional pdftotext",
     "MQOM-14": "Python 3; C compiler; make; optional pdftotext",
@@ -156,6 +156,11 @@ PREREQUISITES = {
     "SQIsign-21": "Python 3; C compiler; cmake; make; optional pdftotext",
     "SQIsign-22": "Python 3; x86-64 Linux host; GCC; cmake; make; objdump; Valgrind with memcheck.h; optional gcc -m32 and pdftotext",
     "UOV-12": "Python 3; GCC with AddressSanitizer; linker with --wrap; OpenSSL development files; x86-64 Linux host with AVX2, AES-NI, and GFNI",
+    "FAEST-13": "Python 3; GCC; OpenSSL development files; pdftotext",
+    "FAEST-14": "Python 3; GCC; OpenSSL development files; pdftotext",
+    "FAEST-15": "Python 3; GCC; OpenSSL development files; pdftotext",
+    "MQOM-15": "Python 3; C compiler with POSIX pthread; make; pdftotext",
+    "QR-UOV-10": "Python 3; GCC with POSIX pthread; OpenSSL development files; pdftotext; optional x86-64 CPU with AVX2, BMI2, and AES-NI",
 }
 
 

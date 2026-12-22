@@ -186,6 +186,7 @@ kem-06-7;Confirmed;runtime;Failed hash or seeding allocations give zero coins an
 kem-06-8;Confirmed;runtime;Transposing the ideal code puts maximal-minors key recovery below the BRA targets
 kem-06-9;Confirmed;runtime;An unlocked reference count lets concurrent KEM calls free the quotient-ring modulus under each other
 kem-06-10;Confirmed;runtime;`rbc_vec_set_random_from_support` leaks secret seeds through branches, secret-indexed writes, and frequent extra DRBG refills in BRA-256
+kem-06-11;Confirmed;runtime;`bra_pke_encrypt()` samples `(r1, r2, e)` instead of Algorithm 4's tuple order `(r1, e, r2)`
 kem-07-1;Lead;review;The decoder address trace gives a candidate-specific key-recovery route
 kem-07-2;Confirmed;runtime;Ignored padding bits make ciphertexts malleable without changing the key
 kem-07-3;Confirmed;static;Secret-key expansion depends on the external DRBG
@@ -215,12 +216,14 @@ kem-10-5;Confirmed;runtime+static;Short ciphertexts and public keys reach the fi
 kem-10-6;Confirmed;static;Reference 79-bit field multiplication touches a fourth limb
 kem-10-7;Confirmed;runtime;Failed hash or seeding allocations give zero coins and public-derived keys
 kem-10-8;Confirmed;runtime;`rbc_mat_set_random_from_support` branches and indexes matrix cells on secret seeds across keygen, decapsulation, and encryption
+kem-10-9;Confirmed;runtime;`cmultiurag_pke_encrypt()` samples `(E, R1, R2)` instead of Algorithm 4's tuple order `(R1, E, R2)`
 kem-11-1;Confirmed;runtime+static;COMPASS-KEM-384 and -512 use a 256-bit key-generation root
 kem-11-2;Proof gap;static;The Biased-MLWR reduction does not instantiate the concrete small-secret sets
 kem-11-3;Confirmed;runtime;A failed hash allocation leaves the previous session key in encapsulation or a stale-stack seed in key generation
 kem-11-4;Confirmed;runtime;The KEM API ignores declared input lengths and over-reads short buffers
 kem-11-5;Confirmed;runtime;The failure analysis uses the variance of the compression error where its second moment is needed
 kem-11-6;Lead;runtime;The dual-hybrid attack puts COMPASS-KEM-384 key recovery below its 384-bit level
+kem-11-7;Confirmed;runtime;Unchecked `pseudoXOF` calls and unbounded `xof_squeezeblocks` cause stack over-reads, silent `rkprf` reuse, and public-key-only secret recovery on fresh-stack OOM
 kem-12-1;Confirmed;static;The specified CTL-512 public-key space has at most 256 bits of support
 kem-12-2;Confirmed;static;CTL-512 returns only 384 shared-secret bits
 kem-12-3;Confirmed;runtime;Reference CTL-512 multiplication branches on every bit of the encapsulation secret
@@ -228,6 +231,7 @@ kem-12-4;Confirmed;runtime;The printed key sampler rejected every tested draw, a
 kem-12-5;Confirmed;runtime;A failed allocation in CTL's EXPAND returns an unwritten shared-secret buffer
 kem-12-6;Confirmed;runtime;Static watermark kg_cw_max_v1_abs latches across calls, breaking CTL-3329-2048 short-key decoding and hanging keygen
 kem-12-7;Proof gap;runtime;Bitwise `&` instead of `+` in the mod-2 CRT parity lift halves the `c'` decoding radius, raising modelled CTL-257-512 and CTL-769-1024 honest DFR to 2^-29.6 and 2^-30.0
+kem-12-8;Confirmed;runtime;Unchecked `calloc` failures in `CTL-3329-2048` emit all-zero `c1` or `pk` with `rc = 0` and hang on persistent OOM
 kem-13-1;Confirmed;runtime;DKEM's rejection key does not bind the full ciphertext
 kem-13-2;Confirmed;runtime;Malicious public key defeats DKEM's contributory key derivation
 kem-13-3;Confirmed;runtime;A 16-bit NTT butterfly silently breaks honest DKEM-512 sessions
@@ -259,6 +263,7 @@ kem-16-1;Proof gap;runtime;Headline DFR values lack a reproducible HARE calculat
 kem-16-2;Confirmed;runtime+static;Same-key multi-instance decoding misses three HARE targets
 kem-16-3;Confirmed;runtime;A failed allocation in HARE's symmetric wrappers returns success with a publicly computable key pair or an all-zero key
 kem-16-4;Confirmed;runtime;The API wrapper returns a decapsulation-failure code on implicit rejection
+kem-16-5;Confirmed;runtime;`hqc_pke_encrypt()` samples `(r2, e, r1)` instead of Algorithm 4's specified order `(e, r1, r2)`
 kem-17-1;Confirmed;runtime;Publicly reproducible secret keys
 kem-17-2;Confirmed;static;HEP-QC-7 has at most 256 bits of key-generation support
 kem-17-3;Confirmed;runtime;First encapsulation in each process is publicly reproducible
@@ -334,6 +339,7 @@ kem-25-7;Confirmed;runtime;AVX2 key generation over-reads a sampler buffer and r
 kem-25-8;Probable;runtime;NEV-D3 multiplication wraps unreduced 16-bit sums, and rejected honest ciphertexts give the secret key
 kem-25-9;Confirmed;runtime;Pt2noise puts the parity block first, so a peer that follows Fig. 4 does not interoperate
 kem-25-10;Confirmed;runtime;`hashkdf.c` discards `pseudohash` and `pseudoXOF` allocation failures, returning stale or previous session keys from `kem_enc`
+kem-25-11;Confirmed;runtime;`poly_tomsg()` centers at `floor(q/2)` and compares `< q` instead of Section 3.1's `(q+1)/2` and `< q-1`, flipping both decoding boundaries
 kem-26-1;Confirmed;runtime+static;Fixed-weight parity falsifies the DQCSD and JPCI assumptions
 kem-26-2;Probable;runtime;NSS-HQC-256 failures enable reported equivalent-key recovery
 kem-26-3;Confirmed;runtime;Ephemeral syndrome decoding misses the 256-, 384-, and 512-bit targets
@@ -355,6 +361,7 @@ kem-28-3;Confirmed;runtime;The KEM API ignores declared input lengths and over-r
 kem-28-4;Confirmed;review;Encapsulation as specified subtracts the error, so the specified decapsulation rejects honest ciphertexts
 kem-28-5;Confirmed;runtime;A failed hash allocation in encapsulation returns success with a key computable from the ciphertext
 kem-28-6;Confirmed;runtime;CBD1 and the SOTP check use an interleaved bit order, so an encapsulator that follows Algorithm 6 is rejected
+kem-28-7;Confirmed;runtime;Optimized `OAEP-NTRU-2592` `poly_basemul_asm` branches on secret polynomial ranges via `ACCUM_OUT_OF_CENTER`
 kem-29-1;Confirmed;runtime;The submission ships a complete public-key-only break
 kem-29-2;Confirmed;static;The specified aligned basis directly exposes the secret isometry
 kem-29-3;Confirmed;static;Decoding radii contradict the specified error and lattice geometry
@@ -383,6 +390,7 @@ kem-32-6;Confirmed;runtime;The optimized decoder accepts low-weight syndromes wi
 kem-32-7;Confirmed;runtime;The optimized root finder reuses its freed scratch polynomials, so low-degree ciphertexts decapsulated first corrupt the heap
 kem-32-8;Confirmed;runtime;Key generation zeroes the shared DRBG while reseeding it, so a concurrent encapsulation can have a public session key
 kem-32-9;Confirmed;runtime;The optimized tree shares its key caches and root-finding scratch between threads, so an encapsulation can be decapsulated under another caller's key
+kem-32-10;Confirmed;runtime;Unsynchronized cold-start `gf_init()` races across threads, returning wrong decapsulation keys in both Reference and Optimized QCTM
 kem-33-1;Confirmed;runtime;Decapsulation re-expands the private seed with a variable-length sampler
 kem-33-2;Confirmed;review;Decryption multiplication traverses secret support positions
 kem-33-3;Confirmed;runtime+static;The optimized API generates predictable keys and encapsulations
@@ -544,6 +552,7 @@ kex-05-16;Confirmed;runtime;Embedded LoomKEX-512 adds eight Montgomery products 
 kex-06-1;Confirmed;runtime+static;MAMBA-NIKE-384 and -512 use only 256 secret-seed bits
 kex-06-2;Confirmed;runtime;Static-key reconciliation allows active key recovery
 kex-06-3;Proof gap;static;Reconciliation leakage makes the passive-security bound vacuous
+kex-06-4;Confirmed;runtime;`poly_uniform()` unpacks contiguous 13-bit chunks instead of Section 8.5's 16-bit little-endian masked words
 kex-07-1;Confirmed;runtime;Both party identities are hard-wired to zero
 kex-07-2;Confirmed;runtime+static;Short protocol messages and peer keys reach fixed-size decoding without a length check
 kex-07-3;Confirmed;review;Re-encryption rejection-samples from coins derived from the decrypted message
@@ -552,6 +561,7 @@ kex-07-5;Confirmed;runtime;The submitted NEV-AKE-C2 key distributions give a 2^-
 kex-07-6;Confirmed;runtime;AVX2 NEV-AKE-R3 multiplies unreduced ephemeral-KEM operands, so 16-bit lane sums wrap in about one honest session in 2,000
 kex-07-7;Confirmed;runtime;Pt2noise puts the parity block first, so a peer that follows Fig. 6 never completes a session with the submitted code
 kex-07-8;Confirmed;runtime;Discarded `pseudoXOF` allocation failures let an active attacker impersonate either NEV-AKE role with chosen session key `G(m)`
+kex-07-9;Confirmed;runtime;`poly_tomsg()` centers at `floor(q/2)` and compares `< q` instead of Section 4.1's `(q+1)/2` and `< q-1`, flipping both decoding boundaries
 kex-08-1;Confirmed;runtime;The raw shared j-invariant is distinguishable from a uniform key
 kex-08-2;Confirmed;runtime;NIIKE-lv512 key generation cycles between two hard-coded secret keys
 kex-08-3;Confirmed;runtime;A crafted peer key forces the honest party's shared secret
@@ -595,6 +605,7 @@ sign-02-4;Confirmed;runtime;BiT-512 hint bytes have several accepted encodings
 sign-02-5;Confirmed;runtime;A failed digest allocation leaves the previous digest in the verifier
 sign-02-6;Confirmed;runtime;Failed allocations in the BiT XOF helpers make signing use stale masks and leak the signing key
 sign-02-7;Confirmed;runtime;BiT-256's 13-bit mask sampler truncates every `8i+4` coefficient of `y_2` to 12 bits and overlaps 7 bits with `8i+5`
+sign-02-8;Confirmed;runtime;`bit_sig_sign` reuses `y_2` across `z_0`/`z_1` rejections, diverging from Figure 5 and Lemma 2 alongside a false per-coefficient reuse claim in §6.1
 sign-03-1;Confirmed;runtime;Hypertree index collapse causes repeated few-time keys
 sign-03-2;Confirmed;runtime;FORS+C accumulation gives a below-target fresh-message forgery
 sign-03-3;Confirmed;review;The WOTS+C zero-bit test checks bits the encoding already uses
@@ -603,6 +614,8 @@ sign-03-5;Confirmed;runtime;The specified OTS verifier omits the zero-bit and di
 sign-03-6;Confirmed;runtime;The signature API ignores declared key lengths
 sign-03-7;Confirmed;runtime;At n > 32 a failed hash allocation yields a valid signature that allows grafting forgeries
 sign-03-8;Confirmed;runtime;Allocation failure in message hashing is ignored
+sign-03-9;Confirmed;runtime;SM3 tweakable hash and PRF in `CEDRUS+C-160` and `-256` omit Table 1.2's 64-byte `PK.seed` padding and 22-byte compressed `ADRS_c`
+sign-03-10;Confirmed;runtime;Hypertree layers serialize `ctr_OTS` after `WOTS || AUTH` instead of leading as specified in Figures 1.10 and 1.11
 sign-04-1;Confirmed;runtime;The 160-bit WOTS implementation authenticates only 128 bits
 sign-04-2;Probable;runtime;FORC chain addresses are truncated to eight bits
 sign-04-3;Confirmed;review;Specified and implemented hash instantiations are incompatible
@@ -901,6 +914,7 @@ sign-32-4;Confirmed;static;UVW-Sign resets the external DRBG for deterministic m
 sign-32-5;Confirmed;runtime;The F3 decoder accepts an unused trit code and padding bits, so signatures and public keys have aliases
 sign-32-6;Confirmed;runtime;A failed matrix-DRBG instantiation in key generation publishes a key that anyone can sign for
 sign-32-7;Confirmed;runtime;Global `uvw_drng` pointer is reassigned to a stack-local DRNG context, corrupting concurrent calls and leaving a dangling stack pointer
+sign-32-8;Confirmed;runtime;`uvw_hash_read` discards `pseudoXOF` allocation failures, enabling silent zero-syndrome cross-message acceptance under two-sided memory limits
 sign-33-1;Confirmed;runtime;Publicly reproducible signing keys
 sign-33-2;Confirmed;static;A 256-bit implementation prehash limits forgery security to 128 bits
 sign-33-3;Proof gap;static;The VDOO-256 and -512 proof bound contains a 128-bit salt term

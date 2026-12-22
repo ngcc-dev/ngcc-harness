@@ -2187,6 +2187,20 @@ run_target kem-31 kem-31-9 sh kem-31/reproduce_kps_global_race.sh
 run_target sign-04 sign-04-8 sh sign-04/reproduce_wots_dp_race.sh
 run_target sign-32 sign-32-7 sh sign-32/reproduce_uvw_drng_race.sh
 run_target sign-34 sign-34-9 sh sign-34/reproduce_pairgen_rng_fail.sh
+run_target kem-06 kem-06-11 sh kem-06/reproduce_bra_encrypt_order.sh
+run_target kem-10 kem-10-9 sh kem-10/reproduce_cmultiurag_encrypt_order.sh
+run_target kem-11 kem-11-7 sh kem-11/reproduce_xof_oom_sbo_and_rkprf.sh
+run_target kem-12 kem-12-8 sh kem-12/reproduce_ctl3329_calloc_oom.sh
+run_target kem-16 kem-16-5 sh kem-16/reproduce_encrypt_sample_order.sh
+run_target kem-25 kem-25-11 sh kem-25/reproduce_poly_tomsg_boundary.sh
+run_target kem-28 kem-28-7 sh kem-28/reproduce_2592_basemul_branch.sh
+run_target kem-32 kem-32-10 sh kem-32/reproduce_gf_init_race.sh
+run_target kex-06 kex-06-4 sh kex-06/reproduce_poly_uniform_13bit.sh
+run_target kex-07 kex-07-9 sh kex-07/reproduce_poly_tomsg_boundary.sh
+run_target sign-02 sign-02-8 sh sign-02/reproduce_bit_y2_reuse.sh
+run_target sign-03 sign-03-9 sh sign-03/reproduce_sm3_padding_adrs.sh
+run_target sign-03 sign-03-10 sh sign-03/reproduce_ctr_ots_layout.sh
+run_target sign-32 sign-32-8 sh sign-32/reproduce_uvw_hash_oom.sh
 
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
