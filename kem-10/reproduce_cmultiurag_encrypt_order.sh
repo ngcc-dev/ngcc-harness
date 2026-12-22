@@ -1,4 +1,8 @@
 #!/usr/bin/env sh
+# NOTE: kem-10-9 was withdrawn on 2026-12-22 because Algorithm 4 defines an
+# abstract seeded matrix draw without fixing a seedexpander byte-consumption
+# order; this archived script is retained for traceability only.
+#
 # kem-10-9: cmultiurag_pke_encrypt() in C-Multi-UR-AG samples (E, R1, R2)
 # instead of Algorithm 4's tuple order [R1; E; R2] (and its own line-157
 # comment) on the shared seedexpander.

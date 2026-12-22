@@ -65,6 +65,7 @@ hash-17-3;Confirmed;runtime;Seven declared lengths just below 2^64 wrap the last
 hash-17-4;Confirmed;runtime;AddConstant applies the eight round-constant words in the reverse of the order given in Section 2.1.4
 hash-17-5;Confirmed;runtime;Algorithm 4 gives the inverse branch of Cube-f the constants RC[0..8], while the code and Appendix A use RC[17..9]
 hash-17-6;Confirmed;runtime;Tables 6 and 7 do not match the specification's own formulas, overstating second-preimage margins by about 17 bits
+hash-17-7;Proof gap;runtime;Section 4.6 applies invertible-permutation quantum sponge bounds to the non-invertible 1536-bit ZIP transformation Cube-f, with a displayed-term crossover at 2^87.6 queries for MasterCube-1024
 hash-18-1;Confirmed;runtime+static;For short messages, the 384-bit digest is a prefix of the 512-bit digest
 hash-18-2;Confirmed;static;The AVX-512 listing defines a noninjective S-box and practical collisions
 hash-18-3;Confirmed;runtime;Every reference Megascon instance leaks its padded message buffer on every call
@@ -186,7 +187,7 @@ kem-06-7;Confirmed;runtime;Failed hash or seeding allocations give zero coins an
 kem-06-8;Confirmed;runtime;Transposing the ideal code puts maximal-minors key recovery below the BRA targets
 kem-06-9;Confirmed;runtime;An unlocked reference count lets concurrent KEM calls free the quotient-ring modulus under each other
 kem-06-10;Confirmed;runtime;`rbc_vec_set_random_from_support` leaks secret seeds through branches, secret-indexed writes, and frequent extra DRBG refills in BRA-256
-kem-06-11;Confirmed;runtime;`bra_pke_encrypt()` samples `(r1, r2, e)` instead of Algorithm 4's tuple order `(r1, e, r2)`
+kem-06-11;Withdrawn;review;Withdrawn — abstract Algorithm 4 tuple draw does not fix `seedexpander` byte-consumption order
 kem-07-1;Lead;review;The decoder address trace gives a candidate-specific key-recovery route
 kem-07-2;Confirmed;runtime;Ignored padding bits make ciphertexts malleable without changing the key
 kem-07-3;Confirmed;static;Secret-key expansion depends on the external DRBG
@@ -216,7 +217,7 @@ kem-10-5;Confirmed;runtime+static;Short ciphertexts and public keys reach the fi
 kem-10-6;Confirmed;static;Reference 79-bit field multiplication touches a fourth limb
 kem-10-7;Confirmed;runtime;Failed hash or seeding allocations give zero coins and public-derived keys
 kem-10-8;Confirmed;runtime;`rbc_mat_set_random_from_support` branches and indexes matrix cells on secret seeds across keygen, decapsulation, and encryption
-kem-10-9;Confirmed;runtime;`cmultiurag_pke_encrypt()` samples `(E, R1, R2)` instead of Algorithm 4's tuple order `(R1, E, R2)`
+kem-10-9;Withdrawn;review;Withdrawn — abstract Algorithm 4 matrix draw does not fix `seedexpander` byte-consumption order
 kem-11-1;Confirmed;runtime+static;COMPASS-KEM-384 and -512 use a 256-bit key-generation root
 kem-11-2;Proof gap;static;The Biased-MLWR reduction does not instantiate the concrete small-secret sets
 kem-11-3;Confirmed;runtime;A failed hash allocation leaves the previous session key in encapsulation or a stale-stack seed in key generation
@@ -637,6 +638,8 @@ sign-05-10;Probable;runtime;The VOLEHash pad reuses the second QuickSilver mask,
 sign-05-11;Confirmed;runtime;Concurrent signing masks the witness with another call's VOLE values, exposing the signing key
 sign-05-12;Confirmed;runtime;A failed H3 output allocation zeroes the VOLE root key and IV, exposing the signing key from one valid signature
 sign-05-13;Confirmed;runtime;Signing with an invalid EM secret key zeroes and frees an uninitialized stack pointer
+sign-05-14;Proof gap;runtime;Section 9.1.4–9.1.7 inherits FAEST v2 proof errors and drops multi-hiding PRP terms, leaving the repaired QROM bound vacuous for SM4th
+sign-05-15;Confirmed;runtime;Specified Sign(msg, sk, pk) and exported internal signing APIs omit pk == OWF(sk) checks, enabling master-key recovery under fresh randomness once sign-05-1 is fixed
 sign-06-1;Confirmed;static;The implemented message representative caps forgery security at 256 bits
 sign-06-2;Confirmed;runtime+static;The implementation expands the entire key pair from a 256-bit root
 sign-06-3;Confirmed;runtime;Rejected signatures leak heap memory without bound
@@ -706,6 +709,7 @@ sign-12-7;Confirmed;runtime;Unsynchronised lazy QuickSilver tables let overlappi
 sign-12-8;Confirmed;runtime;Key generation fixes two key bits, so exhaustive search needs only 2^(λ−2) Gala evaluations
 sign-12-9;Confirmed;runtime;The third challenge reserves no bits for the degree-3 QuickSilver check, so a key-free forgery costs 2^(λ−1.58) hash calls
 sign-12-10;Confirmed;runtime;A failed hash allocation makes the VOLE root key stack residue, which in some builds gives the secret key from one signature
+sign-12-11;Proof gap;runtime;Delegating Section 9.4 to FAEST v2/FAESTer leaves deterministic Galas without a QROM proof, with vacuous bounds at 2^80 queries for Galas-160 and 160-bit IVs
 sign-13-1;Confirmed;static;SHAKE256 capacity reduces GreatWall-512 forgery cost to about 2^256
 sign-13-2;Confirmed;runtime;Malformed public-key padding aborts verification
 sign-13-3;Probable;runtime;Unindexed internal GGM nodes enable multi-target seed recovery below the claimed levels
@@ -727,6 +731,8 @@ sign-14-7;Confirmed;runtime;A failed buffer allocation drops the message, so a s
 sign-14-8;Confirmed;runtime;The AES key-schedule cache is shared between calls, so concurrent signing and verification fail
 sign-14-9;Confirmed;runtime;The third challenge reserves no bit for the degree-2 QuickSilver check, so a key-free forgery costs 2^(λ−1) hash calls
 sign-14-10;Confirmed;runtime;The Lynxer-160 S2 constraint holds for any output at a zero input, so most public keys admit a key-free forgery
+sign-14-11;Proof gap;runtime;Section 9.2–9.3 proofs fail on GameUP, GameMH, CoinHash, grinding, programmed forgeries and an unimplemented 3/4 keyspace, and cap printed ROM EUF-KO at λ/2 bits
+sign-14-12;Confirmed;runtime;Same-key cross-profile access in optional deterministic mode is outside EUF-CMA despite reproduced secret-key recovery
 sign-15-1;Confirmed;review;Returned-length error causes an out-of-bounds heap disclosure
 sign-15-2;Confirmed;runtime;Non-canonical hint encodings violate SUF-CMA
 sign-15-3;Confirmed;static;The ATLAS-192 challenge space is below 192 bits
@@ -801,6 +807,7 @@ sign-21-6;Confirmed;runtime;The AES key-schedule cache is shared between calls, 
 sign-21-7;Confirmed;runtime;Noise sampling reads a table and stores noise bits at addresses derived from the secret noise positions
 sign-21-8;Confirmed;runtime;The reference AES and Rijndael-256 index a 256-byte S-box table with secret keys
 sign-21-9;Confirmed;runtime;The third challenge reserves no bit for the degree-2 QuickSilver check, so a key-free forgery costs 2^(λ−1) hash calls
+sign-21-10;Proof gap;runtime;Section 8.2–8.3 proofs fail on GameUP, GameMH, CoinHash, grinding and programmed forgeries, and cap printed ROM EUF-KO at λ/2 bits
 sign-22-1;Confirmed;static;The implemented message representative caps forgery security at 256 bits
 sign-22-2;Confirmed;static;The implementation expands the complete key pair from a 256-bit root
 sign-22-3;Confirmed;runtime+static;Rhyme-SM3 omits the specified doubled-width parity mask
@@ -876,6 +883,7 @@ sign-28-7;Confirmed;runtime;At λ = 160 the VOLE tapes keep 128 of every 160 PRG
 sign-28-8;Confirmed;runtime;Optimized SYDO discards `pseudoXOF` allocation failures, yielding all-zero-witness keys in `sig_keygen` and stack-reused forgery acceptance in `sig_verify`
 sign-28-9;Confirmed;runtime;Reference `vole_both` silently returns on `calloc` failure, exposing the long-term signing witness verbatim in returned signatures
 sign-28-10;Confirmed;runtime;Reference AES and Rijndael index S-box and 4-KiB T-tables with secret witness positions and secret tree seeds
+sign-28-11;Proof gap;runtime;Section 6.2–6.5 inherits FAEST v2 proof errors, drops G_6 PRP terms and Q_sig, and leaves SYDO-160 QROM bounds vacuous at 2^80 queries
 sign-29-1;Confirmed;runtime;One signature reveals the complete signing witness
 sign-29-2;Confirmed;static;Deterministic TINS expansion depends on the external DRBG
 sign-29-3;Confirmed;runtime+static;Unchecked signature length overflows the verifier's path buffer
@@ -889,6 +897,7 @@ sign-29-10;Confirmed;runtime;Four unused public-key bits give every Tins128 and 
 sign-29-11;Confirmed;runtime;A 4 GiB message makes signing and verification write past a 64-byte heap block
 sign-29-12;Confirmed;runtime;The signature API ignores declared key lengths
 sign-29-13;Confirmed;runtime;`CommitPoly` and `bavc_rec` ignore `calloc` failures, returning success with uninitialized stack residue in invalid signatures
+sign-29-14;Proof gap;runtime;Theorem 1 breaks G_3 -> G_4 by dropping random-oracle consistency and omits the BAVC GGM tree depth, Encrypt-λ and ctr grinding
 sign-30-1;Confirmed;runtime;The normal build deterministically exposes every signing key
 sign-30-2;Confirmed;runtime;The specified 128-bit round seeds permit collision-accumulation forgeries
 sign-30-3;Confirmed;static;SHAKE256 capacity limits TRINE-512 transcript collision security

@@ -1,4 +1,8 @@
 #!/usr/bin/env sh
+# NOTE: kem-06-11 was withdrawn on 2026-12-22 because Algorithm 4 defines an
+# abstract seeded tuple draw without fixing a seedexpander byte-consumption
+# order; this archived script is retained for traceability only.
+#
 # kem-06-11: bra_pke_encrypt() in BRA samples (r1, r2, e) instead of
 # Algorithm 4's tuple order (r1, e, r2) on the shared seedexpander.
 #

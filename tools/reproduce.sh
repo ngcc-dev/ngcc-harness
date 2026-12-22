@@ -2187,8 +2187,6 @@ run_target kem-31 kem-31-9 sh kem-31/reproduce_kps_global_race.sh
 run_target sign-04 sign-04-8 sh sign-04/reproduce_wots_dp_race.sh
 run_target sign-32 sign-32-7 sh sign-32/reproduce_uvw_drng_race.sh
 run_target sign-34 sign-34-9 sh sign-34/reproduce_pairgen_rng_fail.sh
-run_target kem-06 kem-06-11 sh kem-06/reproduce_bra_encrypt_order.sh
-run_target kem-10 kem-10-9 sh kem-10/reproduce_cmultiurag_encrypt_order.sh
 run_target kem-11 kem-11-7 sh kem-11/reproduce_xof_oom_sbo_and_rkprf.sh
 run_target kem-12 kem-12-8 sh kem-12/reproduce_ctl3329_calloc_oom.sh
 run_target kem-16 kem-16-5 sh kem-16/reproduce_encrypt_sample_order.sh
@@ -2201,6 +2199,15 @@ run_target sign-02 sign-02-8 sh sign-02/reproduce_bit_y2_reuse.sh
 run_target sign-03 sign-03-9 sh sign-03/reproduce_sm3_padding_adrs.sh
 run_target sign-03 sign-03-10 sh sign-03/reproduce_ctr_ots_layout.sh
 run_target sign-32 sign-32-8 sh sign-32/reproduce_uvw_hash_oom.sh
+run_target hash-17 hash-17-7 python3 -B hash-17/reproduce_zip_qrom_proof_gap.py
+run_target sign-05 sign-05-14 python3 -B sign-05/reproduce_faest_proof_gaps.py
+run_target sign-05 sign-05-15 sh sign-05/reproduce_wrong_pk_key_recovery.sh
+run_target sign-12 sign-12-11 python3 -B sign-12/reproduce_faest_proof_gaps.py
+run_target sign-14 sign-14-11 python3 -B sign-14/reproduce_faest_proof_gaps.py
+run_target sign-14 sign-14-12 sh sign-14/reproduce_sf_deterministic_reuse.sh
+run_target sign-21 sign-21-10 python3 -B sign-21/reproduce_faest_proof_gaps.py
+run_target sign-28 sign-28-11 python3 -B sign-28/reproduce_faest_proof_gaps.py
+run_target sign-29 sign-29-14 python3 -B sign-29/reproduce_thm1_proof_gaps.py
 
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
