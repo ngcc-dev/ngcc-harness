@@ -2178,6 +2178,15 @@ run_target sign-28 sign-28-9 sh sign-28/reproduce_ref_vole_calloc_oom.sh
 run_target sign-28 sign-28-10 sh sign-28/reproduce_ref_aes_tables.sh
 run_target sign-29 sign-29-13 sh sign-29/reproduce_bavc_calloc_oom.sh
 run_target sign-33 sign-33-13 sh sign-33/reproduce_hash_msg_oom.sh
+run_target hash-34 hash-34-3 sh hash-34/reproduce_v1_simd_20rounds.sh
+run_target kem-06 kem-06-10 sh kem-06/reproduce_rbc_vec_support_timing.sh
+run_target kem-10 kem-10-8 sh kem-10/reproduce_rbc_mat_support_timing.sh
+run_target kem-21 kem-21-7 sh kem-21/reproduce_native_kem_cmov.sh
+run_target kem-30 kem-30-6 sh kem-30/reproduce_opt_llr_table.sh
+run_target kem-31 kem-31-9 sh kem-31/reproduce_kps_global_race.sh
+run_target sign-04 sign-04-8 sh sign-04/reproduce_wots_dp_race.sh
+run_target sign-32 sign-32-7 sh sign-32/reproduce_uvw_drng_race.sh
+run_target sign-34 sign-34-9 sh sign-34/reproduce_pairgen_rng_fail.sh
 
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then

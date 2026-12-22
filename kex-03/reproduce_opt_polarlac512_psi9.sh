@@ -1,10 +1,15 @@
-#!/bin/sh
+#!/usr/bin/env sh
 # kex-03-25 (CreTAKE): Optimized_Implementation/Common/primitives/kem/POLARLAC-512 embeds
 # an earlier "POLARLAC-512Light" snapshot using Psi_{9/64} ({-1: 9/128, 0: 110/128, +1: 9/128},
 # variance 9/64 = 0.140625), spectral threshold RL_KEM_T = 1521 (39^2), and
 # KEM_REJECT_SEED_BYTES = 32 (KEM_SK_BYTES = 6244), instead of the specified Psi_{11/64}
 # (variance 11/64 = 0.171875), RL_KEM_T = 1849 (43^2), and 64-byte rejection seed (6276 B)
 # used by kex-03 Reference, standalone kem-30, and CreTAKE Table 2.
+#
+# Extended on 2026-12-22 (#364): the same embedded Optimized POLARLAC-512/poly.c also ships
+# the wrong llr_table (256/257 entries mismatched; sigma = 18.4281, peak = 2^52 - 20 vs
+# Reference sigma = 13.3800, peak = 2^53 - 9; 1.31% peak-cusp flattening), causing live
+# PKE_Decrypt and CreTAKE-K2K-PLAC512 twopke_dec divergence independently of Psi_{9/64}.
 #
 # Checks:
 #  1. Source lines in kex-03 Optimized and Reference POLARLAC-512, inclusion by exactly
@@ -16,14 +21,19 @@
 #  3. 20 full agreeing KEX handshakes on each of the 4 affected Optimized CreTAKE-512
 #     instances and Reference K2K-PLAC512 control, measuring live poly_generate_tenary
 #     outputs, KEM_SK_BYTES (6244 vs 6276), and RL_KEM_T (1521 vs 1849).
-#  4. Exact Python verification of distribution variance, decryption noise variance drop,
+#  4. All-8-file kex-03 POLARLAC poly.c llr_table audit (256/257 diff on Opt POLARLAC-512,
+#     0 on the other 7, plus code-identity check vs kem-30 Opt POLARLAC-512 when present)
+#     and differential PKE_Decrypt / twopke_dec vs Patched-Opt causal-control check.
+#  5. Exact Python verification of distribution variance, decryption noise variance drop,
 #     Hypergeometric-vs-Binomial split-probability conservativeness (+12.88 bits at
 #     ADPS16 optimum zeta=718, h1=45), and calibrated lattice-estimator (53da598) summary.
 #     Set NGCC_RUN_ESTIMATOR=1 with LATTICE_ESTIMATOR_PATH and sage Python to re-run
-#     EspJouKha20 live (takes several minutes); default run completes in ~10 seconds.
-set -u
-here=$(cd "$(dirname "$0")" && pwd) || exit 2
-cd "${NGCC_ROOT:-$here/..}" || exit 2
+#     EspJouKha20 live (takes several minutes); default run completes in ~12 seconds.
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "${NGCC_ROOT:-$ROOT}"
+
 ID=kex-03-25
 CC=${CC:-gcc}
 command -v "$CC" >/dev/null 2>&1 || { echo "SKIP $ID: C compiler ($CC) unavailable"; exit 77; }
@@ -91,8 +101,113 @@ if [ -d "$K30_OPT" ] && [ -d "$K30_REF" ]; then
 fi
 echo "source: Opt POLARLAC-512 uses sample_ternary_9_128_avx2 (Psi_{9/64}), RL_KEM_T=1521, KEM_REJECT_SEED_BYTES=32 across the 4 affected instances; Ref/PLAC128/256/512Star controls clean; $kem30_note"
 
-tmp=$(mktemp -d) || exit 2
-trap 'rm -rf -- "$tmp"' EXIT HUP INT TERM
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/kex03-psi9.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT INT TERM
+mkdir -p "$tmp/opt_p" "$tmp/ref_p" "$tmp/opt_b"
+
+# 4a. Audit all 8 kex-03 POLARLAC poly.c llr_tables and generate Patched-Opt poly.c (#364 extension)
+python3 -B - "$tmp" << 'PY' || bad "kex-03 8-file llr_table audit failed"
+import math, re, sys
+from pathlib import Path
+
+tmp = Path(sys.argv[1])
+base = Path("kex-03/Implementations")
+variants = ["POLARLAC-128", "POLARLAC-256", "POLARLAC-512", "POLARLAC-512-Star"]
+
+def extract_llr(path: Path):
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    dl = ll = None
+    for idx, line in enumerate(lines, 1):
+        if "llr_table[]" in line and "=" in line:
+            dl = idx
+        if "llr_table[centered" in line:
+            ll = idx
+    txt = "\n".join(lines)
+    m = re.search(r"llr_table\[\]\s*=\s*\{([^}]*)\}", txt)
+    assert m and dl and ll, f"missing llr_table in {path}"
+    vals = [int(x.strip()) for x in m.group(1).split(",") if x.strip()]
+    return vals, dl, ll, m.group(0)
+
+def extract_polar_arrays(path: Path):
+    txt = path.read_text(encoding="utf-8", errors="replace")
+    arrays = {}
+    for m in re.finditer(r"\b(?:uint\w+|int\w+)\s+(\w+)\s*\[\s*\d*\s*\]\s*=\s*\{([^}]*)\}", txt):
+        arrays[m.group(1)] = [int(x.strip(), 0) for x in m.group(2).split(",") if x.strip()]
+    return arrays
+
+ref_tables = {}
+ref_meta = {}
+ref_polar = {}
+for v in variants:
+    rp = base / "Reference_Implementation/Common/primitives/kem" / v / "poly.c"
+    vals, dl, ll, raw = extract_llr(rp)
+    ref_tables[v] = vals
+    ref_meta[v] = (dl, ll, raw)
+    ref_polar[v] = extract_polar_arrays(rp.parent / "polar.c")
+
+poly_files = sorted(base.rglob("POLARLAC*/poly.c"))
+assert len(poly_files) == 8, f"expected 8 kex-03 POLARLAC poly.c files, got {len(poly_files)}"
+
+mismatched = {}
+clean = 0
+for p in poly_files:
+    rel = str(p.relative_to(base))
+    v = p.parent.name
+    vals, dl, ll, _ = extract_llr(p)
+    rt = ref_tables[v]
+    assert len(vals) == len(rt)
+    diffs = [i for i, (a, b) in enumerate(zip(vals, rt)) if a != b]
+    pa = extract_polar_arrays(p.parent / "polar.c")
+    for k, rv in ref_polar[v].items():
+        if k in pa:
+            assert pa[k] == rv, f"polar.c array {k} differs in {rel}"
+    if diffs:
+        mismatched[rel] = (vals, dl, ll, diffs)
+    else:
+        clean += 1
+
+target = "Optimized_Implementation/Common/primitives/kem/POLARLAC-512/poly.c"
+assert list(mismatched.keys()) == [target] and clean == 7, f"unexpected kex-03 llr_table diffs: {mismatched.keys()}"
+o_vals, o_dl, o_ll, o_diffs = mismatched[target]
+assert (o_dl, o_ll) == (18, 548) and ref_meta["POLARLAC-512"][:2] == (25, 369)
+assert len(o_diffs) == 256 and 128 not in o_diffs and o_vals[128] == 0
+assert o_vals[64] == 4503599627370476 == (1 << 52) - 20
+assert ref_tables["POLARLAC-512"][64] == 9007199254740983 == (1 << 53) - 9
+
+# Wrapped-Gaussian fit and peak flattening
+def fit_err(tbl, sigma, scale):
+    llrs = []
+    for i in range(257):
+        c = i - 128
+        p0 = sum(math.exp(-((c + 65.0 + k * 257) ** 2) / (2.0 * sigma * sigma)) for k in range(-3, 4))
+        p1 = sum(math.exp(-((c - 65.0 + k * 257) ** 2) / (2.0 * sigma * sigma)) for k in range(-3, 4))
+        llrs.append(math.log(p0 / p1))
+    S = tbl[64] / llrs[64]
+    err = max(abs(S * llrs[i] - tbl[i]) for i in range(257)) / tbl[64]
+    assert abs(S * llrs[64] / scale - 1.0) < 1e-13 and err < 1e-15
+    return err
+
+e_ref = fit_err(ref_tables["POLARLAC-512"], 13.3800, 1 << 53)
+e_opt = fit_err(o_vals, 18.4281, 1 << 52)
+flat = (ref_tables["POLARLAC-512"][64] / ref_tables["POLARLAC-512"][127] - o_vals[64] / o_vals[127]) / (ref_tables["POLARLAC-512"][64] / ref_tables["POLARLAC-512"][127])
+assert abs(flat * 100 - 1.3060) < 0.005
+
+k30_poly = Path("kem-30/Implementations/Optimized_Implementation/x86/POLARLAC-512/poly.c")
+k30_note = "kem-30 poly.c not present"
+if k30_poly.is_file():
+    a = k30_poly.read_text(encoding="utf-8").splitlines()
+    b = (base / target).read_text(encoding="utf-8").splitlines()
+    line_diffs = [i + 1 for i, (x, y) in enumerate(zip(a, b)) if x != y]
+    assert len(a) == len(b) and line_diffs == [5], f"unexpected diff vs kem-30 poly.c: lines {line_diffs}"
+    k30_note = "code-identical to kem-30 Opt POLARLAC-512/poly.c except line-5 comment"
+
+print(f"llr-audit: 8/8 kex-03 POLARLAC poly.c checked: ONLY Opt POLARLAC-512 (:18/:548) differs (256/257 entries, sigma=18.4281, peak=2^52-20 vs Ref sigma=13.3800, peak=2^53-9; peak flattening {flat*100:.2f}%, fit err<={max(e_ref,e_opt):.2e}); 7 controls clean (0 diffs); {k30_note}")
+
+opt_txt = (base / target).read_text(encoding="utf-8")
+patched, n = re.subn(r"llr_table\[\]\s*=\s*\{[^}]*\}", ref_meta["POLARLAC-512"][2], opt_txt, count=1)
+assert n == 1
+(tmp / "opt_p/patched_poly.c").write_text(patched, encoding="utf-8")
+PY
 
 # 2. Direct exhaustive 7-bit LUT check (0..127) on Opt sample_ternary_9_128_avx2
 cat > "$tmp/lut_opt.c" << 'EOF'
@@ -277,60 +392,190 @@ int main(void) {
 }
 EOF
 
-# Compile Opt & Ref POLARLAC-512 and Opt BiT-512 object libraries inside $tmp
-mkdir -p "$tmp/opt_p" "$tmp/ref_p" "$tmp/opt_b"
+# 4b. Differential PKE_Decrypt / twopke_dec probe (#364 llr_table extension)
+cat > "$tmp/llr_probe.c" << 'EOF'
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "params.h"
+#include "poly.h"
+#include "pke.h"
+#include "twopke.h"
+#include "drng.h"
+
+DRNG_ctx drng_algorithm;
+
+static uint64_t rng_state;
+
+static uint64_t xorshift64(void) {
+    uint64_t x = rng_state;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    rng_state = x;
+    return x;
+}
+
+static double rand_uniform01(void) {
+    return ((xorshift64() >> 11) + 0.5) * (1.0 / 9007199254740992.0);
+}
+
+static double rand_gauss(double sigma) {
+    double u1 = rand_uniform01();
+    double u2 = rand_uniform01();
+    return sigma * sqrt(-2.0 * log(u1)) * cos(6.28318530717958647692 * u2);
+}
+
+static int16_t modq(int32_t x) {
+    int32_t r = x % RL_KEM_Q;
+    return (int16_t)(r < 0 ? r + RL_KEM_Q : r);
+}
+
+int main(int argc, char **argv) {
+    if (argc < 5) return 2;
+    const char *mode = argv[1];
+    int ntrials = atoi(argv[2]);
+    double sigma = atof(argv[3]);
+    rng_state = strtoull(argv[4], NULL, 16);
+
+    uint8_t sk1[PKE_SECRET_KEY_BYTES], sk2[PKE_SECRET_KEY_BYTES];
+    uint8_t ct1[PKE_CIPHERTEXT_BYTES];
+    uint8_t ct2[2 * C1_LEN_BYTES + C2_LEN_BYTES];
+    uint8_t m[PKE_MESSAGE_BYTES];
+    uint8_t com_c2[RL_KEM_Lv];
+    int16_t hatm[RL_KEM_Lv];
+
+    memset(sk1, 0, sizeof(sk1));
+    memset(sk2, 0, sizeof(sk2));
+    memset(ct1, 0, sizeof(ct1));
+    memset(ct2, 0, sizeof(ct2));
+
+    for (int t = 0; t < ntrials; t++) {
+        if (strcmp(mode, "unif_pke") == 0) {
+            for (int i = 0; i < RL_KEM_Lv; i++) {
+                int32_t v = (int32_t)(xorshift64() % 251ULL) - 125;
+                hatm[i] = modq(v);
+            }
+            poly_compress_c2(com_c2, hatm, D_C2_BITS);
+            pack_c2_dbit(ct1 + C1_LEN_BYTES, com_c2);
+            PKE_Decrypt(m, ct1, sk1);
+        } else if (strcmp(mode, "unif_twopke") == 0) {
+            for (int i = 0; i < RL_KEM_Lv; i++) {
+                int32_t v = (int32_t)(xorshift64() % 251ULL) - 125;
+                hatm[i] = modq(v);
+            }
+            poly_compress_c2(com_c2, hatm, D_C2_BITS);
+            pack_c2_dbit(ct2 + 2 * C1_LEN_BYTES, com_c2);
+            twopke_dec(sk1, sk2, ct2, m);
+        } else if (strcmp(mode, "gauss_twopke") == 0) {
+            for (int i = 0; i < RL_KEM_Lv; i++) {
+                int32_t v = (int32_t)llround(rand_gauss(sigma));
+                hatm[i] = modq(v);
+            }
+            poly_compress_c2(com_c2, hatm, D_C2_BITS);
+            pack_c2_dbit(ct2 + 2 * C1_LEN_BYTES, com_c2);
+            twopke_dec(sk1, sk2, ct2, m);
+        } else {
+            return 3;
+        }
+        if (fwrite(m, 1, PKE_MESSAGE_BYTES, stdout) != PKE_MESSAGE_BYTES) return 4;
+    }
+    return 0;
+}
+EOF
+
+# Compile Opt & Ref POLARLAC-512 (plus Patched-Opt poly.o) and Opt BiT-512 object libraries in parallel inside $tmp
 OPT_CF="-std=c99 -O3 -mavx2 -march=x86-64 -mtune=native -w -DBIT_USE_SHAKE=0"
 REF_CF="-std=c99 -O2 -w -DBIT_USE_SHAKE=0 -DRL_KEM_USE_CONJ_NTT_REJECTION=0"
 
-"$CC" $OPT_CF -I"$OPT_P" "$tmp/lut_opt.c" "$OPT_P/auxfunc.c" "$OPT_P/drng.c" "$OPT_P/symmetric.c" -o "$tmp/lut_opt" ||
-    bad "failed to compile LUT probe"
+cpids=""
+# shellcheck disable=SC2086
+"$CC" $OPT_CF -I"$OPT_P" "$tmp/lut_opt.c" "$OPT_P/auxfunc.c" "$OPT_P/drng.c" "$OPT_P/symmetric.c" -o "$tmp/lut_opt" & cpids="$cpids $!"
 
 for f in kem_random.c symmetric.c sample.c poly.c pke.c polar.c ntt.c ntt_tables.c ntt_avx2.c fft.c KEM_AlgorithmInstance.c; do
-    "$CC" $OPT_CF -I"$OPT_P" -c "$OPT_P/$f" -o "$tmp/opt_p/${f}.o" || bad "compile Opt $f failed"
+    # shellcheck disable=SC2086
+    "$CC" $OPT_CF -I"$OPT_P" -c "$OPT_P/$f" -o "$tmp/opt_p/${f}.o" & cpids="$cpids $!"
 done
-ar rcs "$tmp/libopt_plac.a" "$tmp/opt_p"/*.o
+# shellcheck disable=SC2086
+"$CC" $OPT_CF -I"$OPT_P" -c "$tmp/opt_p/patched_poly.c" -o "$tmp/opt_p/patched_poly.o" & cpids="$cpids $!"
 
 for f in fips202.c symmetric.c sample.c poly.c pke.c polar.c ntt.c fft.c KEM_AlgorithmInstance.c; do
-    "$CC" $REF_CF -I"$REF_P" -c "$REF_P/$f" -o "$tmp/ref_p/${f}.o" || bad "compile Ref $f failed"
+    # shellcheck disable=SC2086
+    "$CC" $REF_CF -I"$REF_P" -c "$REF_P/$f" -o "$tmp/ref_p/${f}.o" & cpids="$cpids $!"
 done
-ar rcs "$tmp/libref_plac.a" "$tmp/ref_p"/*.o
 
 OPT_B=$I/Optimized_Implementation/Common/primitives/sig/BiT-512
 for f in "$OPT_B"/*.c; do
     bn=$(basename "$f")
     case "$bn" in KAT_SIG.c|auxfunc.c|drng.c|test*.c|cycles*.c) continue ;; esac
-    "$CC" $OPT_CF -I"$OPT_B" -c "$f" -o "$tmp/opt_b/${bn}.o" || bad "compile Opt BiT-512 $bn failed"
+    # shellcheck disable=SC2086
+    "$CC" $OPT_CF -I"$OPT_B" -c "$f" -o "$tmp/opt_b/${bn}.o" & cpids="$cpids $!"
 done
 for s in f1600x4.S ntt.S intt.S pointwise.S; do
-    [ -f "$OPT_B/$s" ] && "$CC" $OPT_CF -I"$OPT_B" -c "$OPT_B/$s" -o "$tmp/opt_b/${s}.o" || bad "compile Opt BiT-512 $s failed"
+    [ -f "$OPT_B/$s" ] || bad "missing Opt BiT-512 $s"
+    # shellcheck disable=SC2086
+    "$CC" $OPT_CF -I"$OPT_B" -c "$OPT_B/$s" -o "$tmp/opt_b/${s}.o" & cpids="$cpids $!"
 done
+for pid in $cpids; do
+    wait "$pid" || bad "failed to compile kex-03 object libraries"
+done
+
+ar rcs "$tmp/libopt_plac.a" "$tmp/opt_p"/*.c.o
+ar rcs "$tmp/libopt_plac_patched.a" \
+    "$tmp/opt_p/kem_random.c.o" "$tmp/opt_p/symmetric.c.o" "$tmp/opt_p/sample.c.o" \
+    "$tmp/opt_p/patched_poly.o" "$tmp/opt_p/pke.c.o" "$tmp/opt_p/polar.c.o" \
+    "$tmp/opt_p/ntt.c.o" "$tmp/opt_p/ntt_tables.c.o" "$tmp/opt_p/ntt_avx2.c.o" \
+    "$tmp/opt_p/fft.c.o" "$tmp/opt_p/KEM_AlgorithmInstance.c.o"
+ar rcs "$tmp/libref_plac.a" "$tmp/ref_p"/*.o
 ar rcs "$tmp/libopt_bit.a" "$tmp/opt_b"/*.o
 
-# Link PKE probes
-"$CC" $OPT_CF -DEXPECT_OPT=1 -DTAG='"kex03-OPT"' -I"$OPT_P" "$tmp/pke_probe.c" \
-    "$OPT_P/auxfunc.c" "$OPT_P/drng.c" "$tmp/libopt_plac.a" -o "$tmp/pke_opt" -lm &
-"$CC" $REF_CF -DEXPECT_OPT=0 -DTAG='"kex03-REF"' -I"$REF_P" "$tmp/pke_probe.c" \
-    "$REF_P/auxfunc.c" "$REF_P/drng.c" "$tmp/libref_plac.a" -o "$tmp/pke_ref" -lm &
+# Link PKE, KEX, and LLR differential probes in parallel
+D_OPT_K2K=$I/Optimized_Implementation/CreTAKE512/CreTAKE-K2K-PLAC512
+D_REF_K2K=$I/Reference_Implementation/CreTAKE512/CreTAKE-K2K-PLAC512
 
-# Link all 4 Opt KEX 512 instances + Ref K2K-PLAC512 control
+pids=""
+# shellcheck disable=SC2086
+"$CC" $OPT_CF -DEXPECT_OPT=1 -DTAG='"kex03-OPT"' -I"$OPT_P" "$tmp/pke_probe.c" \
+    "$OPT_P/auxfunc.c" "$OPT_P/drng.c" "$tmp/libopt_plac.a" -o "$tmp/pke_opt" -lm & pids="$pids $!"
+# shellcheck disable=SC2086
+"$CC" $REF_CF -DEXPECT_OPT=0 -DTAG='"kex03-REF"' -I"$REF_P" "$tmp/pke_probe.c" \
+    "$REF_P/auxfunc.c" "$REF_P/drng.c" "$tmp/libref_plac.a" -o "$tmp/pke_ref" -lm & pids="$pids $!"
+
 for inst in $AFFECTED; do
     D=$I/Optimized_Implementation/CreTAKE512/$inst
     if [ "$inst" = "CreTAKE-K2K-PLAC512" ]; then
+        # shellcheck disable=SC2086
         "$CC" $OPT_CF -Wl,--wrap=poly_generate_tenary -DEXPECT_OPT=1 -DTAG="\"OPT-$inst\"" \
             -I"$D" -I"$OPT_P" "$tmp/kex_wrap.c" "$D/KEX_AlgorithmInstance.c" "$D/twokem.c" "$D/twopke.c" \
-            "$D/auxfunc.c" "$D/drng.c" "$D/secure_bzero.c" "$tmp/libopt_plac.a" -o "$tmp/kex_opt_$inst" -lm &
+            "$D/auxfunc.c" "$D/drng.c" "$D/secure_bzero.c" "$tmp/libopt_plac.a" -o "$tmp/kex_opt_$inst" -lm & pids="$pids $!"
     else
+        # shellcheck disable=SC2086
         "$CC" $OPT_CF -Wl,--wrap=poly_generate_tenary -DEXPECT_OPT=1 -DTAG="\"OPT-$inst\"" \
             -I"$D" -I"$OPT_P" -I"$OPT_B" "$tmp/kex_wrap.c" "$D/KEX_AlgorithmInstance.c" \
-            "$D/auxfunc.c" "$D/drng.c" "$D/secure_bzero.c" "$tmp/libopt_plac.a" "$tmp/libopt_bit.a" -o "$tmp/kex_opt_$inst" -lm &
+            "$D/auxfunc.c" "$D/drng.c" "$D/secure_bzero.c" "$tmp/libopt_plac.a" "$tmp/libopt_bit.a" -o "$tmp/kex_opt_$inst" -lm & pids="$pids $!"
     fi
 done
 
-D_REF=$I/Reference_Implementation/CreTAKE512/CreTAKE-K2K-PLAC512
+# shellcheck disable=SC2086
 "$CC" $REF_CF -Wl,--wrap=poly_generate_tenary -DEXPECT_OPT=0 -DTAG='"REF-CreTAKE-K2K-PLAC512"' \
-    -I"$D_REF" -I"$REF_P" "$tmp/kex_wrap.c" "$D_REF/KEX_AlgorithmInstance.c" "$D_REF/twokem.c" "$D_REF/twopke.c" \
-    "$D_REF/auxfunc.c" "$D_REF/drng.c" "$D_REF/secure_bzero.c" "$tmp/libref_plac.a" -o "$tmp/kex_ref_ctrl" -lm &
-wait
+    -I"$D_REF_K2K" -I"$REF_P" "$tmp/kex_wrap.c" "$D_REF_K2K/KEX_AlgorithmInstance.c" "$D_REF_K2K/twokem.c" "$D_REF_K2K/twopke.c" \
+    "$D_REF_K2K/auxfunc.c" "$D_REF_K2K/drng.c" "$D_REF_K2K/secure_bzero.c" "$tmp/libref_plac.a" -o "$tmp/kex_ref_ctrl" -lm & pids="$pids $!"
+
+# shellcheck disable=SC2086
+"$CC" $OPT_CF -I"$D_OPT_K2K" -I"$OPT_P" "$tmp/llr_probe.c" "$D_OPT_K2K/twopke.c" \
+    "$OPT_P/auxfunc.c" "$OPT_P/drng.c" "$tmp/libopt_plac.a" -o "$tmp/llr_opt" -lm & pids="$pids $!"
+# shellcheck disable=SC2086
+"$CC" $OPT_CF -I"$D_OPT_K2K" -I"$OPT_P" "$tmp/llr_probe.c" "$D_OPT_K2K/twopke.c" \
+    "$OPT_P/auxfunc.c" "$OPT_P/drng.c" "$tmp/libopt_plac_patched.a" -o "$tmp/llr_patch" -lm & pids="$pids $!"
+# shellcheck disable=SC2086
+"$CC" $REF_CF -I"$D_REF_K2K" -I"$REF_P" "$tmp/llr_probe.c" "$D_REF_K2K/twopke.c" \
+    "$REF_P/auxfunc.c" "$REF_P/drng.c" "$tmp/libref_plac.a" -o "$tmp/llr_ref" -lm & pids="$pids $!"
+
+for pid in $pids; do
+    wait "$pid" || bad "failed to link kex-03 probes"
+done
 
 "$tmp/lut_opt" || bad "Opt LUT check failed"
 "$tmp/pke_opt" || bad "Opt PKE/sampler probe failed"
@@ -340,8 +585,37 @@ for inst in $AFFECTED; do
 done
 "$tmp/kex_ref_ctrl" || bad "Ref K2K-PLAC512 KEX control failed"
 
-# 4. Exact Python distribution, noise-variance, Binomial-vs-Hypergeometric, and calibrated estimator summary
-python3 -B - << 'EOF'
+# 4c. Run differential PKE_Decrypt / twopke_dec vs Patched-Opt causal control
+python3 -B - "$tmp" << 'PY' || bad "kex-03 llr_table differential check failed"
+import subprocess, sys
+
+tmp = sys.argv[1]
+bins = [f"{tmp}/llr_ref", f"{tmp}/llr_opt", f"{tmp}/llr_patch"]
+
+def run_case(mode, n, sig, seed):
+    procs = [subprocess.Popen([b, mode, str(n), str(sig), seed], stdout=subprocess.PIPE) for b in bins]
+    outs = []
+    for p in procs:
+        raw, _ = p.communicate()
+        assert p.returncode == 0 and len(raw) == n * 64
+        outs.append([raw[i * 64:(i + 1) * 64] for i in range(n)])
+    return outs
+
+for mode, n, sig, seed in [
+    ("unif_pke",     1000,  0, "123456789abcdef0"),
+    ("unif_twopke",  1000,  0, "fedcba9876543210"),
+    ("gauss_twopke", 10000, 35, "9e3779b97f4a7c15"),
+]:
+    r, o, p = run_case(mode, n, sig, seed)
+    d_ro = sum(a != b for a, b in zip(r, o))
+    d_rp = sum(a != b for a, b in zip(r, p))
+    assert d_ro > 0, f"kex-03 {mode} expected nonzero divergence"
+    assert d_rp == 0, f"kex-03 {mode} Patched-Opt still diverged: {d_rp}/{n}"
+    print(f"llr-diff kex03-PLAC512 {mode:<12s} sig={sig:2d} n={n:5d}: Ref_vs_Opt={d_ro:3d}/{n}, Ref_vs_PatchedOpt={d_rp}/{n}")
+PY
+
+# 5. Exact Python distribution, noise-variance, Binomial-vs-Hypergeometric, and calibrated estimator summary
+python3 -B - << 'EOF' || bad "Python verification failed"
 import math, os, sys
 
 # Exact variances of Psi_{11/64} vs Psi_{9/64}
@@ -393,7 +667,6 @@ if os.environ.get("NGCC_RUN_ESTIMATOR") == "1":
     print(f"estimator-live: Psi_{{9/64}} m=3072 ADPS16={la:.2f} MATZOV={lm:.2f}")
     assert la < 480.0 and lm < 495.0
 EOF
-[ $? -eq 0 ] || bad "Python verification failed"
 
-echo "ATTACK $ID Optimized CreTAKE-512 PolarLAC instances CONFIRMED (LEAD): embedded Optimized POLARLAC-512 uses Psi_{9/64} (var 0.140625, ~288/2048), RL_KEM_T=1521, and KEM_REJECT_SEED_BYTES=32 (sk=6244 vs 6276) across all 4 affected instances, dropping calibrated EspJouKha20 classical key recovery from 2^512.1/2^527.3 to 2^475.9/2^490.6 (2^488.5/2^510.5 at m=2048)"
+echo "ATTACK $ID Optimized CreTAKE-512 PolarLAC instances CONFIRMED (LEAD): embedded Optimized POLARLAC-512 uses Psi_{9/64} (var 0.140625, ~288/2048), RL_KEM_T=1521, KEM_REJECT_SEED_BYTES=32 (sk=6244 vs 6276), and wrong llr_table constants (256/257 entries, causing live PKE_Decrypt/twopke_dec divergence eliminated by Patched-Opt) across all 4 affected instances, dropping calibrated EspJouKha20 classical key recovery from 2^512.1/2^527.3 to 2^475.9/2^490.6 (2^488.5/2^510.5 at m=2048)"
 exit 0

@@ -132,6 +132,7 @@ hash-33-2;Confirmed;runtime;Fixed-output wrappers ignore the requested digest le
 hash-33-3;Proof gap;runtime;Theorem 2's indifferentiability bound does not hold for Thunder-XOF-256 and -384, whose squeezing rate exceeds the capacity
 hash-34-1;Probable;runtime;A four-block reset prefix gives second preimages below the required levels
 hash-34-2;Confirmed;runtime;Short-message checksum cancellation defeats the stated length-extension argument
+hash-34-3;Confirmed;runtime;Optimized WChain-V1 AVX2 and AVX-512 compression functions run 20 rounds instead of 18
 hash-35-1;Confirmed;review;Secret-indexed S-box and variable-time field multiplication
 hash-35-2;Confirmed;runtime;Unsupported digest lengths corrupt heap memory in the reference implementation
 hash-35-3;Confirmed;runtime;Optimized wrappers ignore the requested digest length
@@ -184,6 +185,7 @@ kem-06-6;Confirmed;runtime+static;Short ciphertexts and public keys reach BRA's 
 kem-06-7;Confirmed;runtime;Failed hash or seeding allocations give zero coins and public-derived keys
 kem-06-8;Confirmed;runtime;Transposing the ideal code puts maximal-minors key recovery below the BRA targets
 kem-06-9;Confirmed;runtime;An unlocked reference count lets concurrent KEM calls free the quotient-ring modulus under each other
+kem-06-10;Confirmed;runtime;`rbc_vec_set_random_from_support` leaks secret seeds through branches, secret-indexed writes, and frequent extra DRBG refills in BRA-256
 kem-07-1;Lead;review;The decoder address trace gives a candidate-specific key-recovery route
 kem-07-2;Confirmed;runtime;Ignored padding bits make ciphertexts malleable without changing the key
 kem-07-3;Confirmed;static;Secret-key expansion depends on the external DRBG
@@ -212,6 +214,7 @@ kem-10-4;Confirmed;static;Secret-key expansion depends on the external DRBG
 kem-10-5;Confirmed;runtime+static;Short ciphertexts and public keys reach the fixed-size parsers
 kem-10-6;Confirmed;static;Reference 79-bit field multiplication touches a fourth limb
 kem-10-7;Confirmed;runtime;Failed hash or seeding allocations give zero coins and public-derived keys
+kem-10-8;Confirmed;runtime;`rbc_mat_set_random_from_support` branches and indexes matrix cells on secret seeds across keygen, decapsulation, and encryption
 kem-11-1;Confirmed;runtime+static;COMPASS-KEM-384 and -512 use a 256-bit key-generation root
 kem-11-2;Proof gap;static;The Biased-MLWR reduction does not instantiate the concrete small-secret sets
 kem-11-3;Confirmed;runtime;A failed hash allocation leaves the previous session key in encapsulation or a stale-stack seed in key generation
@@ -302,6 +305,7 @@ kem-21-3;Confirmed;review;The E8 message codec is variable-time on decrypted val
 kem-21-4;Confirmed;runtime;Decapsulation never checks the ciphertext's `µ` field
 kem-21-5;Confirmed;review;The submitted E8 codec labels message blocks differently from the specified labelling
 kem-21-6;Confirmed;runtime;A failed hash allocation returns an unwritten shared secret or the previous recipient's session key
+kem-21-7;Confirmed;runtime;`API_PKC/Native_Implementation` selects the FO shared secret with `ok ? kr : z` instead of `cmov`
 kem-22-1;Confirmed;runtime;Reversed decryption offset invalidates the failure estimate
 kem-22-2;Confirmed;runtime;The samplers apply the key-decoding map Dec_b to the XOF fields, which the specified D_A and D_s do not
 kem-22-3;Confirmed;runtime;Encryption and decryption pack the message and c_m components in ascending x-degree order
@@ -360,6 +364,7 @@ kem-30-2;Confirmed;static;Secret-indexed LLR tables expose PolarLAC decoding thr
 kem-30-3;Confirmed;static;Reference and optimized PolarLAC fail cross-decapsulation
 kem-30-4;Confirmed;runtime;Reference PolarLAC-Light public-key decoding reads past its selector and the key
 kem-30-5;Confirmed;runtime;Failed XOF allocations make PolarLAC's key generation, encapsulation and decapsulation return wrong results with success
+kem-30-6;Confirmed;runtime;Optimized x86 PolarLAC-Light and PolarLAC-512 ship wrong `llr_table` constants, causing decoder divergence from Reference and ARM
 kem-31-1;Confirmed;runtime;Invalid ciphertexts trigger an assertion during decapsulation
 kem-31-2;Confirmed;runtime;Non-canonical field encodings make ciphertexts malleable without changing the key
 kem-31-3;Confirmed;runtime;Malformed public keys hang or abort encapsulation
@@ -368,6 +373,7 @@ kem-31-5;Confirmed;review;The Lucas ladder branches on every bit of a secret exp
 kem-31-6;Confirmed;runtime;Optimized key generation writes one element past the isogeny degree array
 kem-31-7;Confirmed;runtime;Every key generation and decapsulation leaks a theta-chain array
 kem-31-8;Confirmed;runtime;Key generation draws q from a quarter of the specified range
+kem-31-9;Confirmed;runtime;Unsynchronized global kernel-point array `K[83]` crashes or breaks concurrent KEM calls
 kem-32-1;Confirmed;review;Debug path retains the secret error vector
 kem-32-2;Confirmed;runtime;Same-key multi-instance decoding misses QCTM-128 and -256 targets
 kem-32-3;Confirmed;static;The bundled RNG limits QCTM-512 key-generation and encapsulation randomness to 384 bits
@@ -604,6 +610,7 @@ sign-04-4;Confirmed;runtime;FORC accumulation gives below-target fresh-message f
 sign-04-5;Confirmed;runtime;Allocation failure in message hashing is ignored
 sign-04-6;Confirmed;runtime;The signature API ignores declared key lengths
 sign-04-7;Confirmed;runtime;At n > 32 a failed hash allocation yields a valid signature that allows grafting forgeries
+sign-04-8;Confirmed;runtime;Unsynchronized lazy initialization of WOTS+ DP table aborts or poisons concurrent cold-start calls
 sign-05-1;Confirmed;runtime;The final Fiat–Shamir challenge omits ã0, allowing public-key-only universal forgery
 sign-05-2;Confirmed;review;Signing indexes lookup tables with the secret key
 sign-05-3;Confirmed;static;The specified opening-rejection retry cannot make progress
@@ -893,6 +900,7 @@ sign-32-3;Confirmed;runtime;Pair-correlated signatures recover an equivalent UVW
 sign-32-4;Confirmed;static;UVW-Sign resets the external DRBG for deterministic matrix expansion
 sign-32-5;Confirmed;runtime;The F3 decoder accepts an unused trit code and padding bits, so signatures and public keys have aliases
 sign-32-6;Confirmed;runtime;A failed matrix-DRBG instantiation in key generation publishes a key that anyone can sign for
+sign-32-7;Confirmed;runtime;Global `uvw_drng` pointer is reassigned to a stack-local DRNG context, corrupting concurrent calls and leaving a dangling stack pointer
 sign-33-1;Confirmed;runtime;Publicly reproducible signing keys
 sign-33-2;Confirmed;static;A 256-bit implementation prehash limits forgery security to 128 bits
 sign-33-3;Proof gap;static;The VDOO-256 and -512 proof bound contains a 128-bit salt term
@@ -914,3 +922,4 @@ sign-34-5;Confirmed;static;An unsalted 256-bit prehash permits signature transfe
 sign-34-6;Proof gap;runtime+static;The 1024 and 2048 sets reuse the 512 set's Delta1 normalisation constant
 sign-34-7;Confirmed;runtime;The presampler's zero-centred sampler branches on each perturbation coefficient's sign
 sign-34-8;Proof gap;runtime;Delta1 takes its cosine from a polynomial for cos(c) on the unreduced centre, not cos(2πc)
+sign-34-9;Confirmed;runtime;`fill_rand_doubles` discards `prng_get_bytes` errors in `yuanyang_pairgen`, hanging key generation or returning a subfield key on RNG failure
