@@ -3,7 +3,7 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: Specification text (`QR-UOV-spec.pdf` §2 p. 10, §4.4 pp. 20–21, §4.8 p. 28, Algorithm 2 line 14, Algorithm 3 line 13, Algorithm 9 line 1, and Appendix B Table 16 pp. 68–69) across all 15 parameter sets and both `PRG_pk` options; the three submitted C trees (`ref`, `opt`, `avx2`) and official KATs agree with one another
+Affected: Specification text (`QR-UOV-spec.pdf` §2 p. 10, §4.4 pp. 20–21, §4.8 p. 28, Algorithm 2 line 14, Algorithm 3 line 13, Algorithm 9 line 1, and Appendix B pp. 68–69 / Table 16 p. 68) across all 15 parameter sets and both `PRG_pk` options; the three submitted C trees (`ref`, `opt`, `avx2`) and official KATs agree with one another
 Discovery: Moderate
 Exploitation: Literal-specification interoperability failure in both directions (keygen/sign output and verify input: `0/30` SHAKE matches and `0%` bidirectional verification acceptance), plus encoding-canonicality rules omitted or stated as optional in the text while required for byte-level SUF-CMA; no forgery or key recovery against the submitted code, whose verifier enforces every missing rule
 Remediation: Local
@@ -33,7 +33,7 @@ canonicality underdetermined, and omit algebraic parameters for Appendix B:
 2. **Undefined wire packing order for `P_{i,3}` and `s` (§4.4 pp. 20–21).**
    §4.4 describes `P_{i,3}` and `s` as byte strings "converted from" bit
    strings of length `ceil(log2 q) * count`, but never defines `BitsToBytes`
-   (the symbol does not appear anywhere in the 81-page PDF) or an
+   (the symbol does not appear anywhere in the 80-page PDF) or an
    element-to-bit order; the only bit/byte conversions defined in §2 are
    big-endian. All three submitted trees pack **LSB-first** (element `i`
    occupies bits `k*i, k*i + k)` of a little-endian bitstream in
@@ -114,15 +114,17 @@ and runs unmodified C code in a temporary directory:
     mutations of `s` on `1q7L10` (`117` zero coefficients in the tested
     signature; strict verifier rejects).
   - Unmodified `ref`, `opt`, and `avx2` `crypto_sign_open` accept the original
-    signatures and reject `0/3` `s` pad flips, `0/16` `1q7L10` zero-to-`q`
-    mutations of `s`, `-s`, `P_3` pad flips, `P_3` zero-to-`q` mutations, and
-    1-byte message flips.
+    signatures and reject all tested mutations (`0/3` `s` pad flips accepted,
+    `0/16` `1q7L10` zero-to-`q` mutations of `s` accepted, and `-s`, `P_3` pad
+    flips, `P_3` zero-to-`q` mutations, and 1-byte message flips all rejected).
 - **Item 4 (Appendix B `f`, `W`, and `tau_*`):**
   all five `(q, L)` header polynomials (`x^3 - x - 1` for `q = 127, 31`;
   `x^10 - 2x^3 - 1` for `q = 127`; `x^10 - 5x^3 - 1` for `q = 31`;
   `x^10 - 2x - 1` for `q = 7`) are verified irreducible over `F_q`, their
   corresponding `W` permutation matrices symmetrize `Phi_f(g)` for all `g`, and
-  all `60/60` `qruov_tau.h` constants match §4.7's cumulative binomial formula.
+  all `60/60` active-set `qruov_tau.h` constants (across the 15 active sets;
+  `qruov_tau.h` also defines one unused `(127, 10, 1110, 120)` entry) match
+  §4.7's cumulative binomial formula.
 
 ## Classification and limits
 
@@ -154,8 +156,9 @@ are mutually consistent and enforce every missing canonicality rule.
 python3 QR-UOV/reproduce_qruov_8.py
 ```
 
-Requires Python 3, `gcc`, OpenSSL development headers (`-lcrypto`), and
-`pdftotext`. Builds strictly inside a temporary directory and leaves the
+Requires an x86-64 Linux host with AVX2, BMI2, and AES-NI (otherwise the
+reproducer skips), Python 3, `gcc`, OpenSSL development headers (`-lcrypto`),
+and `pdftotext`. Builds strictly inside a temporary directory and leaves the
 submitted source trees untouched.
 
 ## Harness reproduction

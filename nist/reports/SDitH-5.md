@@ -1,4 +1,4 @@
-# SDitH-5 — Low: Thirteen further places where the code and KATs depart from the literal specification
+# SDitH-5 — Low: Seventeen further places where the code and KATs depart from the literal specification
 
 Severity: Low
 Status: Confirmed
@@ -7,15 +7,18 @@ Affected: Specification text for all 12 parameter sets; the submitted code and K
 Discovery: Moderate
 Exploitation: Literal-specification interoperability, pseudocode correctness, and deterministic KAT keypair generation failures; no forgery or key-recovery consequence shown
 Remediation: Local
-Credit: Items 1-5 by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; items 6-8 identified in ePrint 2026/3185 by Xiangzheng Zhao, Yihang Cheng, Zhiyu Zhang, and Siwei Sun and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; items 9-12 reported by Bhabani Sankar Das (@007bsd) and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; item 13 identified in Anthropic crypto-notes (000008-threshold-mpc-in-the-head) and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
-Date: 2026-12-22
+Credit: Items 1-5 and 14-17 by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; items 6-8 identified in ePrint 2026/3185 by Xiangzheng Zhao, Yihang Cheng, Zhiyu Zhang, and Siwei Sun and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; items 9-12 reported by Bhabani Sankar Das (@007bsd) and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; item 13 identified in Anthropic crypto-notes (000008-threshold-mpc-in-the-head) and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
+Date: 2026-12-23
 
 ## Inconsistencies
 
 Each item compares the v3.0 specification text (printed pages; physical PDF
 pages are two higher) with the submitted C implementation.
 [SDitH-2](/nist/reports/SDitH-2.html) is a separate verifier `Hashlines` omission, and
-[SDitH-6](/nist/reports/SDitH-6.html) covers the cipher-grinding pseudocode remark discrepancy.
+[SDitH-6](/nist/reports/SDitH-6.html) covers the cipher-grinding pseudocode divergences
+(counter-dependent line 1 versus its remark, undocumented prefixes `5` and `6`,
+Category III `Enc*` versus 256-bit Rijndael, and the inverted `v_pow` skip
+remark).
 Items 6–8 were noted in §2.2 and Appendix D.1 of Zhao, Cheng, Zhang, and Sun
 ([ePrint 2026/3185](https://eprint.iacr.org/2026/3185)) and verified against the
 submitted C package; items 9–12 were reported in
@@ -26,10 +29,11 @@ identified in Anthropic's [`crypto-notes`](https://github.com/anthropics/crypto-
 independently verified here against the submitted C package.
 
 1. **Witness encoding.** Algorithm 1 lines 10–11 (p.11) drop the last
-   coordinate of each chunk (`e_0 .. e_{mu_j - 2}`), whereas `rsd.c:269` omits
-   coordinate 0 and the mux circuit (§3.2.6, p.34) reads an all-zero digit as
-   position 0. A secret key re-encoded as Algorithm 1 writes it is rejected (0
-   of 24 keys accepted across `cat1_fast`, `cat3_fast`, and `cat5_fast`).
+   coordinate of each elementary subvector (`e_0 .. e_{mu_j - 2}`), whereas
+   `rsd.c:269` omits coordinate 0 and the mux circuit (§3.2.6, p.34) reads an
+   all-zero digit as position 0. A secret key re-encoded as Algorithm 1 writes
+   it is rejected (0 of 24 keys accepted across `cat1_fast`, `cat3_fast`, and
+   `cat5_fast`).
 2. **Gray map.** Algorithms 11 and 12 line 4 (pp.29–30) print
    `Delta_inv = psi([i*[0], ..., i*[tau-1]])`, while Algorithm 12 lines 14 and
    21 and `delta1_from_delta0_ref` need `psi(phi_Gray(i*))`. A build without
@@ -66,15 +70,15 @@ independently verified here against the submitted C package.
    - Both Algorithm 8 line 8 and Algorithm 9 line 8 test `if |queue| >= 2`
      *after* popping `node_idx <- queue.Dequeue()` at line 7 and omit the C
      code's climb-to-root loop
-     (`ggm.c:211-214` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/ggm.c#L211`),
+     (`ggm.c:212-215` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/ggm.c#L212`),
      `vole_expansion.c:376-378` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/vole_expansion.c#L376`),
      `vole_expansion.c:657-665` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/vole_expansion.c#L657`)).
      Whenever all hidden paths merge in a proper subtree below the root or the
      last two active nodes sit at different depths, sibling seeds are silently
      dropped: 14 of the 400 tested `cat1_fast` signatures (3.5%, omitting up to
      768 opened leaves) and 134 of 4,566 valid `cat1_fast` challenges in a
-     20,000-trial sweep (2.93%, omitting up to 1,024 opened leaves; 12.3% and
-     up to 14,336 leaves on `cat1_short`).
+     20,000-trial sweep (2.93%, omitting up to 1,024 opened leaves; 597 of
+     4,923 valid `cat1_short` challenges, 12.13%, omitting up to 14,336 leaves).
    - Algorithm 8 line 17 right-pads `path` with zeros to `T_open * lambda` bits,
      and Algorithm 9 line 12 guards sibling extraction with
      `else if |path| < T_open * lambda` — which is already false on the very
@@ -119,9 +123,10 @@ independently verified here against the submitted C package.
 10. **Mux-tree incomplete-last-mux leaf count across all three categories.**
     §2.2 (p.8 / PDF p.10) states `mu_1 * mu_2 * ... * mu_d = n/w`, and
     Algorithms 17 and 18 (p.35 / PDF p.37) initialize only `m = n/w` leaves
-    `node_{0,0..m-1}` while looping `h` over the full arity product
-    `P = mu_1 * ... * mu_d` (Algorithm 17 line 4 also typos `node_{j,l}` inside
-    a loop over `h`). Every submitted parameter set has `m < P`: Category I has
+    `node_{0,0..m-1}` while looping `h` over `0 .. mu_{j+1}*...*mu_d - 1` at
+    layer `j` so the layer-1 child indices `mu_1 * h + (1 + k)` span the full
+    arity product `0 .. P - 1` (`P = mu_1 * ... * mu_d`; Algorithm 17 line 4
+    also typos `node_{j,l}` inside a loop over `h`). Every submitted parameter set has `m < P`: Category I has
     `m = 185 < 192` (`[4,4,4,3]`), Category III has `m = 252 < 256`
     (`[4,4,4,4]`, extending [ePrint 2026/3185](https://eprint.iacr.org/2026/3185)
     Appendix B.1, which analyzed Categories I and V), and Category V has
@@ -145,7 +150,7 @@ independently verified here against the submitted C package.
     signatures across `cat1_fast`, `cat3_fast`, and `cat5_fast` (8 per set;
     24 of 24 accepted by the unmodified verifier).
 11. **Opposite `X^i` vs. `X^(d-2-i)` powers in `P0(X)` (§3.2.6, p.31).**
-    The first bullet of §3.2.6 (p.31 / PDF p.33, matching §2 p.12 and
+    The first bullet of §3.2.6 (p.31 / PDF p.33, matching §3.1.2 p.12 and
     Algorithms 13/14 line 7 on p.32 / PDF p.34) defines the masking polynomial
     `P0(X) := sum_{i=0}^{d-2} (sum_{j=0}^{lambda-1} xi^j P_{rnd,i,j}(X)) * X^(d-2-i)`
     with 0-based `P_rnd`. Directly below on the same page under "Parsing the
@@ -201,7 +206,115 @@ independently verified here against the submitted C package.
     lines 3–4 (p.13 / PDF p.15) draws `salt` first and `rseed` second, matching
     [`generator/sign.c:42,45` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/generator/sign.c#L42`)
     and `sdith_signature.c:349-350` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L349`)
-    (`sig.global_salt == entropy[0..lambda_bytes)` in `24/24` signatures).
+    (`sig.global_salt == entropy0..lambda_bytes)` in `24/24` signatures).
+14. **Underspecified `alpha'_base` serialization width in `Hash_lines`.**
+    Algorithm 10 lines 13, 17, 19, and 24 (p.28 / PDF p.30) and Algorithm 12
+    lines 17, 20–21, and 26 (p.30 / PDF p.32) type `V`, `Q`, `alpha'_eval`,
+    and `alpha'_base` over `F_2^{... x (tau * kappa)}`
+    (`alpha'_base in F_2^{(lambda + B) x (tau * kappa)}`) and apply the
+    zero-padding embedding `psi: F_2^{tau * kappa} -> F_{2^lambda}` only to
+    the witness and randomness rows (lines 19 and 22), without specifying how
+    `Hash_lines` serializes or pads `alpha'_base`. The submitted C
+    implementation
+    ([`sdith_signature.c:362-363,415,679-680,703` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L362`),
+    `vole_expansion.c:797-844` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/vole_expansion.c#L797`),
+    byte-identical across all 24 directories) zero-pads `v` and `q` from
+    `tau * kappa` to `lambda` rows before transposing and hashes `lambda`-bit
+    (`lambda / 8`-byte) rows for `alpha'_base` (`2,304 / 4,992 / 8,704` bytes
+    for Categories I / III / V). Because `tau * kappa < lambda` on all 12
+    parameter sets, both natural readings of the printed type — compact
+    bit-packed `(lambda + B) x (tau * kappa)` hashing (strictly shorter than
+    the code's `lambda`-padded hashing on every set: `2,142`–`2,268` vs.
+    `2,304` B, `4,732`–`4,914` vs. `4,992` B, and `8,568`–`8,602` vs.
+    `8,704` B) and per-row byte-padded `ceil(tau * kappa / 8)` hashing
+    (strictly shorter on `cat1_fast_cipherpow` at `15` vs. `16` B/row /
+    `2,160` vs. `2,304` B and `cat3_fast_cipherpow` at `23` vs. `24` B/row /
+    `4,784` vs. `4,992` B) — fail interoperability against the code. In live
+    builds, compact `(lambda + B) x (tau * kappa)` hashing self-verifies `8/8`
+    yet fails `0/8` bidirectional cross-verification across `cat1_fast`,
+    `cat1_fast_cipherpow`, `cat3_fast`, `cat3_fast_cipherpow`, and `cat5_fast`,
+    and per-row byte-padded `ceil(tau * kappa / 8)` hashing likewise
+    self-verifies `8/8` yet fails `0/8` bidirectionally on
+    `cat1_fast_cipherpow` and `cat3_fast_cipherpow` (while coinciding `8/8`
+    bidirectionally on the `cat1_fast` control, where
+    `ceil(126/8) = 16 = lambda/8`).
+15. **Category III witness/VOLE 4-slot byte-padding gap `[1084..1087]`.**
+    Category III (`lambda = 192`, `w = 73`, `mu = [4, 4, 4, 4]`) is the only
+    category whose raw witness bit length is not a multiple of 8: Algorithm 2
+    line 3 (p.12 / PDF p.14) defines `|wit|_2 = w * ((mu_1 - 1) + ... + (mu_d - 1)) = 876`
+    bits, whereas §4.2 (p.40 / PDF p.42) redefines
+    `|wit|_2 := ceil_8(876) = 880` bits. Algorithms 10 and 12 (pp.28, 30 / PDF
+    pp.30, 32) place `r_rnd` contiguously at VOLE slot `208 + 876 = 1084`
+    (lines 18–19 and 22), have `ExpandConsistencyChallenge` draw `M` with
+    `|wit| + (d - 1) * lambda = 1,452` columns (lines 15 and 19), and state no
+    verifier check on the unused high bits `4..7` of byte `109` of `Delta_wit`.
+    The submitted C code
+    (`sdith_signature.c:74-80,378-382,615-620,683-685` (`SDitH/submission/submission_package/Reference_Implementation/cat3_fast/src/sdith_signature.c#L74`),
+    `vole_expansion.c:771-795` (`SDitH/submission/submission_package/Reference_Implementation/cat3_fast/src/vole_expansion.c#L771`),
+    all 24 directories) instead rounds `L` from `1,660` to `1,664`, pads
+    `num_inputs_pairs` to `880` (inserting four unused VOLE slots
+    `[1084..1087]` and shifting `r_rnd` to `1088`), sets `M` to `1,456`
+    columns, and explicitly rejects signatures whose `Delta_wit[109] & 0xF0`
+    padding bits are nonzero (`sdith_signature.c:615-620`). On both `cat3_fast`
+    and `cat3_short`, isolated live builds confirm all three divergences:
+    placing `r_rnd` contiguously at slot `1084` self-verifies `8/8` but fails
+    `0/8` bidirectionally against unmodified C; drawing `M` with `1,452`
+    columns self-verifies `8/8` but fails `0/8` bidirectionally against
+    unmodified C; and setting bit `4` of byte `109` of `Delta_wit` is accepted
+    `8/8` by a verifier omitting the unstated pad-bit check versus `0/8` by
+    unmodified C (while unmodified honest signatures are accepted `8/8` by
+    both). Unlike the `r_rnd` slot-offset and `M`-width layout mismatches
+    (which fail bidirectional honest interoperability `0/8`), the omitted
+    `Delta_wit` pad-bit check does not reject honest signatures and shows
+    acceptance only once the C check at `sdith_signature.c:615-620` is removed,
+    so that sub-item is a documentation/canonicality note rather than what
+    justifies the Low rating.
+16. **Algorithm 6 (`PRG`) Category III block-size contradiction.** §3.2.1
+    (p.15 / PDF p.17) defines `n_{ctx-bitsize} = 256` for `Enc` on Category III
+    so PRG calls can use full 32-byte Rijndael-256 blocks. However, Algorithm 6
+    (`PRG`, p.17 / PDF p.19) line 1 computes
+    `n_blocks <- ceil(8 * n_bytes / n_{block-bitsize})` using an undefined
+    symbol `n_{block-bitsize}` (occurring nowhere else in the PDF), and line 5
+    parses `(byte[0] || ... || byte[n_blocks * (lambda / 8) - 1])` — `lambda / 8 = 24`
+    bytes per block on Category III instead of `n_{ctx-bitsize} / 8 = 32`
+    bytes per block. All three Category III PRG paths in the submitted code —
+    VOLE PRG (`vole_rng_ext_cat3_rijndael256_ctrle_ref` at
+    `sdith_prng.c:137-145` (`SDitH/submission/submission_package/Reference_Implementation/cat3_fast/src/sdith_prng.c#L137`)
+    and AVX2 at `sdith_prng_avx2.c:132-139`), `ExpandWitness` keygen PRG
+    (`sdith_prng.c:1012-1030` (`SDitH/submission/submission_package/Reference_Implementation/cat3_fast/src/sdith_prng.c#L1012`),
+    `sdith_prng_private.h:265-290` (`SDitH/submission/submission_package/Reference_Implementation/cat3_fast/src/sdith_prng_private.h#L265`)),
+    and `ExpandH` (`sdith_prng.c:792-802,823-833` (`SDitH/submission/submission_package/Reference_Implementation/cat3_fast/src/sdith_prng.c#L792`))
+    — consume all 32 bytes per Rijndael-256 block. On `cat3_fast`, parsing
+    `24` bytes per block per Algorithm 6 line 5 in the VOLE PRG self-verifies
+    `8/8` but fails `0/8` bidirectionally against unmodified C, and parsing
+    `24` bytes per block in `ExpandWitness` matches `0/8` unmodified `pk` and
+    `0/8` unmodified `sk` values across 8 deterministic seeds (vs. `8/8`
+    unmodified deterministic control; all `8/8` 24-B keypairs self-sign and
+    verify cleanly).
+17. **Algorithm 12 line 8 omits `BAVC.Reconstruct = bot` propagation.**
+    Algorithm 9 (`BAVC.Reconstruct`, p.24 / PDF p.26) returns `bot` on line 15
+    when the sibling path exceeds `T_open` nodes and on line 18 when the unused
+    sibling-path padding is nonzero (`if |path| > 0 and path != 0 then return bot`),
+    and Algorithm 4 lines 6–7 (p.14 / PDF p.16) reject whenever `Delta = bot`.
+    However, static inspection of Algorithm 12 (`BLC.RecomputeEvaluation`,
+    p.30 / PDF p.32) line 8 shows that it calls
+    `h_com, seeds <- BAVC.Reconstruct(...)` and proceeds straight to Phase 3
+    without checking for or propagating `bot`. By contrast, the submitted C
+    verifier enforces both checks explicitly (`topen <= par.target_topen` at
+    `sdith_signature.c:638` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L638`)
+    and full trailing-zero sibling-path cleanliness at
+    `sdith_signature.c:646-647` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L646`)).
+    As a separate C runtime control illustrating the effect of omitting
+    trailing-path validation (rather than testing how a literal Algorithm 12
+    implementation handles a returned `bot`), on `cat1_fast` across 8 honest
+    signatures with `topen < T_open` (collected from 15 signing attempts;
+    trailing byte `0x00` in `8/8` and accepted `8/8` by unmodified C), flipping
+    1 bit in the trailing zero byte of `ggm_sibling_path` is rejected `0/8` by
+    unmodified C yet accepted `8/8` when the C trailing-zero validation check
+    at `sdith_signature.c:646-647` is removed. Because honest signatures still
+    verify `8/8` and acceptance of the mutated byte appears only when that C
+    check is removed, item 17 is a pseudocode documentation/canonicality note
+    and is not counted toward the Low rating.
 
 Each check includes a passing control using the submitted C convention.
 
@@ -209,15 +322,28 @@ Each check includes a passing control using the submitted C convention.
 
 Low / Confirmed / Design: specification/code mismatches and pseudocode bugs
 that break literal-specification correctness and interoperability against the
-submitted C code and KATs (with item 12 documenting stale parameter-selection
-prose contradicting the normative tables and item 13 affecting deterministic
-seed/DRBG-to-keypair KAT generation rather than signature verification
-interoperability). No forgery or key-recovery consequence is shown. Runtime
-tests for items 2–8 and 11 were run on `cat1_fast` (and across `cat1_fast`,
-`cat3_fast`, and `cat5_fast` for items 1, 9, 10, and 13; item 12 checks all 12
-parameter sets against Tables 4 and 5); the relevant C sources (including
-`generator/sign.c`) are byte-identical across all 24 reference and optimized
-parameter-set directories. The cipher-grinding half of item 4 is a source check.
+submitted C code and KATs. The Low rating rests on the empirical honest-key /
+bidirectional `0/8` interoperability failures in items 1–11, item 14
+(underspecified `alpha'_base` serialization width in `Hash_lines`), item 15's
+Category III `r_rnd` slot-offset and `M`-width layout, and item 16's Category
+III PRG block-size contradiction. By contrast, item 12 documents stale
+parameter-selection prose contradicting the normative tables, item 13 affects
+deterministic seed/DRBG-to-keypair KAT generation rather than signature
+verification interoperability, and item 15's unstated `Delta_wit` pad-bit check
+and item 17's missing `BAVC.Reconstruct = bot` propagation do not reject honest
+signatures and show acceptance only once a C check is removed — so those
+sub-items are documentation/canonicality notes rather than drivers of the Low
+rating. No forgery or key-recovery consequence is shown. Runtime
+tests cover `cat1_fast` (items 2–8, 11, 17), `cat1_fast` / `cat3_fast` /
+`cat5_fast` (items 1, 9, 10, 13), `cat1_fast` / `cat1_fast_cipherpow` /
+`cat3_fast` / `cat3_fast_cipherpow` / `cat5_fast` (item 14), `cat3_fast` and
+`cat3_short` (item 15), `cat3_fast` (item 16), and all 12 parameter sets
+against Tables 4 and 5 (item 12); all checked C sources (including
+`generator/sign.c`, `sdith_prng_private.h`, and `vole_parameters.c`) are
+byte-identical across all 24 reference and optimized parameter-set directories
+(plus `sdith_prng_avx2.c` across all 12 optimized directories). The
+cipher-grinding half of item 4 is a source check here, with live cipher-grinding
+interoperability witnesses in [SDitH-6](/nist/reports/SDitH-6.html).
 
 ## Reproduction
 

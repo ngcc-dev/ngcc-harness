@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Reproduce SDitH-5: thirteen places where the SDitH v3.0 code and KATs depart
+"""Reproduce SDitH-5: seventeen places where the SDitH v3.0 code and KATs depart
 from the literal specification (interoperability, pseudocode correctness, and
 deterministic KAT keypair generation).
 
-Checks (H1-H5 from the 2026-11-15 review; H6-H8 identified in ePrint 2026/3185
-by Zhao, Cheng, Zhang, and Sun and verified against the submitted C package;
-H9-H12 reported by Bhabani Sankar Das and verified against the submitted C
-package; H13 identified in Anthropic crypto-notes (000008-threshold-mpc-in-the-head)
+Checks (H1-H5 and H14-H17 by Markku-Juhani O. Saarinen with AI assistance;
+H6-H8 identified in ePrint 2026/3185 by Xiangzheng Zhao, Yihang Cheng, Zhiyu
+Zhang, and Siwei Sun and verified against the submitted C package; H9-H12
+reported by Bhabani Sankar Das and verified against the submitted C package;
+H13 identified in Anthropic crypto-notes (000008-threshold-mpc-in-the-head)
 and independently verified against the submitted C package):
   H1  Algorithm 1 l.10-11 witness encoding (drop the last coordinate) against
       the mux convention the code consumes: keys re-encoded per Algorithm 1
@@ -41,7 +42,7 @@ and independently verified against the submitted C package):
   H9  Gray-code MSB-vs-LSB bit order in Sec. 3.2.5 (pp.25-26) vs.
       vole_expansion.c (pos ^ (pos >> 1) LSB-first): 0/500 challenges match
       the literal MSB-first definition vs. 500/500 with kappa-chunk bit
-      reversal across all 6 (kappa, tau) profiles and live C delta1_from_delta0_ref;
+      reversal across all 8 (kappa, tau) profiles and live C delta1_from_delta0_ref;
       end-to-end literal-Gray cat1_fast build accepts 8/8 own signatures but
       0/8 cross-build signatures in both directions.
   H10 Mux-tree incomplete-last-mux leaf count (Sec. 2.2 p.8 claims
@@ -70,11 +71,38 @@ and independently verified against the submitted C package):
       cat1_fast, cat3_fast, and cat5_fast vs. 24/24 after swapping halves
       (24/24 valid sign+verify under both); signing Algorithm 3 l.3-4 (salt
       then rseed) matches sdith_signature.c:349-350 (24/24 positive control).
+  H14 Underspecified alpha'_base serialization width in Hash_lines (Alg.10
+      l.13,17,19,24 and Alg.12 l.17,20-21,26; phys. pp.30, 32): spec types
+      alpha'_base in F_2^{(lambda+B) x (tau*kappa)} and applies psi only to wit
+      and rnd without specifying how Hash_lines serializes or pads alpha'_base,
+      while sdith_signature.c / vole_expansion.c zero-pad every row to lambda
+      bits (2304/4992/8704 B). Compact (lambda+B) x (tau*kappa) fails 0/8
+      bidirectional interop across cat1_fast, cat1_fast_cipherpow, cat3_fast,
+      cat3_fast_cipherpow, and cat5_fast; even row-byte-padded ceil(tau*kappa/8)
+      fails 0/8 bidirectionally on cat1_fast_cipherpow and cat3_fast_cipherpow.
+  H15 Category III witness/VOLE 4-slot byte-padding gap [1084..1087] (Alg.2
+      876 bits vs. Sec. 4.2 880 bits, Alg.10/12 placing r_rnd contiguously at
+      1084, ExpandConsistencyChallenge drawing 1452 cols for M, no verifier
+      check on bits 4..7 of byte 109 of Delta_wit; code pads to 880 inserting
+      4 gap slots, sets M to 1456 cols, and rejects nonzero Delta_wit pad bits).
+      On cat3_fast and cat3_short: contiguous r_rnd at 1084 fails 0/8
+      bidirectionally, M width 1452 fails 0/8 bidirectionally, and nonzero
+      Delta_wit pad bit gives 8/8 spec-accept vs. 0/8 unmodified C accept.
+  H16 Algorithm 6 (PRG, phys. p.19) Category III block-size contradiction
+      (n_{block-bitsize} undefined; l.5 parses lambda/8 = 24 B/block instead of
+      n_{ctx-bitsize}/8 = 32 B/block). On cat3_fast: 24-B/block VOLE PRG fails
+      0/8 bidirectionally, and 24-B/block ExpandWitness gives 0/8 pk/sk match.
+  H17 Algorithm 12 l.8 (phys. p.32) omits BAVC.Reconstruct = bot propagation
+      from Algorithm 9 l.15 & l.18 (static spec/source check; submitted C
+      checks both topen and trailing sibling-path zeros), paired with a
+      separate cat1_fast runtime control showing unmodified C rejects 0/8
+      1-bit trailing-zero flips of ggm_sibling_path whereas removing C's
+      trailing-zero validation check accepts 8/8.
 
 Each check cites the specification page it compares against (displayed page
 number; the PDF page is two higher) and verifies the cited text on that PDF
 page with pdftotext. Only the submitted Reference_Implementation sources are
-compiled, in a temporary directory; no submission file in the repository is
+compiled, in a temporary directory; no submission file is
 modified. No forgery or security impact is claimed.
 """
 
@@ -120,6 +148,19 @@ H11_SEED = 1101
 H11_SIGS = 8
 H13_SETS = ("cat1_fast", "cat3_fast", "cat5_fast")
 H13_SEEDS = tuple(range(1301, 1309))   # 8 keys per category
+H14_COMPACT_SETS = ("cat1_fast", "cat1_fast_cipherpow", "cat3_fast", "cat3_fast_cipherpow", "cat5_fast")
+H14_ROWBYTE_SETS = ("cat1_fast", "cat1_fast_cipherpow", "cat3_fast_cipherpow")
+H14_SEED = 1401
+H14_SIGS = 8
+H15_SETS = ("cat3_fast", "cat3_short")
+H15_SEED = 1501
+H15_SIGS = 8
+H16_SEED = 1601
+H16_SIGS = 8
+H16_KEY_SEEDS = tuple(range(1611, 1619))
+H17_SEED = 1701
+H17_SIGS = 8
+BUILD_SETS = ("cat1_fast", "cat1_fast_cipherpow", "cat3_fast", "cat3_fast_cipherpow", "cat3_short", "cat5_fast")
 PAGE_OFFSET = 2                        # PDF page = displayed page + 2
 
 SPEC_SHA256 = "22dfed06d179afa759139487dca9c8f8d4a7cfea22bcedcb7736b50ce5b01c83"
@@ -129,10 +170,15 @@ SOURCE_SHA256 = {
     "src/piop_circuit.c": "7c3ede763f8556b7c9eedb1ea7908867945227a1fb1c2ad1a00c61468009c729",
     "src/vole_expansion.c": "b863e22da0eade81b8184425d9b658fe4afc6dd890766a184ce2d7dfdc33b1f3",
     "src/vole_to_piop.c": "ef6ef1a00c737a650efb863f0a8a1060db8fa711779a87bc3bbb4057a26d8490",
+    "src/vole_parameters.c": "7ef2eb12a221f67c958b0ec983e6dd67555f9fce7e97c0e8c34eb2c9b6d76667",
     "src/ggm.c": "6a13a70b2bf753f8c0a06921cf4cf7174a1637f6c808b0713f3d234e285a54a3",
     "src/sdith_prng.c": "aa8b9d804759c70cf2f26391daa02b6a97e8c235b81af208cd6c86e473758322",
+    "src/sdith_prng_private.h": "3851e87a718a0c8f40d35d0f24e7add13632bc8398cef9e4ed4f03aee3b19ddc",
     "src/sdith_signature.c": "99685ad55272b44d5cc6f7ae20b4822d168a1bf75a8f9fcbb2e0e1f2d8dd7aec",
     "src/sdith_signature_parameters.c": "8a851aee6e180a1b775b7b6856b050db974e701551be94f1ee7f7923ebb26f70",
+}
+OPT_SOURCE_SHA256 = {
+    "src/sdith_prng_avx2.c": "100a286b3254a8c05fccd26c25ccea725b1e064cd21d99ba61140dfecd1049dd",
 }
 
 # (displayed page, text that must occur on PDF page displayed+2, whitespace-normalised)
@@ -185,10 +231,33 @@ SPEC_ANCHORS = {
     "H13_alg2_title": (12, "Algorithm 2 SD-in-the-Head-3 – Key Generation"),
     "H13_alg2_l1_l2": (12, "1: seedsk ← {0, 1}λ 2: seedpk ← {0, 1}λ"),
     "H13_alg3_l3_l4": (13, "3: salt ← {0, 1}λ 4: rseed ← {0, 1}λ"),
+    "H14_alg10_l13": (28, "13: V ← [rbase [0], . . . , rbase [τ − 1]]"),
+    "H14_alg10_l17": (28, "(λ+B)×(τ ·κ) ▷ α′base ∈ F2 17: α′base = [Iλ+B | M ] · V"),
+    "H14_alg10_l19": (28, "19: (rbase,wit ∥ rbase,rnd ) = (ψ(V(λ+B)+1 ) ∥ . . . ∥ ψ(V(λ+B)+|wit|+(d−1)λ ))"),
+    "H14_alg10_l24": (28, "24: hlines = Hashlines (haux , α′plain , α′base , ∆wit)"),
+    "H14_alg12_l17": (30, "17: Q ← [rshare [0], . . . , rshare [τ − 1]] [|wit|+(d−1)λ+(λ+B)]×[τ ·κ] ▷ Q ∈ F2"),
+    "H14_alg12_l20_21": (30, "20: α′eval ← [Iλ+B | M ] · Q 21: α′base ← α′eval − α′plain · ∆inv"),
+    "H14_alg12_l21_type": (30, "[λ+B]×[τ ·κ] ▷ α′base ∈ F2"),
+    "H14_alg12_l26": (30, "26: hlines = Hashlines (haux , α′plain , α′base )"),
+    "H15_alg2_wit": (12, "|wit|2 = w · ((µ1 − 1) + . . . + (µd − 1))"),
+    "H15_sec42_wit": (40, "with |wit|2 := ceil8 (w · Pd i=1 (µi − 1)), where ceil8 (x) = 8 · ⌈x/8⌉."),
+    "H15_alg10_m": (28, "(λ+B)×(|wit|+(d−1)λ) 15: M ← ExpandConsistencyChallenge(haux ) ▷ M ∈ F2"),
+    "H15_alg10_l18": (28, "18: (. . . ∥ rwit ∥ rrnd ) = u where |rwit | = |wit| and |rrnd | = λ · (d − 1)"),
+    "H15_alg12_m": (30, "19: M ← ExpandConsistencyChallenge(haux )"),
+    "H15_alg12_m_type": (30, "(λ+B)×(|wit|+(d−1)λ) ▷ M ∈ F2"),
+    "H15_alg12_l22": (30, "22: (reval,wit ∥ reval,rnd ) = (ψ(Qλ+B+1 ) ∥ . . . ∥ ψ(Q(λ+B)+|wit|+(d−1)λ ))"),
+    "H16_sec321_ctx": (15, "nctx-bitsize , with ( 128 for Category I, nctx-bitsize := 256 for Categories III and V."),
+    "H16_alg6_l1": (17, "1: nblocks ← ⌈8 · nbytes /nblock-bitsize ⌉"),
+    "H16_alg6_l5": (17, "5: (byte[0] ∥ . . . ∥ byte[nblocks · (λ/8) − 1]) ← Parse(block[0] ∥ . . . ∥ block[nblocks − 1])"),
+    "H17_alg4_l4_6": (14, "4: (∆, pwit , prnd , hlines ) ← BLC.RecomputeEvaluation(aux, pdecom, salt, hpiop )"),
+    "H17_alg4_bot": (14, "if ∆ = ⊥ then return Reject"),
+    "H17_alg9_l15": (24, "15: return ⊥ ▷ Return failure since the sibling path is too long"),
+    "H17_alg9_l17_18": (24, "17: if |path| > 0 and path ̸= 0 then ▷ Check that the padding is correct 18: return ⊥"),
+    "H17_alg12_l5_8": (30, "5: if vpow ̸= 0 or ∆inv = 0 then return (⊥, ⊥, ⊥, ⊥) 7: ∆ ← (∆inv )−1 6: ▷ Phase 2: Expand seeds. 8: hcom , seeds ← BAVC.Reconstruct({i∗ [e]}e<τ , πBAVC , salt) ▷ Phase 3: Folding."),
 }
 
 LIB_SRC = (
-    "src/commons.c src/sdith_prng.c src/gf256.c src/gf192.c src/ct_utils.c "
+    "src/commons.c src/gf256.c src/gf192.c src/ct_utils.c "
     "src/matrix_vector_products_f2.c src/matrix_transpose_f2.c src/ggm.c "
     "src/piop_circuit.c src/gf128.c src/rsd.c "
     "src/sdith_signature_parameters.c src/vole_to_piop.c "
@@ -281,6 +350,127 @@ P0ASC_OLD_1 = "verifier_flambda_deg1_to_degd_vole_ref(&par.vole_params, par.degr
 P0ASC_NEW_1 = "verifier_flambda_deg1_to_degd_vole_ref(&par.vole_params, par.degree - 1, rvp_q_cz, rvp_q_cz, verif_delta2);"
 P0ASC_OLD_2 = "flambda_power(&par.vole_params, verif_delta2_dm1, verif_delta2, par.degree - 1);"
 P0ASC_NEW_2 = "flambda_power(&par.vole_params, verif_delta2_dm1, verif_delta2, 1);"
+
+# H14: alpha'_base packed as (lambda+B) x (tau*kappa) bits or ceil(tau*kappa/8) bytes/row
+ALPHA_PROVER_OLD = "par.vole_params.xof.xof_seed(&hash_lines_ctx, cchk_res_v, par.cchk_matrix_nrows * par.lambda_bytes);"
+ALPHA_VERIF_OLD = "par.vole_params.xof.xof_seed(&verif_hash_lines_ctx, verif_cchk_res_v, par.cchk_matrix_nrows * par.lambda_bytes);"
+ALPHA_COMPACT_HELPER = """
+static void repro_seed_alpha_compact(const extended_parameters_t* par, xof_ctx* ctx, const uint8_t* alpha) {
+  const uint64_t nrows = par->cchk_matrix_nrows;
+  const uint64_t row_bits = par->tau * par->kappa;
+  const uint64_t total_bytes = (nrows * row_bits + 7) >> 3;
+  uint8_t buf[10000];
+  memset(buf, 0, total_bytes);
+  uint64_t bitpos = 0;
+  for (uint64_t r = 0; r < nrows; ++r) {
+    const uint8_t* row = alpha + r * par->lambda_bytes;
+    for (uint64_t c = 0; c < row_bits; ++c, ++bitpos) {
+      if ((row[c >> 3] >> (c & 7)) & 1) buf[bitpos >> 3] |= (uint8_t)(1u << (bitpos & 7));
+    }
+  }
+  par->vole_params.xof.xof_seed(ctx, buf, total_bytes);
+}
+"""
+ALPHA_ROWBYTE_HELPER = """
+static void repro_seed_alpha_rowbyte(const extended_parameters_t* par, xof_ctx* ctx, const uint8_t* alpha) {
+  const uint64_t nrows = par->cchk_matrix_nrows;
+  const uint64_t row_bytes = (par->tau * par->kappa + 7) >> 3;
+  for (uint64_t r = 0; r < nrows; ++r) {
+    par->vole_params.xof.xof_seed(ctx, alpha + r * par->lambda_bytes, row_bytes);
+  }
+}
+"""
+
+# H15: Cat III contiguous r_rnd at slot 1084, M width 1452, and nonzero Delta_wit pad bit
+CONTIG_PROVER_OLD = (
+    "  uint8_t* const rvp_u_cz = rvp_u_cchk + ((par.num_cchk_pairs + num_inputs_padded) >> 3);\n"
+    "  uint8_t* const rvp_v_cz = rvp_v_cchk + ((par.num_cchk_pairs + num_inputs_padded) * par.lambda_bytes);"
+)
+CONTIG_PROVER_NEW = (
+    "  uint8_t repro_u_cz_buf[128] __attribute__((aligned(32)));\n"
+    "  memset(repro_u_cz_buf, 0, sizeof repro_u_cz_buf);\n"
+    "  { const uint64_t base_bit = par.num_cchk_pairs + par.num_inputs_pairs;\n"
+    "    for (uint64_t bi = 0; bi < par.num_cz_pairs; ++bi) {\n"
+    "      uint64_t sb = base_bit + bi;\n"
+    "      if ((rvp_u_cchk[sb >> 3] >> (sb & 7)) & 1) repro_u_cz_buf[bi >> 3] |= (uint8_t)(1u << (bi & 7));\n"
+    "    } }\n"
+    "  uint8_t* const rvp_u_cz = repro_u_cz_buf;\n"
+    "  uint8_t* const rvp_v_cz = rvp_v_cchk + ((par.num_cchk_pairs + par.num_inputs_pairs) * par.lambda_bytes);"
+)
+CONTIG_VERIF_OLD = "  uint8_t* const rvp_q_cz = rvp_q_cchk + ((par.num_cchk_pairs + num_inputs_padded_v) * par.lambda_bytes);"
+CONTIG_VERIF_NEW = "  uint8_t* const rvp_q_cz = rvp_q_cchk + ((par.num_cchk_pairs + par.num_inputs_pairs) * par.lambda_bytes);"
+
+M1452_OLD = "  uint8_t cchk_last_mask = 0xFF >> ((-cchk_ncols) & 7);"
+M1452_NEW = (
+    "  /* REPRO H15: Alg.10 l.15 / Alg.12 l.19 draw M with |wit|+(d-1)*lambda = 1452 cols */\n"
+    "  uint8_t cchk_last_mask = (vole_params->LAMBDA == 192 && cchk_ncols == 1456) ? 0x0F : (0xFF >> ((-cchk_ncols) & 7));"
+)
+
+PADBIT_PROVER_OLD = "  xof_ctx hash_lines_ctx;  // round1 + cchk_u + cchk_v + inputs_mask :=> chall"
+PADBIT_PROVER_NEW = (
+    "  if (par.num_inputs_pairs & 7) sign.circuit_in_pub[((par.num_inputs_pairs + 7) >> 3) - 1] |= 0x10;\n"
+    "  xof_ctx hash_lines_ctx;  // round1 + cchk_u + cchk_v + inputs_mask :=> chall"
+)
+PADBIT_VERIF_OLD = '    VERIFY_OR_FAIL((sign.circuit_in_pub[idx] & mask) == 0, "in_publications does not have trailing zeros");'
+PADBIT_VERIF_NEW = "    (void)mask; (void)idx; /* REPRO H15: spec Alg.4/Alg.12 omit Delta_wit pad-bit check */"
+
+# H16: Algorithm 6 l.5 24-B/block Cat III PRG (VOLE PRG + ExpandWitness keygen PRG)
+PRG24_VOLE_OLD = """\
+EXPORT void vole_rng_ext_cat3_rijndael256_ctrle_ref(void* out, uint64_t out_bytes, const void* salt192,
+                                                    const void* extseed, uint64_t repet_idx) {
+  ctr256_align32_t ctr = {};
+  CASSERT((out_bytes & 31) == 0, "bug! out_bytes must be multiple of 32");
+  CASSERT(domain_sep_check(salt192, repet_idx << VOLE_RNG_REPET_SHIFT, out_bytes >> 5, GGM_TWEAK_BITS),
+          "bug! invalid separation");
+  domain_sep_ptx_lo2(ctr.v64, salt192, 24, repet_idx << VOLE_RNG_REPET_SHIFT);
+  rijndael256_ctrle_nocarry_nblocks_ref(out, extseed, ctr.v64, out_bytes >> 5);
+}"""
+PRG24_VOLE_NEW = """\
+EXPORT void vole_rng_ext_cat3_rijndael256_ctrle_ref(void* out, uint64_t out_bytes, const void* salt192,
+                                                    const void* extseed, uint64_t repet_idx) {
+  ctr256_align32_t ctr = {};
+  const uint64_t nblk = (out_bytes + 23) / 24;
+  uint8_t tmp[512] __attribute__((aligned(32)));
+  domain_sep_ptx_lo2(ctr.v64, salt192, 24, repet_idx << VOLE_RNG_REPET_SHIFT);
+  rijndael256_ctrle_nocarry_nblocks_ref(tmp, extseed, ctr.v64, nblk);
+  uint8_t* dst = (uint8_t*)out;
+  for (uint64_t b = 0; b < nblk; ++b) {
+    uint64_t take = (out_bytes - b * 24 < 24) ? (out_bytes - b * 24) : 24;
+    memcpy(dst + b * 24, tmp + b * 32, take);
+  }
+}"""
+
+PRG24_KEYGEN_OLD = """\
+DEFINE_KEYGEN_RNG_NEXT_U32(keygen_rng_next_u32_rijndael256_ref, keygen_rng_rijndael256_t, ctr256_t,
+                           rijndael256_ctrle_nocarry_nblocks_ref)"""
+PRG24_KEYGEN_NEW = """\
+EXPORT uint32_t keygen_rng_next_u32_rijndael256_ref(keygen_rng_ctx* rng) {
+  struct keygen_rng_rijndael256_t* const s = (struct keygen_rng_rijndael256_t*)rng;
+  if (s->off == sizeof(s->buf)) {
+    ctr256_t ctr = {};
+    ctr.v64[0] = s->next_block;
+    rijndael256_ctrle_nocarry_nblocks_ref(s->buf, s->rk, ctr.v64, KEYGEN_RNG_BUF_BLOCKS);
+    s->next_block += KEYGEN_RNG_BUF_BLOCKS;
+    s->off = 0;
+  }
+  if ((s->off & 31) == 24) {
+    s->off += 8;
+    if (s->off == sizeof(s->buf)) return keygen_rng_next_u32_rijndael256_ref(rng);
+  }
+  uint32_t out;
+  memcpy(&out, (const uint8_t*)s->buf + s->off, 4);
+  s->off += 4;
+  return out;
+}"""
+
+# H17: Algorithm 12 l.8 omits BAVC.Reconstruct = bot propagation (Alg.9 l.18 trailing-zero check)
+NOBAVCBOT_OLD = """\
+    VERIFY_OR_FAIL(bitvec_is_zero_nonct(ggm_sibling_path_zero_start, zero_values * par.lambda_bytes * 8),
+                   "sibling path cleanliness");"""
+NOBAVCBOT_NEW = (
+    "    /* REPRO H17: Alg.12 l.8 omits BAVC.Reconstruct = bot propagation (Alg.9 l.18) */\n"
+    "    (void)zero_values; (void)ggm_sibling_path_zero_start;"
+)
 
 DRIVER = r"""
 #include <stdio.h>
@@ -636,6 +826,56 @@ int main(int argc, char** argv) {
            sign_one_call, sign_salt_eq_first, sign_salt_ne_second);
     return 0;
   }
+  if (!strcmp(mode, "dumpkp")) {                /* H16: hex pk, sk and self-verify for deterministic seed */
+    for (size_t i = 0; i < sizeof pk; i++) printf("%02x", pk[i]);
+    printf(" ");
+    for (size_t i = 0; i < sizeof sk; i++) printf("%02x", sk[i]);
+    printf(" %d\n", sign_verify(sk));
+    return 0;
+  }
+  if (!strcmp(mode, "bavctail")) {              /* H17: flip 1 trailing zero bit of ggm_sibling_path */
+    int n = atoi(argv[3]), collected = 0, attempts = 0, orig_zero = 0, orig_ok = 0, flip_ok = 0;
+    extended_parameters_t par; compute_extended_parameters(&par, P);
+    const uint64_t path_off = par.lambda_bytes;
+    const uint64_t tail_byte_off = path_off + par.target_topen * par.lambda_bytes - 1;
+    const uint64_t hpiop_off = CRYPTO_BYTES - 4 - 2 * par.lambda_bytes;
+    const uint64_t ctr_off = CRYPTO_BYTES - 4;
+    FILE* f_orig = fopen(argv[4], "wb");
+    FILE* f_flip = fopen(argv[5], "wb");
+    if (!f_orig || !f_flip) return 3;
+    unsigned char* sm = malloc(CRYPTO_BYTES + sizeof msg);
+    unsigned char* m2 = malloc(CRYPTO_BYTES + sizeof msg);
+    uint8_t* pow_buf = aligned_alloc(32, ((par.vole_params.bytes_of_proofow_ctx() + 31) / 32) * 32);
+    uint8_t* delta0 = calloc(1, par.delta0_capacity);
+    uint32_t* leaves = malloc(par.tau * sizeof(uint32_t));
+    uint64_t et_bytes = ((estimate_topen_tmp_bytes(par.tau, par.kappa) + 31) / 32) * 32;
+    uint8_t* et_tmp = aligned_alloc(32, et_bytes);
+    unsigned long long smlen = 0, m2len = 0;
+    while (collected < n && attempts < n * 20) {
+      attempts++;
+      crypto_sign(sm, &smlen, msg, sizeof msg, sk);
+      const uint8_t* sig = sm + sizeof msg;
+      uint64_t ctr = 0; memcpy(&ctr, sig + ctr_off, 4);
+      memset(delta0, 0, par.delta0_capacity);
+      par.vole_params.proofow_init((proofow_ctx_t*)pow_buf, par.lambda, par.kappa, par.tau, par.proofow_w, sig + hpiop_off);
+      if (!par.vole_params.proofow_verify_w((proofow_ctx_t*)pow_buf, delta0, ctr)) return 6;
+      hidden_leaves_indexes2(par.kappa, par.tau, leaves, delta0);
+      uint64_t topen = estimate_topen(par.tau, par.kappa, par.target_topen, leaves, et_tmp);
+      if (topen >= par.target_topen) continue;
+      if (sig[tail_byte_off] == 0) orig_zero++;
+      if (crypto_sign_open(m2, &m2len, sm, smlen, pk) == 0) orig_ok++;
+      fwrite(sm, 1, CRYPTO_BYTES + sizeof msg, f_orig);
+      sm[sizeof msg + tail_byte_off] ^= 0x01;
+      if (crypto_sign_open(m2, &m2len, sm, smlen, pk) == 0) flip_ok++;
+      fwrite(sm, 1, CRYPTO_BYTES + sizeof msg, f_flip);
+      collected++;
+    }
+    fclose(f_orig); fclose(f_flip);
+    free(sm); free(m2); free(pow_buf); free(delta0); free(leaves); free(et_tmp);
+    printf("collected %d attempts %d orig_zero %d orig_accept %d flip_unmod_accept %d\n",
+           collected, attempts, orig_zero, orig_ok, flip_ok);
+    return 0;
+  }
   if (!strcmp(mode, "sigs")) {                  /* N honest signatures, raw (optional slice [lo, hi)) */
     int n = atoi(argv[3]), bad = 0;
     int lo = (argc >= 7) ? atoi(argv[5]) : 0;
@@ -745,8 +985,10 @@ def emit(result: dict, output: Path | None) -> None:
     print(encoded, end="")
 
 
-def build(gcc: str, work: Path, name: str, variants: bool = False, muxpad: bool = False) -> dict:
-    """Compile one reference set; optionally builds nogray/nozeroq/litgray/p0asc and muxpad variants."""
+def build(gcc: str, work: Path, name: str, variants: bool = False, muxpad: bool = False,
+          alpha_compact: bool = False, alpha_rowbyte: bool = False,
+          cat3_gap: bool = False, cat3_prg24: bool = False, nobavcbot: bool = False) -> dict:
+    """Compile one reference set plus requested isolated specification-literal variants."""
     src = work / name
     shutil.copytree(REF / name, src)
     (src / "driver.c").write_text(DRIVER)
@@ -758,11 +1000,14 @@ def build(gcc: str, work: Path, name: str, variants: bool = False, muxpad: bool 
         obj = src / (rel.replace("/", "_") + ".o")
         jobs.append([gcc, *flags, "-c", str(src / rel), "-o", str(obj)])
         common_objs.append(obj)
+    prng_obj = src / "src_sdith_prng.c.o"
     vole_obj = src / "src_vole_expansion.c.o"
     sig_obj = src / "src_sdith_signature.c.o"
+    jobs.append([gcc, *flags, "-c", str(src / "src/sdith_prng.c"), "-o", str(prng_obj)])
     jobs.append([gcc, *flags, "-c", str(src / "src/vole_expansion.c"), "-o", str(vole_obj)])
     jobs.append([gcc, *flags, "-c", str(src / "src/sdith_signature.c"), "-o", str(sig_obj)])
 
+    prng_text = (src / "src/sdith_prng.c").read_text()
     vole_text = (src / "src/vole_expansion.c").read_text()
     sig_text = (src / "src/sdith_signature.c").read_text()
 
@@ -833,22 +1078,116 @@ def build(gcc: str, work: Path, name: str, variants: bool = False, muxpad: bool 
         mp_sig_obj = src / "sdith_signature_muxpad.o"
         jobs.append([gcc, *flags, "-c", str(mp_sig), "-o", str(mp_sig_obj)])
 
+    if alpha_compact:
+        if sig_text.count(ALPHA_PROVER_OLD) != 1 or sig_text.count(ALPHA_VERIF_OLD) != 1:
+            raise RuntimeError("H14 alpha_compact anchors not unique in sdith_signature.c")
+        ac_txt = sig_text.replace(
+            '#include "vole_private.h"\n',
+            '#include "vole_private.h"\n' + ALPHA_COMPACT_HELPER, 1,
+        ).replace(
+            ALPHA_PROVER_OLD, "repro_seed_alpha_compact(&par, &hash_lines_ctx, cchk_res_v);", 1,
+        ).replace(
+            ALPHA_VERIF_OLD, "repro_seed_alpha_compact(&par, &verif_hash_lines_ctx, verif_cchk_res_v);", 1,
+        )
+        ac_sig = src / "src/sdith_signature_acompact.c"
+        ac_sig.write_text(ac_txt)
+        ac_sig_obj = src / "sdith_signature_acompact.o"
+        jobs.append([gcc, *flags, "-c", str(ac_sig), "-o", str(ac_sig_obj)])
+
+    if alpha_rowbyte:
+        if sig_text.count(ALPHA_PROVER_OLD) != 1 or sig_text.count(ALPHA_VERIF_OLD) != 1:
+            raise RuntimeError("H14 alpha_rowbyte anchors not unique in sdith_signature.c")
+        ar_txt = sig_text.replace(
+            '#include "vole_private.h"\n',
+            '#include "vole_private.h"\n' + ALPHA_ROWBYTE_HELPER, 1,
+        ).replace(
+            ALPHA_PROVER_OLD, "repro_seed_alpha_rowbyte(&par, &hash_lines_ctx, cchk_res_v);", 1,
+        ).replace(
+            ALPHA_VERIF_OLD, "repro_seed_alpha_rowbyte(&par, &verif_hash_lines_ctx, verif_cchk_res_v);", 1,
+        )
+        ar_sig = src / "src/sdith_signature_arowbyte.c"
+        ar_sig.write_text(ar_txt)
+        ar_sig_obj = src / "sdith_signature_arowbyte.o"
+        jobs.append([gcc, *flags, "-c", str(ar_sig), "-o", str(ar_sig_obj)])
+
+    if cat3_gap:
+        if (sig_text.count(CONTIG_PROVER_OLD) != 1 or sig_text.count(CONTIG_VERIF_OLD) != 1
+                or vole_text.count(M1452_OLD) != 1
+                or sig_text.count(PADBIT_PROVER_OLD) != 1 or sig_text.count(PADBIT_VERIF_OLD) != 1):
+            raise RuntimeError("H15 Cat-III gap anchors not unique")
+        cg_sig = src / "src/sdith_signature_contig1084.c"
+        cg_sig.write_text(sig_text.replace(CONTIG_PROVER_OLD, CONTIG_PROVER_NEW, 1)
+                          .replace(CONTIG_VERIF_OLD, CONTIG_VERIF_NEW, 1))
+        cg_sig_obj = src / "sdith_signature_contig1084.o"
+        jobs.append([gcc, *flags, "-c", str(cg_sig), "-o", str(cg_sig_obj)])
+
+        m_vole = src / "src/vole_expansion_m1452.c"
+        m_vole.write_text(vole_text.replace(M1452_OLD, M1452_NEW, 1))
+        m_vole_obj = src / "vole_expansion_m1452.o"
+        jobs.append([gcc, *flags, "-c", str(m_vole), "-o", str(m_vole_obj)])
+
+        pb_sig = src / "src/sdith_signature_padbit.c"
+        pb_sig.write_text(sig_text.replace(PADBIT_PROVER_OLD, PADBIT_PROVER_NEW, 1)
+                          .replace(PADBIT_VERIF_OLD, PADBIT_VERIF_NEW, 1))
+        pb_sig_obj = src / "sdith_signature_padbit.o"
+        jobs.append([gcc, *flags, "-c", str(pb_sig), "-o", str(pb_sig_obj)])
+
+    if cat3_prg24:
+        if prng_text.count(PRG24_VOLE_OLD) != 1 or prng_text.count(PRG24_KEYGEN_OLD) != 1:
+            raise RuntimeError("H16 Cat-III PRG 24-B anchors not unique in sdith_prng.c")
+        pv_prng = src / "src/sdith_prng_prg24vole.c"
+        pv_prng.write_text(prng_text.replace(PRG24_VOLE_OLD, PRG24_VOLE_NEW, 1))
+        pv_prng_obj = src / "sdith_prng_prg24vole.o"
+        jobs.append([gcc, *flags, "-c", str(pv_prng), "-o", str(pv_prng_obj)])
+
+        pk_prng = src / "src/sdith_prng_prg24kg.c"
+        pk_prng.write_text(prng_text.replace(PRG24_KEYGEN_OLD, PRG24_KEYGEN_NEW, 1))
+        pk_prng_obj = src / "sdith_prng_prg24kg.o"
+        jobs.append([gcc, *flags, "-c", str(pk_prng), "-o", str(pk_prng_obj)])
+
+    if nobavcbot:
+        if sig_text.count(NOBAVCBOT_OLD) != 1:
+            raise RuntimeError("H17 trailing-zero anchor not unique in sdith_signature.c")
+        nb_sig = src / "src/sdith_signature_nobavcbot.c"
+        nb_sig.write_text(sig_text.replace(NOBAVCBOT_OLD, NOBAVCBOT_NEW, 1))
+        nb_sig_obj = src / "sdith_signature_nobavcbot.o"
+        jobs.append([gcc, *flags, "-c", str(nb_sig), "-o", str(nb_sig_obj)])
+
     with ThreadPoolExecutor(max_workers=8) as ex:
         list(ex.map(run, jobs))
-    out = {"normal": work / f"drv_{name}"}
-    run([gcc, *map(str, common_objs), str(vole_obj), str(sig_obj), "-o", str(out["normal"]), "-lm"])
+
+    link_jobs = []
+    out: dict = {}
+
+    def _link(tag: str, p_o: Path, v_o: Path, s_o: Path) -> None:
+        exe = work / (f"drv_{name}" if tag == "normal" else f"drv_{name}_{tag}")
+        out[tag] = exe
+        link_jobs.append([gcc, *map(str, common_objs), str(p_o), str(v_o), str(s_o), "-o", str(exe), "-lm"])
+
+    _link("normal", prng_obj, vole_obj, sig_obj)
     if variants:
-        out["nogray"] = work / f"drv_{name}_nogray"
-        run([gcc, *map(str, common_objs), str(ng_obj), str(sig_obj), "-o", str(out["nogray"]), "-lm"])
-        out["nozeroq"] = work / f"drv_{name}_nozeroq"
-        run([gcc, *map(str, common_objs), str(nz_obj), str(sig_obj), "-o", str(out["nozeroq"]), "-lm"])
-        out["litgray"] = work / f"drv_{name}_litgray"
-        run([gcc, *map(str, common_objs), str(lg_vole_obj), str(lg_sig_obj), "-o", str(out["litgray"]), "-lm"])
-        out["p0asc"] = work / f"drv_{name}_p0asc"
-        run([gcc, *map(str, common_objs), str(vole_obj), str(p0_sig_obj), "-o", str(out["p0asc"]), "-lm"])
+        _link("nogray", prng_obj, ng_obj, sig_obj)
+        _link("nozeroq", prng_obj, nz_obj, sig_obj)
+        _link("litgray", prng_obj, lg_vole_obj, lg_sig_obj)
+        _link("p0asc", prng_obj, vole_obj, p0_sig_obj)
     if muxpad:
-        out["muxpad"] = work / f"drv_{name}_muxpad"
-        run([gcc, *map(str, common_objs), str(vole_obj), str(mp_sig_obj), "-o", str(out["muxpad"]), "-lm"])
+        _link("muxpad", prng_obj, vole_obj, mp_sig_obj)
+    if alpha_compact:
+        _link("alpha_compact", prng_obj, vole_obj, ac_sig_obj)
+    if alpha_rowbyte:
+        _link("alpha_rowbyte", prng_obj, vole_obj, ar_sig_obj)
+    if cat3_gap:
+        _link("contig1084", prng_obj, vole_obj, cg_sig_obj)
+        _link("m1452", prng_obj, m_vole_obj, sig_obj)
+        _link("padbit", prng_obj, vole_obj, pb_sig_obj)
+    if cat3_prg24:
+        _link("prg24_vole", pv_prng_obj, vole_obj, sig_obj)
+        _link("prg24_keygen", pk_prng_obj, vole_obj, sig_obj)
+    if nobavcbot:
+        _link("nobavcbot", prng_obj, vole_obj, nb_sig_obj)
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        list(ex.map(run, link_jobs))
     return out
 
 
@@ -928,7 +1267,7 @@ def main() -> int:
     result = {
         "candidate": "SDitH-5",
         "evidence": ("Interoperability, pseudocode correctness, and deterministic KAT keypair generation: "
-                     "thirteen places where the submitted reference code (and so its KATs) departs from "
+                     "seventeen places where the submitted reference code (and so its KATs) departs from "
                      "the literal v3.0 specification text, each tested against the cited specification page "
                      "(H1 Algorithm 1 witness encoding, H2 psi without phi_Gray, H3 ExpandH stream layout, "
                      "H4 ExpandEvaluationChallenge layout, H5 Algorithm 3 field order, H6 Algorithm 12 "
@@ -937,7 +1276,11 @@ def main() -> int:
                      "MSB-vs-LSB bit order, H10 Sec. 2.2/Algorithms 17-18 mux-tree incomplete-last-mux "
                      "leaf count across all three categories, H11 Sec. 3.2.6 opposite X^i vs X^(d-2-i) "
                      "powers in P0(X), H12 stale Sec. 4.1 prose parameters contradicting Tables 4/5, "
-                     "H13 Algorithm 2 KeyGen seed_sk/seed_pk sampling order vs. sdith_keygen); "
+                     "H13 Algorithm 2 KeyGen seed_sk/seed_pk sampling order vs. sdith_keygen, "
+                     "H14 alpha'_base (lambda+B) x (tau*kappa) vs. lambda-padded row width in Hash_lines, "
+                     "H15 Category III 4-slot VOLE byte-padding gap [1084..1087] / M width 1452 vs. 1456 / "
+                     "Delta_wit pad-bit rejection, H16 Algorithm 6 PRG Category III 24-B vs. 32-B block-size "
+                     "contradiction, H17 Algorithm 12 l.8 omitting BAVC.Reconstruct = bot propagation); "
                      "no forgery, key recovery or other security impact is shown."),
     }
     gcc = shutil.which("gcc", path="/usr/bin") or shutil.which("gcc")
@@ -956,8 +1299,14 @@ def main() -> int:
             source_sha[pattern] = digest
             files = sorted(PKG.glob(pattern))
             pinned_ok &= len(files) == 12 and all(sha(p) == digest for p in files)
+    for rel, digest in OPT_SOURCE_SHA256.items():
+        pattern = f"Optimized_Implementation/*/{rel}"
+        source_sha[pattern] = digest
+        files = sorted(PKG.glob(pattern))
+        pinned_ok &= len(files) == 12 and all(sha(p) == digest for p in files)
 
     anchors, pdf_pages = spec_pages(pdftotext)
+    full_pdf_pages = run([pdftotext, "-layout", str(SPEC), "-"]).stdout.split("\f")
     checks: dict = {"sources_and_spec_pinned": pinned_ok}
     meas: dict = {}
 
@@ -965,6 +1314,8 @@ def main() -> int:
     sig_c = (REF / "cat1_fast/src/sdith_signature.c").read_text()
     params_c = (REF / "cat1_fast/src/sdith_signature_parameters.c").read_text()
     prng_c = (REF / "cat1_fast/src/sdith_prng.c").read_text()
+    prng_priv_h = (REF / "cat1_fast/src/sdith_prng_private.h").read_text()
+    prng_avx2_c = (PKG / "Optimized_Implementation/cat1_fast/src/sdith_prng_avx2.c").read_text()
     ggm_c = (REF / "cat1_fast/src/ggm.c").read_text()
     rsd_c = (REF / "cat1_fast/src/rsd.c").read_text()
     vole_c = (REF / "cat1_fast/src/vole_expansion.c").read_text()
@@ -973,9 +1324,20 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="sdith-se3-") as tmp:
         work = Path(tmp)
-        with ThreadPoolExecutor(max_workers=len(H1_SETS)) as bex:
-            bfuts = {name: bex.submit(build, gcc, work, name, variants=(name == "cat1_fast"), muxpad=True)
-                     for name in H1_SETS}
+        with ThreadPoolExecutor(max_workers=len(BUILD_SETS)) as bex:
+            bfuts = {
+                name: bex.submit(
+                    build, gcc, work, name,
+                    variants=(name == "cat1_fast"),
+                    muxpad=(name in H1_SETS),
+                    alpha_compact=(name in H14_COMPACT_SETS),
+                    alpha_rowbyte=(name in H14_ROWBYTE_SETS),
+                    cat3_gap=(name in H15_SETS),
+                    cat3_prg24=(name == "cat3_fast"),
+                    nobavcbot=(name == "cat1_fast"),
+                )
+                for name in BUILD_SETS
+            }
             exes = {name: fut.result() for name, fut in bfuts.items()}
 
         # Kick off independent C subprocess batches concurrently across cores
@@ -1021,6 +1383,58 @@ def main() -> int:
                                              str(h11_sigf)], timeout=300)
             h13_futs = [pool.submit(run, [str(exes[name]["normal"]), "seedorder", str(seed)], timeout=300)
                         for name in H13_SETS for seed in H13_SEEDS]
+
+            # H14 signing batches (parallelized across cores)
+            h14_orig_sf = {sname: work / f"h14_orig_{sname}.sigs" for sname in H14_COMPACT_SETS}
+            h14_comp_sf = {sname: work / f"h14_comp_{sname}.sigs" for sname in H14_COMPACT_SETS}
+            h14_rb_sf = {sname: work / f"h14_rb_{sname}.sigs" for sname in H14_ROWBYTE_SETS}
+            h14_orig_sign = {sname: pool.submit(run, [str(exes[sname]["normal"]), "signfile", str(H14_SEED),
+                                                      str(H14_SIGS), str(h14_orig_sf[sname])], timeout=300)
+                             for sname in H14_COMPACT_SETS}
+            h14_comp_sign = {sname: pool.submit(run, [str(exes[sname]["alpha_compact"]), "signfile", str(H14_SEED),
+                                                      str(H14_SIGS), str(h14_comp_sf[sname])], timeout=300)
+                             for sname in H14_COMPACT_SETS}
+            h14_rb_sign = {sname: pool.submit(run, [str(exes[sname]["alpha_rowbyte"]), "signfile", str(H14_SEED),
+                                                    str(H14_SIGS), str(h14_rb_sf[sname])], timeout=300)
+                           for sname in H14_ROWBYTE_SETS}
+
+            # H15 signing batches (cat3_fast and cat3_short)
+            h15_orig_sf = {sname: work / f"h15_orig_{sname}.sigs" for sname in H15_SETS}
+            h15_cg_sf = {sname: work / f"h15_cg_{sname}.sigs" for sname in H15_SETS}
+            h15_m_sf = {sname: work / f"h15_m_{sname}.sigs" for sname in H15_SETS}
+            h15_pb_sf = {sname: work / f"h15_pb_{sname}.sigs" for sname in H15_SETS}
+            h15_orig_sign = {sname: pool.submit(run, [str(exes[sname]["normal"]), "signfile", str(H15_SEED),
+                                                      str(H15_SIGS), str(h15_orig_sf[sname])], timeout=300)
+                             for sname in H15_SETS}
+            h15_cg_sign = {sname: pool.submit(run, [str(exes[sname]["contig1084"]), "signfile", str(H15_SEED),
+                                                    str(H15_SIGS), str(h15_cg_sf[sname])], timeout=300)
+                           for sname in H15_SETS}
+            h15_m_sign = {sname: pool.submit(run, [str(exes[sname]["m1452"]), "signfile", str(H15_SEED),
+                                                   str(H15_SIGS), str(h15_m_sf[sname])], timeout=300)
+                          for sname in H15_SETS}
+            h15_pb_sign = {sname: pool.submit(run, [str(exes[sname]["padbit"]), "signfile", str(H15_SEED),
+                                                    str(H15_SIGS), str(h15_pb_sf[sname])], timeout=300)
+                           for sname in H15_SETS}
+
+            # H16 signing + keygen batches (cat3_fast)
+            h16_orig_sf = work / "h16_orig_cat3_fast.sigs"
+            h16_pv_sf = work / "h16_pv_cat3_fast.sigs"
+            h16_orig_sign = pool.submit(run, [str(exes["cat3_fast"]["normal"]), "signfile", str(H16_SEED),
+                                              str(H16_SIGS), str(h16_orig_sf)], timeout=300)
+            h16_pv_sign = pool.submit(run, [str(exes["cat3_fast"]["prg24_vole"]), "signfile", str(H16_SEED),
+                                            str(H16_SIGS), str(h16_pv_sf)], timeout=300)
+            h16_kg_orig = [pool.submit(run, [str(exes["cat3_fast"]["normal"]), "dumpkp", str(s)], timeout=120)
+                           for s in H16_KEY_SEEDS]
+            h16_kg_ctrl = [pool.submit(run, [str(exes["cat3_fast"]["normal"]), "dumpkp", str(s)], timeout=120)
+                           for s in H16_KEY_SEEDS]
+            h16_kg_24 = [pool.submit(run, [str(exes["cat3_fast"]["prg24_keygen"]), "dumpkp", str(s)], timeout=120)
+                         for s in H16_KEY_SEEDS]
+
+            # H17 trailing sibling-path zero-bit flip batch (cat1_fast)
+            h17_orig_sf = work / "h17_orig.sigs"
+            h17_flip_sf = work / "h17_flip.sigs"
+            h17_tail_fut = pool.submit(run, [str(exes["cat1_fast"]["normal"]), "bavctail", str(H17_SEED),
+                                             str(H17_SIGS), str(h17_orig_sf), str(h17_flip_sf)], timeout=300)
 
             # ---------------- H1: Algorithm 1 witness encoding vs. mux convention
             h1 = {"control_accept": 0, "code_reencode_identical": 0, "alg1_differs": 0, "alg1_accept": 0}
@@ -1248,6 +1662,30 @@ def main() -> int:
                     om_a, _ = omitted_and_leaked_leaves(a8sibs or [], leaves_sorted, total_leaves)
                     sweep_max_omitted = max(sweep_max_omitted, om_a)
 
+            short_tau, short_kap, short_topen = 11, 11, 109
+            short_total_leaves = short_tau * (1 << short_kap)
+            short_valid = short_code_ok = short_alg8_dropped = short_max_omitted = 0
+            for trial in range(H7_SWEEP):
+                digest = hashlib.shake_128(trial.to_bytes(8, "little")).digest(32)
+                istar = [bits_of(digest, e * short_kap, short_kap) for e in range(short_tau)]
+                if all(v == 0 for v in istar):
+                    continue
+                leaves_sorted = sorted(short_total_leaves + istar[e] * short_tau + e for e in range(short_tau))
+                csibs = code_bavc_siblings(leaves_sorted)
+                if len(csibs) > short_topen:
+                    continue
+                short_valid += 1
+                a8sibs = alg8_literal_siblings(leaves_sorted, short_topen)
+                if a8sibs == csibs:
+                    short_code_ok += 1
+                else:
+                    om_c, lk_c = omitted_and_leaked_leaves(csibs, leaves_sorted, short_total_leaves)
+                    if om_c == 0 and lk_c == 0:
+                        short_code_ok += 1
+                    short_alg8_dropped += 1
+                    om_a, _ = omitted_and_leaked_leaves(a8sibs or [], leaves_sorted, short_total_leaves)
+                    short_max_omitted = max(short_max_omitted, om_a)
+
             checks["H7_bavc_queue_and_padding_guards_fail"] = (
                 anchors["H7_alg8_title"] and anchors["H7_alg8_l7_8"] and anchors["H7_alg8_l17"]
                 and anchors["H7_alg9_title"] and anchors["H7_alg9_l7_8"] and anchors["H7_alg9_l12"]
@@ -1256,7 +1694,9 @@ def main() -> int:
                 and sig_code_cov_ok == nsig and sig_pad_code_ok == nsig
                 and sig_alg9_pad_guard_ok == 0 and sig_alg9_nodes_ok == 0
                 and sweep_valid > 4000 and sweep_code_ok == sweep_valid
-                and sweep_alg8_dropped > 100 and sweep_max_omitted == 1024)
+                and sweep_alg8_dropped > 100 and sweep_max_omitted == 1024
+                and short_valid > 4000 and short_code_ok == short_valid
+                and short_alg8_dropped > 500 and short_max_omitted == 14336)
             meas["H7"] = {"spec_displayed_pages": [23, 24], "spec_pdf_pages": [25, 26],
                           "spec_text": ("Alg.8/9 l.7-8 test |queue| >= 2 after Dequeue() without climb-to-root; "
                                         "Alg.8 l.17 pads path to T_open*lambda bits while Alg.9 l.12 guards "
@@ -1274,7 +1714,12 @@ def main() -> int:
                           "challenge_sweep_code_full_coverage": sweep_code_ok,
                           "challenge_sweep_alg8_dropped_siblings": sweep_alg8_dropped,
                           "challenge_sweep_alg8_dropped_pct": round(100.0 * sweep_alg8_dropped / sweep_valid, 2),
-                          "challenge_sweep_alg8_max_omitted_leaves": sweep_max_omitted}
+                          "challenge_sweep_alg8_max_omitted_leaves": sweep_max_omitted,
+                          "cat1_short_sweep_valid_topen": short_valid,
+                          "cat1_short_sweep_code_full_coverage": short_code_ok,
+                          "cat1_short_sweep_alg8_dropped_siblings": short_alg8_dropped,
+                          "cat1_short_sweep_alg8_dropped_pct": round(100.0 * short_alg8_dropped / short_valid, 2),
+                          "cat1_short_sweep_alg8_max_omitted_leaves": short_max_omitted}
 
             # ---------------- H8: hidden-leaf commitment serialization order
             quicksort_src = (
@@ -1603,6 +2048,272 @@ def main() -> int:
                            "sign_control_single_2lambda_randombytes_call": h13["sign_one_call"],
                            "sign_control_salt_equals_entropy_first_half": h13["sign_salt_eq_first"],
                            "sign_control_salt_differs_from_entropy_second_half": h13["sign_salt_ne_second"]}
+
+            # ---------------- H14: alpha'_base (lambda+B) x (tau*kappa) vs. lambda-padded row width in Hash_lines
+            h14_src = (
+                "memset(v + par.kappa * par.tau * par.Lslice, 0, (par.lambda - par.kappa * par.tau) * par.Lslice);" in sig_c
+                and "memset(q + par.kappa * par.tau * par.Lslice, 0, (par.lambda - par.kappa * par.tau) * par.Lslice);" in sig_c
+                and ALPHA_PROVER_OLD in sig_c and ALPHA_VERIF_OLD in sig_c
+                and "vole_params->matrix_f2_times_vector_flambda(lambda, cchk_nrows, cchk_ncols, chk_v," in vole_c
+            )
+            h14_table = {}
+            for pname, cp_e in code_params.items():
+                lam_p, tau_p, kap_p = cp_e["lambda"], cp_e["tau"], cp_e["kappa"]
+                rows_p = lam_p + 16
+                tk = tau_p * kap_p
+                h14_table[pname.lower()] = {
+                    "lambda": lam_p, "rows": rows_p, "tau_kappa_bits": tk,
+                    "compact_bytes": (rows_p * tk + 7) // 8,
+                    "row_byte_padded_bytes": rows_p * ((tk + 7) // 8),
+                    "code_lambda_padded_bytes": rows_p * (lam_p // 8),
+                    "row_byte_lt_lambda_bytes": ((tk + 7) // 8) < (lam_p // 8),
+                }
+            h14_orig_self = {s: kv(h14_orig_sign[s].result().stdout)["self_accept"] for s in H14_COMPACT_SETS}
+            h14_comp_self = {s: kv(h14_comp_sign[s].result().stdout)["self_accept"] for s in H14_COMPACT_SETS}
+            h14_rb_self = {s: kv(h14_rb_sign[s].result().stdout)["self_accept"] for s in H14_ROWBYTE_SETS}
+            h14_cv_futs = {}
+            for s in H14_COMPACT_SETS:
+                h14_cv_futs[(s, "o2c")] = pool.submit(run, [str(exes[s]["alpha_compact"]), "verifyfile",
+                                                            str(H14_SEED), str(H14_SIGS), str(h14_orig_sf[s])], timeout=300)
+                h14_cv_futs[(s, "c2o")] = pool.submit(run, [str(exes[s]["normal"]), "verifyfile",
+                                                            str(H14_SEED), str(H14_SIGS), str(h14_comp_sf[s])], timeout=300)
+            for s in H14_ROWBYTE_SETS:
+                h14_cv_futs[(s, "o2r")] = pool.submit(run, [str(exes[s]["alpha_rowbyte"]), "verifyfile",
+                                                            str(H14_SEED), str(H14_SIGS), str(h14_orig_sf[s])], timeout=300)
+                h14_cv_futs[(s, "r2o")] = pool.submit(run, [str(exes[s]["normal"]), "verifyfile",
+                                                            str(H14_SEED), str(H14_SIGS), str(h14_rb_sf[s])], timeout=300)
+            h14_compact_res = {
+                s: {
+                    "orig_to_orig": h14_orig_self[s],
+                    "compact_to_compact": h14_comp_self[s],
+                    "orig_to_compact": kv(h14_cv_futs[(s, "o2c")].result().stdout)["accept"],
+                    "compact_to_orig": kv(h14_cv_futs[(s, "c2o")].result().stdout)["accept"],
+                }
+                for s in H14_COMPACT_SETS
+            }
+            h14_rowbyte_res = {
+                s: {
+                    "orig_to_orig": h14_orig_self[s],
+                    "rowbyte_to_rowbyte": h14_rb_self[s],
+                    "orig_to_rowbyte": kv(h14_cv_futs[(s, "o2r")].result().stdout)["accept"],
+                    "rowbyte_to_orig": kv(h14_cv_futs[(s, "r2o")].result().stdout)["accept"],
+                }
+                for s in H14_ROWBYTE_SETS
+            }
+            checks["H14_alpha_base_hash_lines_padding_mismatch"] = (
+                anchors["H14_alg10_l13"] and anchors["H14_alg10_l17"]
+                and anchors["H14_alg10_l19"] and anchors["H14_alg10_l24"]
+                and anchors["H14_alg12_l17"] and anchors["H14_alg12_l20_21"]
+                and anchors["H14_alg12_l21_type"] and anchors["H14_alg12_l26"]
+                and h14_src
+                and all(v["compact_bytes"] < v["code_lambda_padded_bytes"] for v in h14_table.values())
+                and sorted(k for k, v in h14_table.items() if v["row_byte_lt_lambda_bytes"])
+                == ["cat1_fast_cipherpow", "cat3_fast_cipherpow"]
+                and all(v["orig_to_orig"] == H14_SIGS and v["compact_to_compact"] == H14_SIGS
+                        and v["orig_to_compact"] == 0 and v["compact_to_orig"] == 0
+                        for v in h14_compact_res.values())
+                and all(h14_rowbyte_res[s]["rowbyte_to_rowbyte"] == H14_SIGS
+                        and h14_rowbyte_res[s]["orig_to_rowbyte"] == 0
+                        and h14_rowbyte_res[s]["rowbyte_to_orig"] == 0
+                        for s in ("cat1_fast_cipherpow", "cat3_fast_cipherpow"))
+                and h14_rowbyte_res["cat1_fast"]["orig_to_rowbyte"] == H14_SIGS
+                and h14_rowbyte_res["cat1_fast"]["rowbyte_to_orig"] == H14_SIGS)
+            meas["H14"] = {"spec_displayed_pages": [28, 30], "spec_pdf_pages": [30, 32],
+                           "spec_text": ("Alg.10 l.13,17,19,24 and Alg.12 l.17,20-21,26 type alpha'_base in "
+                                         "F_2^{(lambda+B) x (tau*kappa)} and apply psi only to wit and rnd "
+                                         "without specifying how Hash_lines serializes or pads alpha'_base; "
+                                         "sdith_signature.c / vole_expansion.c zero-pad every row to lambda bits "
+                                         "(2304 / 4992 / 8704 B)"),
+                           "all_12_sets_sizes": h14_table,
+                           "compact_interop": h14_compact_res,
+                           "rowbyte_interop_and_cat1_fast_control": h14_rowbyte_res}
+
+            # ---------------- H15: Category III witness/VOLE 4-slot byte-padding gap [1084..1087]
+            h15_src = (
+                "res->L = (res->real_L + 7) & UINT64_C(-8);" in sig_c
+                and "const uint64_t num_inputs_padded = (par.num_inputs_pairs + 7) & UINT64_C(-8);" in sig_c
+                and "const uint64_t num_inputs_padded_v = (par.num_inputs_pairs + 7) & UINT64_C(-8);" in sig_c
+                and PADBIT_VERIF_OLD in sig_c
+                and "return L - vole_consistency_check_matrix_nrows(vole_params);" in vole_c
+            )
+            h15_orig_self = {s: kv(h15_orig_sign[s].result().stdout)["self_accept"] for s in H15_SETS}
+            h15_cg_self = {s: kv(h15_cg_sign[s].result().stdout)["self_accept"] for s in H15_SETS}
+            h15_m_self = {s: kv(h15_m_sign[s].result().stdout)["self_accept"] for s in H15_SETS}
+            h15_pb_self = {s: kv(h15_pb_sign[s].result().stdout)["self_accept"] for s in H15_SETS}
+            h15_cv = {}
+            for s in H15_SETS:
+                h15_cv[(s, "o2cg")] = pool.submit(run, [str(exes[s]["contig1084"]), "verifyfile",
+                                                        str(H15_SEED), str(H15_SIGS), str(h15_orig_sf[s])], timeout=300)
+                h15_cv[(s, "cg2o")] = pool.submit(run, [str(exes[s]["normal"]), "verifyfile",
+                                                        str(H15_SEED), str(H15_SIGS), str(h15_cg_sf[s])], timeout=300)
+                h15_cv[(s, "o2m")] = pool.submit(run, [str(exes[s]["m1452"]), "verifyfile",
+                                                       str(H15_SEED), str(H15_SIGS), str(h15_orig_sf[s])], timeout=300)
+                h15_cv[(s, "m2o")] = pool.submit(run, [str(exes[s]["normal"]), "verifyfile",
+                                                       str(H15_SEED), str(H15_SIGS), str(h15_m_sf[s])], timeout=300)
+                h15_cv[(s, "pb2o")] = pool.submit(run, [str(exes[s]["normal"]), "verifyfile",
+                                                        str(H15_SEED), str(H15_SIGS), str(h15_pb_sf[s])], timeout=300)
+                h15_cv[(s, "o2pb")] = pool.submit(run, [str(exes[s]["padbit"]), "verifyfile",
+                                                        str(H15_SEED), str(H15_SIGS), str(h15_orig_sf[s])], timeout=300)
+            h15_res = {
+                s: {
+                    "orig_to_orig": h15_orig_self[s],
+                    "contig1084": {
+                        "contig_to_contig": h15_cg_self[s],
+                        "orig_to_contig": kv(h15_cv[(s, "o2cg")].result().stdout)["accept"],
+                        "contig_to_orig": kv(h15_cv[(s, "cg2o")].result().stdout)["accept"],
+                    },
+                    "m1452": {
+                        "m1452_to_m1452": h15_m_self[s],
+                        "orig_to_m1452": kv(h15_cv[(s, "o2m")].result().stdout)["accept"],
+                        "m1452_to_orig": kv(h15_cv[(s, "m2o")].result().stdout)["accept"],
+                    },
+                    "nonzero_delta_wit_padbit": {
+                        "spec_verifier_accept": h15_pb_self[s],
+                        "unmodified_c_verifier_accept": kv(h15_cv[(s, "pb2o")].result().stdout)["accept"],
+                        "honest_zero_pad_control_spec_accept": kv(h15_cv[(s, "o2pb")].result().stdout)["accept"],
+                    },
+                }
+                for s in H15_SETS
+            }
+            checks["H15_cat3_witness_vole_4slot_padding_gap"] = (
+                anchors["H15_alg2_wit"] and anchors["H15_sec42_wit"]
+                and anchors["H15_alg10_m"] and anchors["H15_alg10_l18"]
+                and anchors["H15_alg12_m"] and anchors["H15_alg12_m_type"]
+                and anchors["H15_alg12_l22"] and h15_src
+                and all(
+                    v["orig_to_orig"] == H15_SIGS
+                    and v["contig1084"]["contig_to_contig"] == H15_SIGS
+                    and v["contig1084"]["orig_to_contig"] == 0
+                    and v["contig1084"]["contig_to_orig"] == 0
+                    and v["m1452"]["m1452_to_m1452"] == H15_SIGS
+                    and v["m1452"]["orig_to_m1452"] == 0
+                    and v["m1452"]["m1452_to_orig"] == 0
+                    and v["nonzero_delta_wit_padbit"]["spec_verifier_accept"] == H15_SIGS
+                    and v["nonzero_delta_wit_padbit"]["unmodified_c_verifier_accept"] == 0
+                    and v["nonzero_delta_wit_padbit"]["honest_zero_pad_control_spec_accept"] == H15_SIGS
+                    for v in h15_res.values()
+                ))
+            meas["H15"] = {"spec_displayed_pages": [12, 28, 30, 40], "spec_pdf_pages": [14, 30, 32, 42],
+                           "spec_text": ("Alg.2 l.3 defines |wit|_2 = 73*12 = 876 bits on Cat III vs. Sec. 4.2 "
+                                         "ceil_8(876) = 880 bits; Alg.10/12 place r_rnd contiguously at slot 1084, "
+                                         "draw M with 1452 cols, and omit verifier checks on bits 4..7 of Delta_wit[109], "
+                                         "whereas code pads to 880 (gap [1084..1087]), sets M to 1456 cols, and rejects "
+                                         "nonzero Delta_wit pad bits"),
+                           "cat3_dimensions": {
+                               "raw_wit_bits": 876, "padded_wit_bits": 880,
+                               "cchk_bits": 208, "gap_slots": [1084, 1085, 1086, 1087],
+                               "spec_r_rnd_start": 1084, "code_r_rnd_start": 1088,
+                               "spec_real_L": 1660, "code_L": 1664,
+                               "spec_M_ncols": 1452, "code_M_ncols": 1456,
+                           },
+                           "runtime": h15_res}
+
+            # ---------------- H16: Algorithm 6 (PRG) Category III block-size contradiction
+            block_bitsize_pages = [i + 1 for i, p in enumerate(full_pdf_pages) if "block-bitsize" in p]
+            ctx_bitsize_pages = [i + 1 for i, p in enumerate(full_pdf_pages) if "ctx-bitsize" in p]
+            h16_src = (
+                "rijndael256_ctrle_nocarry_nblocks_ref(out, extseed, ctr.v64, out_bytes >> 5);" in prng_c
+                and "rijndael256_ctrle_nocarry_nblocks_avx2(out, extseed, &ctr, out_bytes >> 5);" in prng_avx2_c
+                and "r->blocks_per_row = ((row_bit_size + 255) >> 8);" in prng_c
+                and "struct keygen_rng_rijndael256_t" in prng_priv_h
+                and PRG24_KEYGEN_OLD in prng_c
+            )
+            h16_o_self = kv(h16_orig_sign.result().stdout)["self_accept"]
+            h16_pv_self = kv(h16_pv_sign.result().stdout)["self_accept"]
+            h16_o2pv = pool.submit(run, [str(exes["cat3_fast"]["prg24_vole"]), "verifyfile",
+                                         str(H16_SEED), str(H16_SIGS), str(h16_orig_sf)], timeout=300)
+            h16_pv2o = pool.submit(run, [str(exes["cat3_fast"]["normal"]), "verifyfile",
+                                         str(H16_SEED), str(H16_SIGS), str(h16_pv_sf)], timeout=300)
+            h16_o2pv_acc = kv(h16_o2pv.result().stdout)["accept"]
+            h16_pv2o_acc = kv(h16_pv2o.result().stdout)["accept"]
+
+            kg_pk_match = kg_sk_match = kg_ctrl_match = kg_24_sv_ok = 0
+            for fo, fc, f24 in zip(h16_kg_orig, h16_kg_ctrl, h16_kg_24):
+                pko, sko, svo = fo.result().stdout.split()
+                pkc, skc, _ = fc.result().stdout.split()
+                pk24, sk24, sv24 = f24.result().stdout.split()
+                if pko == pkc and sko == skc and int(svo) == 1:
+                    kg_ctrl_match += 1
+                if pko == pk24:
+                    kg_pk_match += 1
+                if sko == sk24:
+                    kg_sk_match += 1
+                if int(sv24) == 1:
+                    kg_24_sv_ok += 1
+
+            n16k = len(H16_KEY_SEEDS)
+            checks["H16_alg6_prg_cat3_block_size_contradiction"] = (
+                anchors["H16_sec321_ctx"] and anchors["H16_alg6_l1"] and anchors["H16_alg6_l5"]
+                and block_bitsize_pages == [19] and ctx_bitsize_pages == [17]
+                and h16_src
+                and h16_o_self == H16_SIGS and h16_pv_self == H16_SIGS
+                and h16_o2pv_acc == 0 and h16_pv2o_acc == 0
+                and kg_ctrl_match == n16k and kg_24_sv_ok == n16k
+                and kg_pk_match == 0 and kg_sk_match == 0)
+            meas["H16"] = {"spec_displayed_pages": [15, 17], "spec_pdf_pages": [17, 19],
+                           "spec_text": ("Alg.6 l.1 references undefined n_{block-bitsize} (instead of Sec.3.2.1 "
+                                         "n_{ctx-bitsize} = 256) and l.5 parses n_blocks * (lambda/8) = 24 B/block "
+                                         "on Category III instead of 32 B/block"),
+                           "pdf_pages_with_block_bitsize": block_bitsize_pages,
+                           "pdf_pages_with_ctx_bitsize": ctx_bitsize_pages,
+                           "set": "cat3_fast",
+                           "vole_prg_24B_interop": {
+                               "signatures": H16_SIGS,
+                               "orig_to_orig": h16_o_self,
+                               "prg24_to_prg24": h16_pv_self,
+                               "orig_to_prg24": h16_o2pv_acc,
+                               "prg24_to_orig": h16_pv2o_acc,
+                           },
+                           "expand_witness_24B_keygen": {
+                               "keys": n16k,
+                               "orig_deterministic_control_match": kg_ctrl_match,
+                               "prg24_self_sign_verify_ok": kg_24_sv_ok,
+                               "pk_match_orig_vs_prg24": kg_pk_match,
+                               "sk_match_orig_vs_prg24": kg_sk_match,
+                           }}
+
+            # ---------------- H17: Algorithm 12 l.8 omits BAVC.Reconstruct = bot propagation
+            # Split into (a) static spec/source check of missing bot propagation in Alg. 12 l.8
+            # and (b) separate C runtime control removing trailing-path zero validation.
+            h17_src = (
+                'VERIFY_OR_FAIL(topen <= par.target_topen, "invalid proof of work: topen");' in sig_c
+                and NOBAVCBOT_OLD in sig_c
+            )
+            h17_r = kv(h17_tail_fut.result().stdout)
+            h17_nb_orig = kv(run([str(exes["cat1_fast"]["nobavcbot"]), "verifyfile",
+                                  str(H17_SEED), str(H17_SIGS), str(h17_orig_sf)], timeout=300).stdout)["accept"]
+            h17_nb_flip = kv(run([str(exes["cat1_fast"]["nobavcbot"]), "verifyfile",
+                                  str(H17_SEED), str(H17_SIGS), str(h17_flip_sf)], timeout=300).stdout)["accept"]
+            checks["H17_spec_alg12_l8_omits_bavc_reconstruct_bot_propagation"] = (
+                anchors["H17_alg4_l4_6"] and anchors["H17_alg4_bot"]
+                and anchors["H17_alg9_l15"] and anchors["H17_alg9_l17_18"]
+                and anchors["H17_alg12_l5_8"] and h17_src)
+            checks["H17_runtime_control_omitted_trailing_zero_validation_accepts_mutated_path"] = (
+                h17_r["collected"] == H17_SIGS and h17_r["orig_zero"] == H17_SIGS
+                and h17_r["orig_accept"] == H17_SIGS and h17_r["flip_unmod_accept"] == 0
+                and h17_nb_orig == H17_SIGS and h17_nb_flip == H17_SIGS)
+            meas["H17"] = {"spec_displayed_pages": [14, 24, 30], "spec_pdf_pages": [16, 26, 32],
+                           "spec_text": ("Alg.9 l.15 & l.18 return bot on oversized opening or nonzero trailing "
+                                         "sibling-path padding, and Alg.4 l.6-7 reject when Delta = bot, but Alg.12 "
+                                         "l.8 never checks or propagates BAVC.Reconstruct = bot; submitted C checks "
+                                         "both topen (sdith_signature.c:638) and trailing zeros (line 646)"),
+                           "static_spec_and_source_check": {
+                               "alg12_l8_omits_bot_propagation": anchors["H17_alg12_l5_8"],
+                               "submitted_c_enforces_topen_and_trailing_zeros": h17_src,
+                           },
+                           "runtime_trailing_zero_validation_control": {
+                               "note": ("Illustrates the effect of omitting C's trailing-zero validation check "
+                                        "at sdith_signature.c:646-647; does not establish how a literal "
+                                        "Algorithm 12 implementation handles a returned bot."),
+                               "set": "cat1_fast",
+                               "signatures_with_topen_lt_target": h17_r["collected"],
+                               "signing_attempts": h17_r["attempts"],
+                               "trailing_byte_initially_zero": h17_r["orig_zero"],
+                               "unmodified_c_accepts_honest": h17_r["orig_accept"],
+                               "unmodified_c_accepts_1bit_flipped_tail": h17_r["flip_unmod_accept"],
+                               "removed_trailing_zero_check_accepts_honest": h17_nb_orig,
+                               "removed_trailing_zero_check_accepts_1bit_flipped_tail": h17_nb_flip,
+                           }}
         finally:
             pool.shutdown(wait=True)
 

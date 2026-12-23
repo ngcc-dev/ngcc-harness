@@ -1,58 +1,117 @@
-# SDitH-6 — Informational: Cipher-grinding pseudocode contradicts its own remark and the code
+# SDitH-6 — Low: Cipher-grinding pseudocode omits prefixes 5 and 6, uses Enc* on Category III, and contradicts its remark and the code
 
-Severity: Informational
+Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: Specification of the six cipher-grinding (cipherpow) parameter sets; the hash-grinding sets and the submitted code are consistent
+Affected: Specification of the six cipher-grinding (cipherpow) parameter sets; the hash-grinding sets and the submitted code are internally consistent
 Discovery: Moderate
-Exploitation: Specification inconsistency only; both readings need at least 2^lambda cipher calls, so no reduction in forgery work and no interoperability consequence was shown
+Exploitation: Literal-specification interoperability failure across all six cipherpow parameter sets: omitting undocumented XOF prefixes 5 and/or 6 fails 0/8 bidirectionally across all 9 combinations on cat1/cat3/cat5_fast_cipherpow, and implementing Section 3.2.1 `Enc*` (96-byte XOF, bit 191, 0^64-padded 192-bit keys/plaintexts, 48-byte `LSB_192(c0) || LSB_192(c1)`) on Category III fails 0/8 bidirectionally on cat3_fast_cipherpow and cat3_short_cipherpow; both line 1 and the remark/code require at least 2^lambda cipher calls, so no forgery or key-recovery consequence follows
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
-Date: 2026-11-15
+Date: 2026-12-23
 
-## Inconsistency
+## Divergences
 
-In the cipher variant of ExpandEvaluationChallenge (physical p.21, printed
-p.19), line 1 is `xof <- XOF.Init(h_piop, ctr)` and line 2 reads `p0, p1, k0,
-k1` from it, so the cipher keys depend on the counter. The remark on physical
-p.22 (printed p.20) says that lines 1-4 and the key schedule do not depend on
-the counter. The code follows the remark: the cipher initialisation absorbs a
-prefix byte and `h_piop` only and runs the key schedule once
-(`sdith_prng.c:323-347` (`SDitH/submission/submission_package/Reference_Implementation/cat1_short_cipherpow/src/sdith_prng.c#L323`)), and each counter then
-costs two cipher calls and tests `w_pow − 1` bits.
+In the cipher-based variant of `ExpandEvaluationChallenge` (§3.2.2, printed
+p.19 / physical p.21; remark on printed p.20 / physical p.22), the v3.0
+specification departs from the submitted C implementation across all six
+`cipherpow` parameter sets in four distinct ways:
 
-The parameters satisfy `tau kappa + w_pow − log2 d = lambda` exactly in all
-twelve sets (leaving zero grinding margin), and only
-`w_pow − 1` bits are tested, so a forger needs `2^(lambda−1)` counter values.
-Under either reading each counter value costs two cipher calls, so a forger
-needs `2^lambda` cipher calls; the literal line 1 adds one XOF call and two key
-schedules per counter value. The inconsistency therefore does not reduce the
-forgery work. It does leave the unit in which a future proof would count the
-grinding undetermined.
-
-Further text defects: line 2 calls `GetBytes(4 lambda)`, but only `GetByte()`
-is defined, and the code draws `4 lambda` bits at Categories 1 and 5 but 128
-bytes at Category 3, where the pseudocode implies 96; `Extract_(w_pow−1)` is
-used with one index although only a two-index form is defined.
+1. **Line 1 counter-dependence versus physical p.22 remark (forgery work
+   preserved).** Line 1 prints `xof <- XOF.Init(h_piop, ctr)` and line 2 reads
+   `p0, p1, k0, k1` from it, making the cipher keys depend on the counter. The
+   remark on physical p.22 (printed p.20) states that *"Lines 1–4 and the key
+   schedule of the encryption call can be factorized, as they do not depend on
+   the counter."* The submitted code follows the remark:
+   `proofow_init_cipher_cat{1,3,5}_{ref,avx}`
+   (`sdith_prng.c:323-347,400-424,479-503` (`SDitH/submission/submission_package/Reference_Implementation/cat1_short_cipherpow/src/sdith_prng.c#L323`),
+   `sdith_prng_avx2.c:149-347` (`SDitH/submission/submission_package/Optimized_Implementation/cat1_short_cipherpow/src/sdith_prng_avx2.c#L149`))
+   absorbs a prefix byte and `h_piop` alone (no `ctr`) and runs the key
+   schedule once, after which each counter runs two cipher calls and tests
+   `w_pow - 1` bits. Because `tau * kappa + w_pow - log2(d) = lambda` holds
+   exactly in all twelve sets, a forger needs `2^(lambda - 1)` counter values,
+   and under either reading each counter value costs two cipher calls, so both
+   readings require `2^lambda` cipher calls (literal line 1 adds
+   `2^(lambda - 1)` XOF calls and `2^lambda` key schedules). No forgery-work
+   reduction follows, though the unit of grinding work in a future proof is
+   left undetermined. Line 2 also calls `GetBytes(4 * lambda)` although only
+   `GetByte()` is defined (and `4 * lambda` bits, not bytes, are meant at
+   Categories I and V), and line 10 calls one-index `Extract_{w_pow - 1}`
+   although only two-index `Extract_{m -> n}` is defined.
+2. **Undocumented domain prefixes `5` and `6` across all six `cipherpow` sets.**
+   §3.2.2 writes `XOF.Init(h_piop, ctr)` at line 1 and
+   `XOF.Init(h_piop, ctr, c0, c1)` at line 11 with no prefix bytes, and §3.2.3
+   (printed p.21 / physical p.23) defines only four one-byte prefixes
+   (`Hash_bavc = 1`, `Hash_aux = 2`, `Hash_lines = 3`, `Hash_piop = 4`:
+   *"where the prefixes 1, 2, 3 and 4 are encoded on one byte"*). Neither
+   prefix `5` nor prefix `6` appears anywhere in the specification. By
+   contrast, all 24 `Reference_Implementation` and `Optimized_Implementation`
+   directories define `PROOFOW_H0_PREFIX = 5` and `PROOFOW_H1_PREFIX = 6`
+   (`sdith_signature.c:11-12` (`SDitH/submission/submission_package/Reference_Implementation/cat1_short_cipherpow/src/sdith_signature.c#L11`))
+   and unconditionally prepend byte `5` to the first XOF and byte `6` to the
+   second XOF in `sdith_prng.c` and `sdith_prng_avx2.c`. In live isolated
+   builds across `cat1_fast_cipherpow`, `cat3_fast_cipherpow`, and
+   `cat5_fast_cipherpow`, omitting both prefixes, omitting only prefix `5`, or
+   omitting only prefix `6` yields `orig->orig = 8/8`, `orig->spec = 0/8`,
+   `spec->orig = 0/8`, and `spec->spec = 8/8` across all 9 combinations.
+3. **Category III full 256-bit Rijndael versus §3.2.1 `Enc*`.** Lines 8–9 call
+   `Enc*(key = k0', ptx = p0')` and `Enc*(key = k1', ptx = p1')`, where §3.2.1
+   (printed p.15 / physical p.17) explicitly defines
+   `Enc*(key, ptx) := LSB_192(Rijndael-256-256((key || 0^64), (ptx || 0^64)))`
+   for Category III (`lambda = 192`), with key, plaintext, and ciphertext sizes
+   all equal to `lambda = 192` bits. Following §3.2.1 and §3.2.2 therefore
+   draws `4 * 192 / 8 = 96` bytes from the first XOF, sets bit `191` of each
+   192-bit plaintext to `1`, zero-pads both 192-bit keys and plaintexts with
+   `0^64` for Rijndael-256, and hashes `48` bytes
+   `LSB_192(c0) || LSB_192(c1)` into the second XOF. By contrast,
+   `proofow_*_cipher_cat3_{ref,avx}`
+   (`sdith_prng.c:479-550` (`SDitH/submission/submission_package/Reference_Implementation/cat3_fast_cipherpow/src/sdith_prng.c#L479`),
+   `sdith_prng_avx2.c:285-347` (`SDitH/submission/submission_package/Optimized_Implementation/cat3_fast_cipherpow/src/sdith_prng_avx2.c#L285`))
+   reuses the Category V 256-bit path verbatim (differing only in the 48-byte
+   `h_piop`): it draws `128` bytes (`4 * 256` bits), sets bit `255` (`v64[3]`
+   bit `63`) to `1`, schedules full 256-bit keys on full 256-bit plaintexts,
+   and hashes all `64` bytes `c0 || c1` into the second XOF. In live isolated
+   builds (keeping prefixes `5` and `6` intact so only `Enc*` versus 256-bit
+   differs), both `cat3_fast_cipherpow` and `cat3_short_cipherpow` yield
+   `orig->orig = 8/8`, `orig->spec = 0/8`, `spec->orig = 0/8`, and
+   `spec->spec = 8/8`.
+4. **Inverted physical p.22 skip remark.** Directly after the factorization
+   sentence, physical p.22 (printed p.20) states: *"Moreover, Lines 11–12 can
+   be omitted when `v_pow` is the all-zero bitstring."* This condition is
+   inverted: `v_pow == 0` is the accepting condition in which Lines 11–12 must
+   run to derive `{i*[e]}_{e<tau}`, whereas Lines 11–12 are omitted when
+   `v_pow != 0` (as implemented by `((c0 ^ c1) & mask_w) == 0` in
+   `proofow_grind_w_cipher_cat*_ref` and `!= 0` early return in
+   `proofow_verify_w_cipher_cat*_ref`).
 
 ## Evidence
 
-The reproducer checks each quoted line on its page of the pinned
-specification, the code facts in all 24 parameter-set directories, and the
-accounting from the submitted parameter table (cross-checked against
-specification Tables 4 and 5). Control: for the six hash-grinding sets the
-pseudocode and code agree, at `2^lambda` XOF calls.
+The reproducer pins `SDitH-spec.pdf`, all 24 copies of `sdith_prng.c`,
+`sdith_prng_private.h`, `sdith_signature.c`, `sdith_signature_parameters.c`,
+and `vole_parameters.c`, and all 12 Optimized copies of `sdith_prng_avx2.c`;
+verifies every specification quote on its cited physical PDF page with
+`pdftotext`; checks the Category I/III/V reference and AVX2 code facts and
+grinding accounting against specification Tables 4 and 5; and compiles
+unmodified reference C builds plus isolated spec-literal builds in a temporary
+directory to PASS-gate all 9 prefix-omission combinations and both Category III
+`Enc*` interoperability witnesses. Control: for the six hash-grinding sets, the
+pseudocode and code agree on using no prefix byte, including the counter in the
+XOF input, and requiring `2^lambda` XOF calls (the separate challenge
+bit-packing divergence in `ExpandEvaluationChallenge` is tracked in
+[SDitH-5](/nist/reports/SDitH-5.html) item 4).
 
 ## Classification and limits
 
-Informational / Confirmed / Design: a specification inconsistency with no
-demonstrated cost or interoperability consequence. An earlier version of this
-report compared `2^(lambda−1)` XOF calls with `2^lambda` cipher calls and
-called the difference one bit; in like units both readings need at least
-`2^lambda` cipher calls. SDitH has no EUF-CMA proof yet (physical p.46). Whether signatures from a signer written
-from the literal line 1 would verify against the code was not tested. Gate
-costs were not compared. [SDitH-5](/nist/reports/SDitH-5.html) records five other
-specification/code differences.
+Low / Confirmed / Design (upgraded from Informational on 2026-12-23):
+specification/code divergences with empirically demonstrated bidirectional
+interoperability failures across all six `cipherpow` parameter sets (prefixes
+`5` and `6` across Categories I, III, and V, plus `Enc*` versus full 256-bit
+Rijndael on Category III). No forgery or key-recovery consequence is shown: an
+earlier version of this report compared `2^(lambda - 1)` XOF calls with
+`2^lambda` cipher calls and called the difference one bit, whereas in like
+units both readings require at least `2^lambda` cipher calls. SDitH has no
+formal EUF-CMA proof yet (physical p.46), and gate costs are not compared.
+[SDitH-5](/nist/reports/SDitH-5.html) records seventeen further specification/code differences.
 
 ## Reproduction
 

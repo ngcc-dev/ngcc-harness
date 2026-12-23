@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""SQIsign-18: Section 4.5 verification algorithms as printed reject 100% of honest signatures.
+"""SQIsign-18: Section 4.5 HD errata and three-caller DimTwoKaniIsogeny / c_2 inconsistency break literal-spec Verify and block a single-site E4 fix.
 
 Independently verifies four printed errata in Section 4.5 of the Round-3
 specification (Algorithms 4.118, 4.119, 4.131, and 4.128, reached from
-Algorithm 3.24 line 12 DimTwoKaniIsogeny) against the pinned specification
-PDF and submitted C implementation:
+Algorithm 3.24 line 12 DimTwoKaniIsogeny, with E1-E3 also reaching KeyGen
+and Sign through shared DimTwoKaniIsogeny) and the cross-protocol three-caller
+DimTwoKaniIsogeny / c_2 factor-ordering inconsistency across KeyGen
+(Algorithm 4.150 + Appendix A.1.2 Eq. 28), Sign (Algorithm 3.21 line 12), and
+Verify (Algorithm 3.24 line 12) relative to Algorithm 3.20 against the pinned
+specification PDF and submitted C implementation:
 
 - E1 (Alg. 4.118 CoSymElem, physical p. 73): in all six cases, the i-scaled
   translation matrix puts t2 = i*(x^2 + z^2) on the diagonal and n2 = i*2xz
@@ -19,24 +23,45 @@ PDF and submitted C implementation:
   cf. Alg. 4.132 line 23).
 - E4 (Alg. 4.128 Dim2StructToECCurves, lines 8-9, physical p. 78, coupled
   with Alg. 3.24 line 12, physical p. 24): E1 is built from (a' : b') and
-  hashed as E'_com, whereas the C code (splitting.c:35-39, verify.c:160-163)
+  hashed as E'_com, whereas the C code (splitting.c:35-39, verify.c:163)
   maps (a' : c') to E1 = E_com.
+- Three-caller DimTwoKaniIsogeny / c_2 inconsistency (Alg. 4.150 lines 2-7, 13
+  on physical p. 91 + Appendix A.1.2 Eq. 28 on p. 124, and Alg. 3.21 line 12
+  on p. 23, vs Alg. 3.24 line 12 on p. 24, Alg. 3.20 on p. 22, and Alg. 4.128
+  lines 8-9 on p. 78): Alg. 4.150 scales Q_0 by c_2 = nu_1 * (1 - nu_2 * 2^(f-2))
+  mod 2^f with un-conjugated theta = beta_2 * conj(beta_1) / N, which lands E_I
+  on (a':b'), whereas Alg. 3.21 and Alg. 3.24 omit c_2, landing E_chl and E'_com
+  on (a':c') and E_aux on (a':b'). Moreover Alg. 3.21 line 12 binds (E_aux, E_chl)
+  reversed relative to Alg. 3.20's E_3-first contract and C (sign.c:107-118).
+  Under printed Alg. 4.128 (E1 = (a':b'), E2 = (a':c')), Alg. 4.150 and Alg. 3.21
+  agree and only Alg. 3.24 (Verify) fails (E4). Switching Alg. 4.128 alone to
+  C's splitting.c order (E1 = (a':c'), E2 = (a':b')) — the naive single-site E4
+  fix — fixes Alg. 3.24 but creates a hybrid configuration in which literal
+  Alg. 4.150 (with c_2, reading E1) and literal Alg. 3.21 line 12 both fail
+  100% of runs; conversely, changing only Alg. 3.24 line 12 to read E2 would
+  still leave both c_2-omitting callers contradicting Alg. 3.20's E_3-first
+  specification.
 
 What the script does, on unmodified pinned sources (all builds inside
 tempfile.TemporaryDirectory()):
 
-1. Pins SQIsign-spec.pdf and checks exact pdftotext anchors for all four
-   errata and Algorithm 3.24 / 4.132.
-2. Pins gluing.c, splitting.c, and verify.c (and checks byte-identity across
-   the broadwell and arm64 trees).
+1. Pins SQIsign-spec.pdf and checks exact pdftotext anchors for E1-E4,
+   Alg. 3.21, Alg. 3.24, Alg. 4.128, Alg. 4.132, Alg. 4.150, and Eq. (28).
+2. Pins gluing.c, splitting.c, verify.c, dim2id2iso.c, qlapoty.c, and sign.c
+   (and checks byte-identity across the broadwell and arm64 trees).
 3. Runs an independent curve-geometry check of Alg. 4.118 on E0: y^2 = x^3 + x
    over F_{431^2} across all 24 ordered 4-torsion bases (6 cases x 4 bases).
 4. Builds unmodified and spec-literal-switched reference libraries for all
-   three parameter sets (p324_3, p500_27, p664_17), generates honest KAT
-   signatures from the official NIST KAT seeds in SQIsign/kat/<param>.tsv
-   (checking pk and sm SHA-256 digests against the manifest), and confirms:
-   - unmodified C and switched-off control accept 100% of honest signatures;
-   - enabling E1, E2, E3, E4 individually or all four combined rejects 100%.
+   three parameter sets (p324_3, p500_27, p664_17) and confirms:
+   - E1-E4 verifier switches (16/8/4 KAT signatures): unmodified C and
+     switched-off control accept 100%, while E1, E2, E3, E4 individually or
+     all four combined reject 100%;
+   - Hybrid single-site E4 KeyGen/Sign switches (8/4/2 KAT seeds) under C's
+     splitting.c (E1 = (a':c'), E2 = (a':b')): literal Alg. 4.150 (with c_2,
+     un-conjugated theta, reading E1) gets 0/8, 0/4, 0/2 pk KAT match and
+     orig-verify pass (vs 8/8, 4/4, 2/2 without c_2 reading E1, and 8/8, 4/4,
+     2/2 with c_2 reading E2), and literal Alg. 3.21 line 12 (swapped E_aux,
+     E_chl) gets 0/8, 0/4, 0/2 sm KAT match and orig-verify pass.
 
 Exit status: 0 PASS, 1 FAIL, 77 SKIP (missing C compiler, make, or pdftotext).
 """
@@ -70,12 +95,21 @@ PINNED = {
     "hd/ref/lvlx/gluing.c": "4e33062d338ed81073aaeb110326e45becc81f1499fd116480639c51cc99b2a5",
     "hd/ref/lvlx/splitting.c": "6e56d1345e01dde28b5c24e186331419902724cdadac00fa28218885fccd838e",
     "verification/ref/lvlx/verify.c": "b1f3f7ea681cd1ed25d122bcb753a215bef147c4e8756edc0da0e2c55423a665",
+    "id2iso/ref/lvlx/dim2id2iso.c": "094a5446ecbcc684e2dc9bcd66430c7aa70cef2113851f3fdb18424c860673ee",
+    "quaternion/ref/lvlx/qlapoty.c": "fe7480c0554de6dcdf2e9a844de8f5df7258d842867faa2245934a2ad9151c95",
+    "signature/ref/lvlx/sign.c": "bd85afe08014ce00bd2f839257735eb9c302bd2271044b644b06588474a21dd8",
 }
 
 TRIALS_BY_LEVEL = {
     "p324_3": 16,
     "p500_27": 8,
     "p664_17": 4,
+}
+
+SIGN_TRIALS_BY_LEVEL = {
+    "p324_3": 8,
+    "p500_27": 4,
+    "p664_17": 2,
 }
 
 
@@ -117,12 +151,16 @@ def norm_ws(text: str) -> str:
 
 
 def check_spec_text() -> dict[str, bool]:
+    p23 = norm_ws(pdftext_page(23))
     p24 = norm_ws(pdftext_page(24))
     p73 = norm_ws(pdftext_page(73))
     p74 = norm_ws(pdftext_page(74))
     p78 = norm_ws(pdftext_page(78))
     p80 = norm_ws(pdftext_page(80))
     p81 = norm_ws(pdftext_page(81))
+    p90 = norm_ws(pdftext_page(90))
+    p91 = norm_ws(pdftext_page(91))
+    p124 = norm_ws(pdftext_page(124))
 
     # E1: Alg 4.118 defines t2 <- i*s2, n2 <- i*m2 in all 6 cases and places t2 on diagonal
     e1_defs = len(re.findall(r"s2←x2\+z2;m2←x[PQ]·z[PQ];m2←m2\+m2;t2←i·s2;n2←i·m2", p73))
@@ -131,7 +169,7 @@ def check_spec_text() -> dict[str, bool]:
     e1_mats_bot_pos = p73.count("n2-t2")
     e1_mats_bot_neg = p73.count("-n2t2")
 
-    # E2: Alg 4.119 lines 14-21 use G^2 (printed as M2,0 <- M0,0 * G20,0 + M0,2 * G21,0, etc.)
+    # E2: Alg 4.119 lines 14-21 use G^2
     e2_lines = [
         "14:M2,0←M0,0·G20,0+M0,2·G21,0",
         "15:M2,1←M0,1·G20,0+M0,3·G21,0",
@@ -174,6 +212,25 @@ def check_spec_text() -> dict[str, bool]:
             and "12:Ecom,E,,valid←DimTwoKaniIsogeny(" in p24
             and "13:chl←HASHλ(pk,Ecom,msg)" in p24
         ),
+        "spec_alg_4_150_applies_eq28_c2_and_unconjugated_theta_reading_E1": (
+            "Algorithm4.149IdealToIsogenyNormEquation" in p90
+            and "19:θ←Mul(β2,Conjugate(β1))/N" in p90
+            and "Algorithm4.150IdealToIsogeny" in p91
+            and "2:d2←2f-2-d1" in p91
+            and "3:ν1←ModularInverse(d1,2f)" in p91
+            and "4:ν2←ModularInverse(d2,2f)" in p91
+            and "5:c2←ν1·(1-ν2·2f-2)mod2f" in p91
+            and "7:(T1,2,T2,2,)←ActOnBasis(B0,Mθ·" in p91
+            and "13:EI,,(UI,VI,WI),←DimTwoKaniIsogeny(E0,(P0,Q0),E0,(T1,2,T2,2),f-2,(U1,V1,W1),false)" in p91
+            and "A.1.2.Thegluing(2,2)-isogeny" in p124
+            and "T2:=(Q1,[ν1(1-ν22e)]φ2◦φ1(Q1)),(28)" in p124
+        ),
+        "spec_alg_3_21_omits_c2_and_binds_Eaux_before_Echl": (
+            "Algorithm3.21HDResponse" in p23
+            and "9:qinv←ModularInverse(qrsp,2e+2)" in p23
+            and "12:Eaux,Echl,[Baux,Bchl]," in p23
+            and "←DimTwoKaniIsogeny(Ecom,(Pcom,Qcom),Eaux" in p23
+        ),
     }
 
 
@@ -181,6 +238,9 @@ def check_c_sources(texts: dict[str, str]) -> dict[str, bool]:
     gluing = texts["hd/ref/lvlx/gluing.c"]
     splitting = texts["hd/ref/lvlx/splitting.c"]
     verify = texts["verification/ref/lvlx/verify.c"]
+    dim2id2iso = texts["id2iso/ref/lvlx/dim2id2iso.c"]
+    qlapoty = texts["quaternion/ref/lvlx/qlapoty.c"]
+    sign = texts["signature/ref/lvlx/sign.c"]
 
     i_row3 = gluing.index("    // Compute the third row")
     i_realign = gluing.index("    // scalar realignement:")
@@ -205,7 +265,17 @@ def check_c_sources(texts: dict[str, str]) -> dict[str, bool]:
             and "fp2_copy(&res->P1.x, &P->x);\n    fp2_copy(&res->P1.z, &P->z);" in splitting
             and "ec_copy_curve(E_com, &codomain.E1);" in verify
         ),
-        "additional_implementations_share_hd_and_verify_sources": all(
+        "c_dim2id2iso_and_qlapoty_conjugate_theta_omit_c2_swap_legs_and_read_E2": (
+            "quat_alg_conj(theta, theta);" in qlapoty
+            and "theta_copy_bases_to_kernel(&ker, &basis_temp, &BASIS_EVEN);" in dim2id2iso
+            and "theta_chain_compute_and_eval_E2(" in dim2id2iso
+            and "ec_copy_curve(codomain, &theta_codomain.E2);" in dim2id2iso
+        ),
+        "c_sign_maps_codomain_E2_to_Eaux_and_E1_to_Echl": (
+            "ec_copy_curve(&codomain->E1, &codomain_product.E2);" in sign
+            and "ec_copy_curve(&codomain->E2, &codomain_product.E1);" in sign
+        ),
+        "additional_implementations_share_all_pinned_sources": all(
             (PACKAGE / "Additional_Implementations" / tree / "src" / rel).read_bytes()
             == (SOURCE / rel).read_bytes()
             for tree in ("broadwell", "arm64")
@@ -373,13 +443,21 @@ def e1_geometry_check() -> tuple[dict[str, bool], dict]:
 
 
 def patch_spec_literal_tree(src_copy: Path) -> None:
-    """Insert a thread-safe per-library bitmask switch (bits 0..3 = E1..E4) on a temp copy."""
+    """Insert a per-library bitmask switch on a temporary copy:
+    bits 0..3: E1..E4 in Verify (gluing.c, verify.c)
+    bit 4 (16): Alg. 4.150 literal mode (un-conjugated theta, (B0, [nu1, c2] theta(B0)), read E1=(a':c'))
+    bit 5 (32): Alg. 4.150 without c2 control (un-conjugated theta, (B0, [nu1, nu1] theta(B0)), read E1=(a':c'))
+    bit 6 (64): Alg. 4.150 with c2 reading E2=(a':b') control (matches printed Alg. 4.128 line 8)
+    bit 7 (128): Alg. 3.21 line 12 literal output binding (E_aux=E1, E_chl=E2, swapped vs sign.c:107-118)
+    """
     gluing = src_copy / "src/hd/ref/lvlx/gluing.c"
     verify = src_copy / "src/verification/ref/lvlx/verify.c"
+    dim2id2iso = src_copy / "src/id2iso/ref/lvlx/dim2id2iso.c"
+    sign = src_copy / "src/signature/ref/lvlx/sign.c"
 
     decl = (
-        "__attribute__((visibility(\"default\"))) int sqspec_errata_mask = 0;\n"
-        "__attribute__((visibility(\"default\"))) void sqspec_set_mask(int m) { sqspec_errata_mask = m; }\n"
+        '__attribute__((visibility("default"))) int sqspec_errata_mask = 0;\n'
+        '__attribute__((visibility("default"))) void sqspec_set_mask(int m) { sqspec_errata_mask = m; }\n'
     )
     ext = "extern int sqspec_errata_mask;\n"
 
@@ -445,6 +523,152 @@ def patch_spec_literal_tree(src_copy: Path) -> None:
     assert vs.count(old_e4) == 1
     verify.write_text(vs.replace(old_e4, new_e4, 1), encoding="utf-8")
 
+    ds = ext + dim2id2iso.read_text(encoding="utf-8")
+    old_d_ker = """        quat_alg_elem_scalar_mul(&apply_to_basis, &d1_inv, &theta);
+
+        ec_copy_basis(&basis_temp, &BASIS_EVEN);
+        id2iso_endomorphism_application_even_basis(&basis_temp, &CURVE_E0, &apply_to_basis, TORSION_EVEN_POWER, false);
+        assert(test_point_order_twof(&basis_temp.P, &CURVE_E0, TORSION_EVEN_POWER));
+        assert(test_point_order_twof(&basis_temp.Q, &CURVE_E0, TORSION_EVEN_POWER));
+
+        // Both are normalized to avoid extra scalar mults
+        // B2 = E0_basis
+        // basis_temp = norm(I1) * basis_temp
+
+        theta_copy_bases_to_kernel(&ker, &basis_temp, &BASIS_EVEN);"""
+    new_d_ker = """        if (sqspec_errata_mask & (16 | 32 | 64)) {
+            /* Spec Alg. 4.150 lines 2-7, 13: undo qlapoty.c:825 conj to get spec Alg. 4.149 theta */
+            quat_alg_conj(&theta, &theta);
+            ibz_t d2, nu2, c2, two_used, tmp_c2, content, tmp;
+            ibz_vec_4_t coeffs;
+            ibz_mat_2x2_t mat;
+            ibz_init(&d2); ibz_init(&nu2); ibz_init(&c2); ibz_init(&two_used); ibz_init(&tmp_c2);
+            ibz_init(&content); ibz_init(&tmp);
+            ibz_vec_4_init(&coeffs); ibz_mat_2x2_init(&mat);
+            ibz_mul_2exp(&two_used, &ibz_const_one, used_torsion);
+            ibz_sub(&d2, &two_used, d1);
+            ibz_invmod(&nu2, &d2, &two_e);
+            ibz_mul(&tmp_c2, &nu2, &two_used);
+            ibz_sub(&c2, &ibz_const_one, &tmp_c2);
+            ibz_mul(&c2, &c2, &d1_inv);
+            ibz_mod(&c2, &c2, &two_e);
+
+            quat_alg_make_primitive(&coeffs, &content, &theta, &MAXORD_O0);
+            for (int ii = 0; ii < 4; ii++) ibz_mod(&coeffs.v[ii], &coeffs.v[ii], &two_e);
+            ibz_mod(&content, &content, &two_e);
+            ibz_set(&mat.m[0][0], 0, 0); ibz_set(&mat.m[0][1], 0, 0);
+            ibz_set(&mat.m[1][0], 0, 0); ibz_set(&mat.m[1][1], 0, 0);
+            for (int ii = 0; ii < 2; ii++) {
+                ibz_add(&mat.m[ii][ii], &mat.m[ii][ii], &coeffs.v[0]);
+                for (int jj = 0; jj < 2; jj++) {
+                    ibz_mul(&tmp, &CURVE_WITH_ENDOMORPHISMS.action_gen2.m[ii][jj], &coeffs.v[1]);
+                    ibz_add(&mat.m[ii][jj], &mat.m[ii][jj], &tmp);
+                    ibz_mul(&tmp, &CURVE_WITH_ENDOMORPHISMS.action_gen3.m[ii][jj], &coeffs.v[2]);
+                    ibz_add(&mat.m[ii][jj], &mat.m[ii][jj], &tmp);
+                    ibz_mul(&tmp, &CURVE_WITH_ENDOMORPHISMS.action_gen4.m[ii][jj], &coeffs.v[3]);
+                    ibz_add(&mat.m[ii][jj], &mat.m[ii][jj], &tmp);
+                    ibz_mul(&mat.m[ii][jj], &mat.m[ii][jj], &content);
+                    ibz_mod(&mat.m[ii][jj], &mat.m[ii][jj], &two_e);
+                }
+            }
+            const ibz_t *col1_s = (sqspec_errata_mask & 32) ? &d1_inv : &c2;
+            for (int ii = 0; ii < 2; ii++) {
+                ibz_mul(&mat.m[ii][0], &mat.m[ii][0], &d1_inv);
+                ibz_mod(&mat.m[ii][0], &mat.m[ii][0], &two_e);
+                ibz_mul(&mat.m[ii][1], &mat.m[ii][1], col1_s);
+                ibz_mod(&mat.m[ii][1], &mat.m[ii][1], &two_e);
+            }
+            ec_copy_basis(&basis_temp, &BASIS_EVEN);
+            id2iso_matrix_application_even_basis(&basis_temp, &CURVE_E0, &mat, TORSION_EVEN_POWER, false);
+            theta_copy_bases_to_kernel(&ker, &BASIS_EVEN, &basis_temp);
+        } else {
+            quat_alg_elem_scalar_mul(&apply_to_basis, &d1_inv, &theta);
+
+            ec_copy_basis(&basis_temp, &BASIS_EVEN);
+            id2iso_endomorphism_application_even_basis(&basis_temp, &CURVE_E0, &apply_to_basis, TORSION_EVEN_POWER, false);
+            assert(test_point_order_twof(&basis_temp.P, &CURVE_E0, TORSION_EVEN_POWER));
+            assert(test_point_order_twof(&basis_temp.Q, &CURVE_E0, TORSION_EVEN_POWER));
+
+            theta_copy_bases_to_kernel(&ker, &basis_temp, &BASIS_EVEN);
+        }"""
+    assert ds.count(old_d_ker) == 1
+    ds = ds.replace(old_d_ker, new_d_ker, 1)
+
+    old_d_eval = """        ret = theta_chain_compute_and_eval_E2(
+            used_torsion, &E0E0, &ker, &theta_codomain, push, sizeof(push) / sizeof(*push));
+        if (!ret) {
+            debug_print("id2iso HD chain failed\\n");
+            return ret;
+        }
+
+        // Because we fixed our theta structure, It is always E2
+        ec_copy_point(&basis->P, &push[0].P2);
+        ec_copy_point(&basis->Q, &push[1].P2);
+        ec_copy_point(&basis->PmQ, &push[2].P2);
+        ec_copy_curve(codomain, &theta_codomain.E2);"""
+    new_d_eval = """        if (sqspec_errata_mask & (16 | 32)) {
+            ret = theta_chain_compute_and_eval_E1(
+                used_torsion, &E0E0, &ker, &theta_codomain, push, sizeof(push) / sizeof(*push));
+            if (!ret) return ret;
+            ec_copy_point(&basis->P, &push[0].P1);
+            ec_copy_point(&basis->Q, &push[1].P1);
+            ec_copy_point(&basis->PmQ, &push[2].P1);
+            ec_copy_curve(codomain, &theta_codomain.E1);
+        } else {
+            ret = theta_chain_compute_and_eval_E2(
+                used_torsion, &E0E0, &ker, &theta_codomain, push, sizeof(push) / sizeof(*push));
+            if (!ret) {
+                debug_print("id2iso HD chain failed\\n");
+                return ret;
+            }
+            ec_copy_point(&basis->P, &push[0].P2);
+            ec_copy_point(&basis->Q, &push[1].P2);
+            ec_copy_point(&basis->PmQ, &push[2].P2);
+            ec_copy_curve(codomain, &theta_codomain.E2);
+        }"""
+    assert ds.count(old_d_eval) == 1
+    ds = ds.replace(old_d_eval, new_d_eval, 1)
+    dim2id2iso.write_text(ds, encoding="utf-8")
+
+    ss = ext + sign.read_text(encoding="utf-8")
+    old_s = """    // Set the auxiliary curve
+    ec_copy_curve(&codomain->E1, &codomain_product.E2);
+
+    // Set the codomain curve from the dim 2 isogeny
+    // it should always be the first curve
+    ec_copy_curve(&codomain->E2, &codomain_product.E1);
+
+    // Set the evaluated basis pointsdim2_isogeny_chall
+    ec_copy_point(&codomain->B1.P, &Tev1->P2);
+    ec_copy_point(&codomain->B1.Q, &Tev2->P2);
+    ec_copy_point(&codomain->B1.PmQ, &Tev1m2->P2);
+
+    ec_copy_point(&codomain->B2.P, &Tev1->P1);
+    ec_copy_point(&codomain->B2.Q, &Tev2->P1);
+    ec_copy_point(&codomain->B2.PmQ, &Tev1m2->P1);"""
+    new_s = """    if (sqspec_errata_mask & 128) {
+        /* Literal Alg. 3.21 line 12: E_aux, E_chl, [B_aux, B_chl] <- DimTwoKaniIsogeny(...) */
+        ec_copy_curve(&codomain->E1, &codomain_product.E1);
+        ec_copy_curve(&codomain->E2, &codomain_product.E2);
+        ec_copy_point(&codomain->B1.P, &Tev1->P1);
+        ec_copy_point(&codomain->B1.Q, &Tev2->P1);
+        ec_copy_point(&codomain->B1.PmQ, &Tev1m2->P1);
+        ec_copy_point(&codomain->B2.P, &Tev1->P2);
+        ec_copy_point(&codomain->B2.Q, &Tev2->P2);
+        ec_copy_point(&codomain->B2.PmQ, &Tev1m2->P2);
+    } else {
+        ec_copy_curve(&codomain->E1, &codomain_product.E2);
+        ec_copy_curve(&codomain->E2, &codomain_product.E1);
+        ec_copy_point(&codomain->B1.P, &Tev1->P2);
+        ec_copy_point(&codomain->B1.Q, &Tev2->P2);
+        ec_copy_point(&codomain->B1.PmQ, &Tev1m2->P2);
+        ec_copy_point(&codomain->B2.P, &Tev1->P1);
+        ec_copy_point(&codomain->B2.Q, &Tev2->P1);
+        ec_copy_point(&codomain->B2.PmQ, &Tev1m2->P1);
+    }"""
+    assert ss.count(old_s) == 1
+    sign.write_text(ss.replace(old_s, new_s, 1), encoding="utf-8")
+
 
 def get_compile_cmd(parameter: str) -> list[str]:
     dry = subprocess.run(
@@ -501,6 +725,7 @@ def load_kat_manifest(parameter: str, limit: int) -> list[dict]:
 
 def run_level(parameter: str, so_orig: Path, so_pat: Path) -> tuple[dict[str, bool], dict]:
     n = TRIALS_BY_LEVEL[parameter]
+    ns = SIGN_TRIALS_BY_LEVEL[parameter]
     entries = load_kat_manifest(parameter, n)
     lib_orig = load_lib(so_orig, has_switch=False)
     lib_pat = load_lib(so_pat, has_switch=True)
@@ -546,6 +771,53 @@ def run_level(parameter: str, so_orig: Path, so_pat: Path) -> tuple[dict[str, bo
             if lib_pat.nist_sig_open(out, ctypes.byref(outlen), buf(sm_bytes), len(sm_bytes), buf(pk_bytes)) == 0:
                 mode_accepts[name] += 1
 
+    # Three-caller KeyGen/Sign switches under C splitting.c (E1=(a':c'), E2=(a':b'))
+    sign_modes = {
+        "alg4150_with_c2_read_E1": 16,
+        "alg4150_no_c2_read_E1_control": 32,
+        "alg4150_with_c2_read_E2_control": 64,
+        "alg321_line12_swapped_Eaux_Echl": 128,
+    }
+    sign_results: dict[str, dict[str, int]] = {}
+    for name, mask in sign_modes.items():
+        lib_pat.sqspec_set_mask(mask)
+        kp_ok = pk_kat = sign_ok = sm_kat = orig_ver = 0
+        for entry in entries[:ns]:
+            assert lib_pat.nist_sig_seed(buf(entry["seed"])) == 0
+            pk, sk = buf(pk_len), buf(sk_len)
+            if lib_pat.nist_sig_keypair(pk, sk) != 0:
+                continue
+            kp_ok += 1
+            pk_bytes = bytes(pk)
+            if hashlib.sha256(pk_bytes).hexdigest() == entry["pk_sha256"]:
+                pk_kat += 1
+            msg = entry["msg"]
+            sm = buf(sig_len + len(msg))
+            smlen = ctypes.c_uint64()
+            if lib_pat.nist_sig_sign(sm, ctypes.byref(smlen), buf(msg), len(msg), sk) != 0:
+                continue
+            sign_ok += 1
+            sm_bytes = bytes(sm[: smlen.value])
+            if hashlib.sha256(sm_bytes).hexdigest() == entry["sm_sha256"]:
+                sm_kat += 1
+            out = buf(len(sm_bytes))
+            outlen = ctypes.c_uint64()
+            if lib_orig.nist_sig_open(out, ctypes.byref(outlen), buf(sm_bytes), len(sm_bytes), buf(pk_bytes)) == 0:
+                orig_ver += 1
+        sign_results[name] = {
+            "trials": ns,
+            "keygen_ok": kp_ok,
+            "pk_kat_matches": pk_kat,
+            "sign_ok": sign_ok,
+            "sm_kat_matches": sm_kat,
+            "orig_verify_accepted": orig_ver,
+        }
+
+    r_c2_e1 = sign_results["alg4150_with_c2_read_E1"]
+    r_noc2_e1 = sign_results["alg4150_no_c2_read_E1_control"]
+    r_c2_e2 = sign_results["alg4150_with_c2_read_E2_control"]
+    r_321 = sign_results["alg321_line12_swapped_Eaux_Echl"]
+
     checks = {
         f"{parameter}_generated_signatures_match_nist_kat_manifest": kat_digest_matches == n,
         f"{parameter}_unmodified_and_control_accept_all_honest_kat_signatures": (
@@ -558,12 +830,31 @@ def run_level(parameter: str, so_orig: Path, so_pat: Path) -> tuple[dict[str, bo
             and mode_accepts["E4_printed"] == 0
             and mode_accepts["all_four_printed"] == 0
         ),
+        f"{parameter}_alg4150_with_c2_reading_E1_breaks_all_keys_and_signatures": (
+            r_c2_e1["pk_kat_matches"] == 0 and r_c2_e1["orig_verify_accepted"] == 0
+        ),
+        f"{parameter}_alg4150_without_c2_reading_E1_passes_all_kats_and_verify": (
+            r_noc2_e1["pk_kat_matches"] == ns
+            and r_noc2_e1["sm_kat_matches"] == ns
+            and r_noc2_e1["orig_verify_accepted"] == ns
+        ),
+        f"{parameter}_alg4150_with_c2_reading_E2_passes_all_kats_and_verify": (
+            r_c2_e2["pk_kat_matches"] == ns
+            and r_c2_e2["sm_kat_matches"] == ns
+            and r_c2_e2["orig_verify_accepted"] == ns
+        ),
+        f"{parameter}_alg321_line12_swapped_Eaux_Echl_fails_all_verifications": (
+            r_321["pk_kat_matches"] == ns
+            and r_321["sm_kat_matches"] == 0
+            and r_321["orig_verify_accepted"] == 0
+        ),
     }
     meas = {
         "kat_signatures_tested": n,
         "kat_manifest_sha256_matches": kat_digest_matches,
         "unmodified_accepted": orig_accepts,
         "switched_accepted": mode_accepts,
+        "three_caller_keygen_sign_switches": sign_results,
     }
     return checks, meas
 
@@ -642,6 +933,7 @@ def main() -> int:
                     measurements["runtime_levels"][param] = lvl_meas
 
         total_tested = sum(TRIALS_BY_LEVEL.values())
+        total_sign = sum(SIGN_TRIALS_BY_LEVEL.values())
         result.update(
             status="PASS" if all(checks.values()) else "FAIL",
             checks=checks,
@@ -649,16 +941,24 @@ def main() -> int:
             evidence=(
                 "Pinned pdftotext inspection confirms all four printed Section 4.5 errata "
                 "(Alg. 4.118 CoSymElem, Alg. 4.119 lines 14-21, Alg. 4.131 line 35, and Alg. 4.128 lines 8-9 "
-                "with Alg. 3.24 line 12). Independent curve geometry on E0 over F_{431^2} confirms Alg. 4.118 "
-                "fails all 24 ordered 4-torsion bases as printed and passes 24/24 with t2/n2 exchanged. Across "
-                f"{total_tested} NIST KAT-verified signatures (16 p324_3, 8 p500_27, 4 p664_17), the unmodified "
-                "reference C verifier and switched-off control accept 100%, while switching in E1, E2, E3, E4 "
-                "individually or all four combined rejects 100% (0 accepted)."
+                "with Alg. 3.24 line 12) together with the three-caller DimTwoKaniIsogeny / c_2 inconsistency "
+                "(Alg. 4.150 lines 2-7, 13 + Appendix A.1.2 Eq. 28 and Alg. 3.21 line 12 vs Alg. 3.24 line 12, "
+                "Alg. 3.20, and Alg. 4.128 lines 8-9). Independent curve geometry on E0 over F_{431^2} confirms "
+                "Alg. 4.118 fails all 24 ordered 4-torsion bases as printed and passes 24/24 with t2/n2 exchanged. "
+                f"Across {total_tested} NIST KAT-verified signatures (16 p324_3, 8 p500_27, 4 p664_17), the "
+                "unmodified reference C verifier and switched-off control accept 100%, while E1, E2, E3, E4 "
+                "individually or combined reject 100% (by specification reading E1-E3 also reach KeyGen and Sign "
+                f"through shared DimTwoKaniIsogeny). Across {total_sign} hybrid KeyGen/Sign trials (8 p324_3, "
+                "4 p500_27, 2 p664_17) after switching Alg. 4.128 to C splitting.c (E1=(a':c'), E2=(a':b')), "
+                "literal Alg. 4.150 (with c_2, un-conjugated theta, reading E1) fails 100% (0/8, 0/4, 0/2 pk KAT "
+                "and verify vs 8/8, 4/4, 2/2 without c_2 reading E1 and 8/8, 4/4, 2/2 with c_2 reading E2), and "
+                "literal Alg. 3.21 line 12 (swapped E_aux, E_chl) fails 100% (0/8, 0/4, 0/2 sm KAT and verify), "
+                "showing that fixing E4 in Alg. 4.128 alone breaks KeyGen and Sign while changing only Alg. 3.24 "
+                "line 12 would still leave both c_2-omitting callers contradicting Alg. 3.20's E_3-first contract."
             ),
             limitations=[
-                "The submitted C implementation (Reference, broadwell, and arm64 trees) and NIST KATs already use the corrected formulas; only an independent implementation transcribed from the printed Section 4.5 text is affected.",
-                "All four errata fail closed on honest signatures; no false acceptance, forgery, or key recovery occurs.",
-                "KeyGen and Sign call sites of DimTwoKaniIsogeny (Alg. 3.21 and Alg. 4.150) were verified by specification reading rather than a separate text-transcribed signer.",
+                "The submitted C implementation (Reference, broadwell, and arm64 trees) and NIST KATs already use internally consistent formulas across dim2id2iso.c, sign.c, verify.c, gluing.c, and splitting.c; only independent implementations transcribed from the printed specification are affected.",
+                "All errata fail closed on honest keys and signatures; no false acceptance, forgery, or key recovery occurs.",
             ],
         )
 

@@ -48,10 +48,11 @@ shared across all three trees and security levels, without changing top-level
    4-torsion point `four_torsion` directly as a 1D theta null-point to
    `ec_theta_to_montgomery(E, &M, four_torsion)`: while the six candidate
    Montgomery coefficients are identical up to permuting indices 0 and 1, `M`
-   is a 1D-theta-to-Montgomery transform ($c = \pm b \ne 0$, mapping
-   $\mathcal{O} = (1:0)$ to $(1:\pm 1)$) rather than a Montgomery curve
-   isomorphism, so the `if (B != NULL)` branch maps `B` off $\mathcal{O}$-fixing
-   Montgomery coordinates.
+   is a 1D-theta-to-Montgomery transform ($c = \pm \mathrm{th}_z \ne 0$,
+   mapping $\mathcal{O} = (1:0)$ to the finite point $(M_a : \pm \mathrm{th}_z)$,
+   which equals $(1:\pm 1)$ only when $\max \in \{0, 3\}$) rather than a
+   Montgomery curve isomorphism, so the `if (B != NULL)` branch maps `B` off
+   $\mathcal{O}$-fixing Montgomery coordinates.
 
 ## Evidence
 

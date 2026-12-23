@@ -77,14 +77,14 @@ KAT_DIR = HERE / "kat"
 CANDIDATE = "QR-UOV-8"
 EVIDENCE = (
     "Pins QR-UOV-spec.pdf, core encoding/parameter sources across ref, opt, "
-    "and avx2, and official KAT digest table 1q127L3-aes.tsv; verifies 0/30 "
-    "literal-spec vs 30/30 byte-oriented SHAKE matches across all 30 compiled "
-    "variants, 100/100 MSB-first P_3 value-q errors over 100 KAT records, "
-    "0% bidirectional interoperability between literal-spec MSB-first/SHAKE and "
-    "submitted C code (100% under LSB-first byte-oriented), permissive-verifier "
-    "malleability vs 0% acceptance by ref/opt/avx2 crypto_sign_open on "
-    "trailing-pad flips, zero-to-q re-encodings, and -s, and absence of "
-    "Appendix B f and W from the specification."
+    "and avx2, and the four read official KAT digest tables (kat/*.tsv); "
+    "verifies 0/30 literal-spec vs 30/30 byte-oriented SHAKE matches across "
+    "all 30 compiled variants, 100/100 MSB-first P_3 value-q errors over 100 "
+    "KAT records, 0% bidirectional interoperability between literal-spec "
+    "MSB-first/SHAKE and submitted C code (100% under LSB-first byte-oriented), "
+    "permissive-verifier malleability vs 0% acceptance by ref/opt/avx2 "
+    "crypto_sign_open on trailing-pad flips, zero-to-q re-encodings, and -s, "
+    "and absence of Appendix B f and W from the specification."
 )
 
 SPEC_SHA256 = "23100e20c4b442c6e30ee449def82158c7b6ac5e4eb5c77869587075ddba9958"
@@ -111,7 +111,16 @@ TREE_SPECIFIC_PINS = {
     "Optimized_Implementation/avx2/qruov.c":
         "42efd085c468581f691bea10788b9dae78c559c0c3321d48e1fbcf1260a96a9d",
 }
-KAT_1Q127L3_AES_SHA256 = "07bca9b0cf01d56bcb19cb569685c30959bdd56fc22602d8b01309fe818b4d42"
+KAT_PINS = {
+    "1q127L3-aes.tsv":
+        "aaf62e5f3e66ac92e6c6d45bebbbfbff44027eeef074edbf37e07d87722a26a8",
+    "1q127L3-shake.tsv":
+        "ccf3e42869c7d0e3b5f6c21be6ac7cd06c773f650b2f01e444b30867bf8d2f83",
+    "1q31L3-shake.tsv":
+        "e49592d0990b0ffbb43e12fd4a1a019aed77f7511ce9fff6000b7c4ba619e94b",
+    "1q7L10-shake.tsv":
+        "383f16ad7b470539435498278da53e80603f0de79788d87d0835d7618a19f19a",
+}
 
 # All 15 sets: (cat, q, L, v, m, fc, fc0, fe, tau_n1, tau_n2, tau_v, tau_m)
 PARAM_TABLE = {
@@ -811,6 +820,8 @@ def main() -> int:
             pinned[f"QR-UOV/{PACKAGE}/{tree}/{fname}"] = digest
     for rel, digest in TREE_SPECIFIC_PINS.items():
         pinned[f"QR-UOV/{PACKAGE}/{rel}"] = digest
+    for fname, digest in KAT_PINS.items():
+        pinned[f"QR-UOV/kat/{fname}"] = digest
 
     result: dict = {
         "candidate": CANDIDATE,
@@ -1338,6 +1349,7 @@ def main() -> int:
             and not d["p3_pad_flip_accepted"]
             and not d["p3_zero_to_q_accepted"]
             and not d["msg_flip_accepted"]
+            and d["s_zero_to_q_tested"] == 16
             and d["s_zero_to_q_accepted"] == 0
             for d in c_canon.values()
         )

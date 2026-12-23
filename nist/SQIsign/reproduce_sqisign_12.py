@@ -61,7 +61,10 @@ DRIVER = r"""
 #include <mp.h>
 #include <ec.h>
 
-void sqisign_witness_latent_checks(uint32_t out[8])
+void ec_compute_montgomery_coefficient(ec_point_t *mont, const ec_point_t *th);
+uint8_t ec_find_max_coefficient_in_list(fp2_t *max, const fp2_t *list, const uint8_t len);
+
+void sqisign_witness_latent_checks(uint32_t out[10])
 {
     /* 1. normalise() dead-code check on -2^63 at bitlen = 64 */
     ibz_t a, abs_a, ctrl, abs_ctrl;
@@ -112,6 +115,32 @@ void sqisign_witness_latent_checks(uint32_t out[8])
     bool ok = ec_normalize_montgomery(&E, &four_torsion, &B);
     out[6] = (uint32_t)ok;
     out[7] = ec_is_zero(&B.P); /* 0 if O was mapped to a finite point */
+
+    /* Control: Algorithm 4.96 (NormalizeMontgomery) on four_torsion = (X_P : Z_P) */
+    fp2_t na, nb, nbi, invs[3], cands[6], alg496_max;
+    ec_point_t p0, p1, p2, m0, m1, m2;
+    fp2_add(&na, &four_torsion.x, &four_torsion.z);
+    fp2_sub(&nb, &four_torsion.x, &four_torsion.z);
+    fp2_mul_by_i(&nbi, &nb, 0);
+    p0.x = na; p0.z = nb;
+    fp2_add(&p1.x, &na, &nb);
+    fp2_sub(&p1.z, &na, &nb);
+    fp2_add(&p2.x, &na, &nbi);
+    fp2_sub(&p2.z, &na, &nbi);
+    ec_compute_montgomery_coefficient(&m0, &p0);
+    ec_compute_montgomery_coefficient(&m1, &p1);
+    ec_compute_montgomery_coefficient(&m2, &p2);
+    invs[0] = m0.z; invs[1] = m1.z; invs[2] = m2.z;
+    fp2_batched_inv(invs, 3);
+    fp2_mul(&cands[0], &m0.x, &invs[0]);
+    fp2_mul(&cands[1], &m1.x, &invs[1]);
+    fp2_mul(&cands[2], &m2.x, &invs[2]);
+    fp2_neg(&cands[3], &cands[0]);
+    fp2_neg(&cands[4], &cands[1]);
+    fp2_neg(&cands[5], &cands[2]);
+    ec_find_max_coefficient_in_list(&alg496_max, cands, 6);
+    out[8] = fp2_is_equal(&E.A, &alg496_max);
+    out[9] = fp2_is_one(&E.C);
 }
 """
 
@@ -186,7 +215,7 @@ def main() -> int:
             driver.write_text(DRIVER, encoding="utf-8")
             build("p324_3", so, driver)
             lib = ctypes.CDLL(str(so))
-            out = (ctypes.c_uint32 * 8)()
+            out = (ctypes.c_uint32 * 10)()
             lib.sqisign_witness_latent_checks.argtypes = [ctypes.POINTER(ctypes.c_uint32)]
             lib.sqisign_witness_latent_checks.restype = None
             lib.sqisign_witness_latent_checks(out)
@@ -204,6 +233,9 @@ def main() -> int:
                 "ec_normalize_montgomery_with_basis_maps_point_at_infinity_to_finite_point": (
                     vals[6] == 1 and vals[7] == 0
                 ),
+                "control_ec_normalize_montgomery_E_matches_algorithm_4_96": (
+                    vals[8] == 0xFFFFFFFF and vals[9] == 0xFFFFFFFF
+                ),
             })
             result.update(
                 status="PASS" if all(checks.values()) else "FAIL",
@@ -215,6 +247,8 @@ def main() -> int:
                     "ec_is_equal_infinity_hex": f"0x{vals[3]:08x}",
                     "ec_is_equal_finite_hex": f"0x{vals[4]:08x}",
                     "ec_is_zero_after_normalize_montgomery_hex": f"0x{vals[7]:08x}",
+                    "ec_normalize_montgomery_matches_alg496_A_hex": f"0x{vals[8]:08x}",
+                    "ec_normalize_montgomery_C_is_one_hex": f"0x{vals[9]:08x}",
                 },
                 evidence=(
                     "Direct calls into the unmodified p324_3 reference library confirm that "

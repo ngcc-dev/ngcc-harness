@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """MQOM-6: Reference_Implementation_Python verifier accepts arbitrary trailing
-signature bytes (SUF-CMA malleability, Python-vs-C divergence, and parser bugs).
+signature bytes (SUF-CMA malleability, Python-vs-C divergence, parser bugs,
+and KAT wrapper crypto_sign_open ignoring MQOM3.verify's return value).
 
 Checks:
-  1. Pins SHA-256 digests of Reference_Implementation_Python/mqom/{parsing,mqom,params}.py.
+  1. Pins SHA-256 digests of Reference_Implementation_Python/{mqom/{parsing,mqom,params},kats/pqcgenkat_sign}.py.
   2. Compiles unmodified C Reference_Implementation in a temporary directory to
      generate honest (pk, msg, sig) tuples (Category 1 gf16_fast CT and OT by
      default; pass --all-cats for all 6 Cat 1/3/5 gf16_fast CT and OT sets).
   3. Confirms:
        - valid baseline passes C crypto_sign_open (0), C crypto_sign_verify (0),
-         and Python MQOM3.verify (True);
+         Python MQOM3.verify (True), and kats/pqcgenkat_sign.py:crypto_sign_open;
        - Python MQOM3.verify accepts sig + b"\\x00" and sig + 16 arbitrary bytes
          (True), while C crypto_sign_verify and crypto_sign_open reject +1 byte (-1);
        - 1-bit flipped message control returns False in Python;
@@ -18,18 +19,25 @@ Checks:
          (while MQOM3.verify(pk + extra, ...) returns False because raw pk is hashed);
        - VectorFrmt.parse (parsing.py:39) raises AssertionError on valid zero-padded
          non-byte-aligned vectors (GF(2) len 5, GF(2) len 7, GF(16) len 1) while
-         passing byte-aligned controls (GF(2) len 8, GF(16) len 2).
-  4. Repaired temporary copy of mqom/ rejects sig + b"\\x00", sig + 16B, and sig[:-1]
-     cleanly with False (no AssertionError) and parses valid non-byte-aligned
-     vectors while rejecting nonzero padding bits.
+         passing byte-aligned controls (GF(2) len 8, GF(16) len 2);
+       - kats/pqcgenkat_sign.py:crypto_sign_open (lines 20-26) calls scheme.verify()
+         and discards its boolean return value, returning msg without raising on an
+         all-zero forged signature even though MQOM3.verify returns False (while
+         execute_one_kat_sig at lines 57-61 comments out its crypto_sign_open call).
+  4. Repaired temporary copy of mqom/ and kats/ rejects sig + b"\\x00", sig + 16B,
+     and sig[:-1] cleanly with False (no AssertionError), parses valid non-byte-aligned
+     vectors while rejecting nonzero padding bits, and raises from crypto_sign_open
+     when MQOM3.verify returns False.
 
 Exit status: 0 PASS, 1 FAIL, 77 SKIP (missing C compiler, OpenSSL, numpy, or pycryptodome).
 """
 
 from __future__ import annotations
 
+import os
 import sys
 
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 sys.dont_write_bytecode = True
 
 import argparse
@@ -55,6 +63,7 @@ PINNED = {
     "mqom/parsing.py": "d83210da35b5d7449a0884c1526db64b89bee0f264f28483225b889f26458a6f",
     "mqom/mqom.py": "7bda23cfb7d830c842116109d1001f44cef15bacfdb00a195262b4a4b1c65648",
     "mqom/params.py": "4ca4d40724e7c58a937fe20302f4a35ac6b47a62eef1f2c265a45d2cf1f5f3be",
+    "kats/pqcgenkat_sign.py": "3ecee3958e24adf38b19393d8605d4fc87f9f820d543a288e454f11762f0fabb",
 }
 
 C_SOURCES = (
@@ -162,6 +171,19 @@ def install_numba_stub_if_missing() -> bool:
     return False
 
 
+def install_joblib_stub_if_missing() -> bool:
+    try:
+        import joblib  # noqa: F401
+        return True
+    except ImportError:
+        pass
+    stub = types.ModuleType("joblib")
+    stub.Parallel = lambda *args, **kwargs: (lambda gen: list(gen))
+    stub.delayed = lambda fn: fn
+    sys.modules["joblib"] = stub
+    return False
+
+
 def build_c_helper(cc: str, work: Path, set_name: str, sec: int, ot_flag: int) -> Path:
     sdir = C_REF / set_name
     helper_c = work / f"helper_{set_name}.c"
@@ -189,14 +211,18 @@ def build_c_helper(cc: str, work: Path, set_name: str, sec: int, ot_flag: int) -
 
 def run_set_worker(args_tuple: tuple[str, str, int, int, str, str, str]) -> dict:
     cc, work_s, sec, ot_flag, cat_name, var_name, set_name = args_tuple
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     sys.dont_write_bytecode = True
     work = Path(work_s)
     has_numba = install_numba_stub_if_missing()
-    if str(PY_REF) not in sys.path:
-        sys.path.insert(0, str(PY_REF))
+    has_joblib = install_joblib_stub_if_missing()
+    for p in (str(PY_REF / "kats"), str(PY_REF)):
+        if p not in sys.path:
+            sys.path.insert(0, p)
     from mqom import Category, MQOM3, MQOM3Parameters, TradeOff, Variant  # type: ignore
     from mqom.field import F2to8  # type: ignore
     from mqom.parsing import ByteStrFrmt, MatrixFrmt, parse as mod_parse  # type: ignore
+    from kats import pqcgenkat_sign  # type: ignore
 
     so_path = build_c_helper(cc, work, set_name, sec, ot_flag)
     lib = ctypes.CDLL(str(so_path))
@@ -245,9 +271,26 @@ def run_set_worker(args_tuple: tuple[str, str, int, int, str, str, str]) -> dict
     mod_parse_ignores = (mod_parse(pk_extra, ByteStrFrmt(len(pk_bytes))) == [pk_bytes])
     py_pk_extra_verify = inst.verify(pk_extra, msg, sig_bytes)
 
+    # Item 5: kats/pqcgenkat_sign.py:crypto_sign_open ignores scheme.verify() return value
+    forged_msg = b"MQOM-6 all-zero forged signature witness"
+    zero_sig = bytes(inst.get_signature_bytesize())
+    py_verify_allzero = inst.verify(pk_bytes, forged_msg, zero_sig)
+    kat_open_valid_ok = (pqcgenkat_sign.crypto_sign_open(inst, pk_bytes, msg + sig_bytes) == msg)
+    try:
+        kat_open_forged_ret = pqcgenkat_sign.crypto_sign_open(inst, pk_bytes, forged_msg + zero_sig)
+        kat_open_accepts_allzero = (kat_open_forged_ret == forged_msg)
+    except Exception:
+        kat_open_accepts_allzero = False
+    kat_open_short_raises = False
+    try:
+        pqcgenkat_sign.crypto_sign_open(inst, pk_bytes, zero_sig[:-1])
+    except Exception:
+        kat_open_short_raises = True
+
     return {
         "set": set_name,
         "numba_available": has_numba,
+        "joblib_available": has_joblib,
         "c_open_ok": rc_oo.value == 0,
         "c_verify_ok": rc_vo.value == 0,
         "c_open_plus1_rejected": rc_op1.value == -1,
@@ -261,6 +304,10 @@ def run_set_worker(args_tuple: tuple[str, str, int, int, str, str, str]) -> dict
         "py_matrix_format_ignores_trailing": mat_parse_ignores,
         "py_module_parse_ignores_trailing": mod_parse_ignores,
         "py_verify_pk_extra_rejected": py_pk_extra_verify is False,
+        "py_verify_allzero_rejected": py_verify_allzero is False,
+        "pqcgenkat_open_valid_ok": kat_open_valid_ok,
+        "pqcgenkat_open_accepts_allzero_forged": kat_open_accepts_allzero,
+        "pqcgenkat_open_rejects_short": kat_open_short_raises,
         "pk_hex": pk_bytes.hex(),
         "sig_hex": sig_bytes.hex(),
         "msg_hex": msg.hex(),
@@ -292,9 +339,10 @@ def check_vector_and_repaired(work: Path, sample_cat1: dict) -> dict:
         and len(VectorFrmt(F2to4, 2).parse(b"\xff")) == 2
     )
 
-    # Build repaired temporary copy of mqom/
+    # Build repaired temporary copy of mqom/ and kats/
     rep_root = work / "repaired_pyref"
     shutil.copytree(PY_REF / "mqom", rep_root / "mqom")
+    shutil.copytree(PY_REF / "kats", rep_root / "kats")
     p_file = rep_root / "mqom/parsing.py"
     p_txt = p_file.read_text()
     old_vec = "assert bitstr[self._length * self._field.bitsize:] == '0'*(self.get_bytesize()-self._length * self._field.bitsize)"
@@ -323,10 +371,18 @@ def check_vector_and_repaired(work: Path, sample_cat1: dict) -> dict:
     assert m_txt.count(old_v) == 1
     m_file.write_text(m_txt.replace(old_v, new_v, 1))
 
+    k_file = rep_root / "kats/pqcgenkat_sign.py"
+    k_txt = k_file.read_text()
+    old_k = "    scheme.verify(pk, msg, sig)\n    return msg"
+    new_k = "    if not scheme.verify(pk, msg, sig):\n        raise Exception('Invalid signature')\n    return msg"
+    assert k_txt.count(old_k) == 1
+    k_file.write_text(k_txt.replace(old_k, new_k, 1))
+
     # Run repaired checks in a clean subprocess so imports are isolated
     probe = work / "check_repaired.py"
     probe.write_text(
-        "import sys, types\n"
+        "import os, sys, types\n"
+        "os.environ['PYTHONDONTWRITEBYTECODE'] = '1'\n"
         "sys.dont_write_bytecode = True\n"
         "try:\n"
         "    import numba\n"
@@ -334,18 +390,33 @@ def check_vector_and_repaired(work: Path, sample_cat1: dict) -> dict:
         "    s = types.ModuleType('numba')\n"
         "    s.jit = s.njit = lambda f=None, *a, **k: f if callable(f) else (lambda g: g)\n"
         "    sys.modules['numba'] = s\n"
+        "try:\n"
+        "    import joblib\n"
+        "except ImportError:\n"
+        "    j = types.ModuleType('joblib')\n"
+        "    j.Parallel = lambda *a, **k: (lambda g: list(g))\n"
+        "    j.delayed = lambda f: f\n"
+        "    sys.modules['joblib'] = j\n"
+        f"sys.path.insert(0, {str(rep_root / 'kats')!r})\n"
         f"sys.path.insert(0, {str(rep_root)!r})\n"
         "from mqom import Category, MQOM3, MQOM3Parameters, TradeOff, Variant\n"
         "from mqom.field import F2, F2to4\n"
         "from mqom.parsing import VectorFrmt\n"
+        "from kats import pqcgenkat_sign\n"
         f"pk = bytes.fromhex({sample_cat1['pk_hex']!r})\n"
         f"sig = bytes.fromhex({sample_cat1['sig_hex']!r})\n"
         f"msg = bytes.fromhex({sample_cat1['msg_hex']!r})\n"
         "inst = MQOM3(MQOM3Parameters.get(Category.I, 16, TradeOff.FAST, Variant.CORRELATED_TREE), lambda n: bytes(n))\n"
-        "assert inst.verify(pk, msg, sig) is True\n"
+        "assert pqcgenkat_sign.crypto_sign_open(inst, pk, msg + sig) == msg\n"
         "assert inst.verify(pk, msg, sig + b'\\x00') is False\n"
         "assert inst.verify(pk, msg, sig + b'\\xde\\xad\\xbe\\xef'*4) is False\n"
         "assert inst.verify(pk, msg, sig[:-1]) is False\n"
+        "forged_rejected = False\n"
+        "try:\n"
+        "    pqcgenkat_sign.crypto_sign_open(inst, pk, b'forged' + bytes(inst.get_signature_bytesize()))\n"
+        "except Exception:\n"
+        "    forged_rejected = True\n"
+        "assert forged_rejected\n"
         "assert len(VectorFrmt(F2, 5).parse(b'\\x1f')) == 5\n"
         "assert len(VectorFrmt(F2, 7).parse(b'\\x7f')) == 7\n"
         "assert len(VectorFrmt(F2to4, 1).parse(b'\\x0f')) == 1\n"
@@ -356,7 +427,8 @@ def check_vector_and_repaired(work: Path, sample_cat1: dict) -> dict:
         "    bad_pad_rejected = True\n"
         "assert bad_pad_rejected\n"
     )
-    r = subprocess.run([sys.executable, str(probe)], capture_output=True, text=True)
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    r = subprocess.run([sys.executable, "-B", str(probe)], capture_output=True, text=True, env=env)
     return {
         "unmod_nonaligned_vector_raises_assertion": unmod_nonaligned_fail,
         "unmod_aligned_vector_passes": unmod_aligned_pass,
@@ -388,6 +460,13 @@ def main() -> int:
     t0 = time.monotonic()
     pinned_ok = all(sha256_file(PY_REF / rel) == h for rel, h in PINNED.items())
     assert pinned_ok, "Pinned MQOM Python source hash mismatch"
+    kat_lines = (PY_REF / "kats/pqcgenkat_sign.py").read_text().splitlines()
+    kat_open_commented_out = (
+        kat_lines[24].strip() == "scheme.verify(pk, msg, sig)"
+        and kat_lines[25].strip() == "return msg"
+        and kat_lines[56].strip() == "#msg2 = crypto_sign_open(scheme, pk, sm)"
+        and kat_lines[60].strip() == "#assert msg == msg2"
+    )
 
     selected = ALL_SETS if args.all_cats else ALL_SETS[:2]
 
@@ -412,11 +491,14 @@ def main() -> int:
             "py_verify_tampered_msg_rejected", "py_trunc_raises_assertion_error",
             "py_pk_format_ignores_trailing", "py_matrix_format_ignores_trailing",
             "py_module_parse_ignores_trailing", "py_verify_pk_extra_rejected",
+            "py_verify_allzero_rejected", "pqcgenkat_open_valid_ok",
+            "pqcgenkat_open_accepts_allzero_forged", "pqcgenkat_open_rejects_short",
         ))
 
     sets_passed = sum(1 for r in set_results if _set_ok(r))
     all_ok = (
         pinned_ok
+        and kat_open_commented_out
         and sets_passed == len(selected)
         and vec_rep["unmod_nonaligned_vector_raises_assertion"]
         and vec_rep["unmod_aligned_vector_passes"]
@@ -429,6 +511,7 @@ def main() -> int:
         "status": "PASS" if all_ok else "FAIL",
         "elapsed_seconds": round(time.monotonic() - t0, 2),
         "pinned_hashes_ok": pinned_ok,
+        "kat_open_commented_out_in_execute_one_kat_sig": kat_open_commented_out,
         "sets_confirmed": f"{sets_passed}/{len(selected)}",
         "sets": clean_sets,
         "vector_and_repaired": vec_rep,
@@ -441,6 +524,7 @@ def main() -> int:
     else:
         print(
             f"{summary['status']} {CANDIDATE}: pinned=OK, sets={summary['sets_confirmed']}, "
+            f"pqcgenkat_open_allzero=ACCEPTED, "
             f"vector_bug={vec_rep['unmod_nonaligned_vector_raises_assertion']}, "
             f"repaired_control={vec_rep['repaired_control_passed']} ({summary['elapsed_seconds']}s)"
         )
