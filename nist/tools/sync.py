@@ -201,6 +201,7 @@ def public_inputs(source: Path) -> list[str]:
         for name in (
             "Makefile", "libraries.json", "internal-parameters.json",
             "parameters.csv", "alternative-parameters.csv", "provenance.json",
+            f"{scheme}-spec.md",
         ):
             if (directory / name).is_file():
                 paths.add(f"{scheme}/{name}")

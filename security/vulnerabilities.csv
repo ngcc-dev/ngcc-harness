@@ -27,6 +27,7 @@ hash-05-5;Confirmed;runtime;`CryptHash` returns success without writing a digest
 hash-05-6;Confirmed;runtime;32-bit length arithmetic gives collisions between 4 GiB messages
 hash-05-7;Confirmed;runtime;The final-iteration key counters are j+14, one less than the specified j+15
 hash-06-1;Confirmed;runtime;Reduced-round differential figures are contradicted by probability-1 trails
+hash-06-2;Confirmed;runtime;The specified XOF mode lacks domain separation from fixed-length Cuishen and outputs a collision-free CTR permutation stream
 hash-07-1;Confirmed;runtime;The reference XOF implementation branches on each output bit, with a measurable timing dependence
 hash-07-2;Confirmed;runtime;Fixed-output wrappers ignore the requested digest length
 hash-07-3;Proof gap;runtime;Theorem 2's indifferentiability bound does not hold for Dragon-XOF-256 and -384, whose squeezing rate exceeds the capacity
@@ -140,6 +141,7 @@ hash-35-3;Confirmed;runtime;Optimized wrappers ignore the requested digest lengt
 hash-35-4;Confirmed;runtime;Aligned SSE loads crash the x86 implementations on unaligned buffers
 hash-35-5;Confirmed;runtime;The block-index tweak is encoded little-endian, not big-endian as specified
 hash-35-6;Confirmed;review;Algorithm 2 sets the final-block constant to 1^c, while Section 3.4 and the code use 0^(c−1)1
+hash-35-7;Lead;runtime;Full 18-round heuristic related-tweak limited-birthday distinguisher on Wish-512's `Wish-P_tau` permutation and `F_tau` compression map
 kem-01-1;Confirmed;runtime;Ineffective implicit rejection breaks IND-CCA security
 kem-01-2;Confirmed;review;Rejection reads a secret before the secret-key object
 kem-01-3;Confirmed;static;The external DRBG is used as a KDF
@@ -382,6 +384,7 @@ kem-31-6;Confirmed;runtime;Optimized key generation writes one element past the 
 kem-31-7;Confirmed;runtime;Every key generation and decapsulation leaks a theta-chain array
 kem-31-8;Confirmed;runtime;Key generation draws q from a quarter of the specified range
 kem-31-9;Confirmed;runtime;Unsynchronized global kernel-point array `K[83]` crashes or breaks concurrent KEM calls
+kem-31-10;Lead;review;Unverified subexponential quantum EndRing proposal targets QIMEN-PIKE's prime sizing across NGCC-1, NGCC-2 and NGCC-3
 kem-32-1;Confirmed;review;Debug path retains the secret error vector
 kem-32-2;Confirmed;runtime;Same-key multi-instance decoding misses QCTM-128 and -256 targets
 kem-32-3;Confirmed;static;The bundled RNG limits QCTM-512 key-generation and encapsulation randomness to 384 bits
@@ -572,6 +575,7 @@ kex-08-6;Lead;review;Prime sizing assumes a superseded square-root isogeny cost
 kex-08-7;Confirmed;runtime;Concurrent key generations and derivations share the file-scope kernel-point workspace and abort
 kex-08-8;Confirmed;runtime;NIIKE-lv512 public keys and shared secrets encode uninitialised stack memory
 kex-08-9;Confirmed;runtime;Reference and Optimized `fp_decode` diverge on non-canonical field inputs `x >= p` in NIIKE-lv128 and NIIKE-lv256
+kex-08-10;Lead;review;Unverified EndRing preprint claims unconditional classical polynomial-time vectorization for inert-prime orientations (lv128, lv256) and subexponential quantum EndRing
 kex-09-1;Confirmed;runtime;Decapsulation re-expands its secret key with a variable-length sampler
 kex-09-2;Lead;runtime;FO re-encryption leaks the decrypted message through sampler timing
 kex-09-3;Confirmed;runtime;Role labels instead of identities permit a copied-key unknown-key-share
@@ -849,6 +853,7 @@ sign-25-8;Confirmed;runtime;A crafted public key keeps the compressed verifier i
 sign-25-9;Confirmed;runtime;A torsion-basis hint that needs index 128 or more is encoded as 0 and cannot be decoded
 sign-25-10;Probable;runtime;Replacing the last small-degree step of the auxiliary isogeny gives another valid signature
 sign-25-11;Proof gap;runtime;Shipped q-search restarts on ~1 in 700 Level2-eff signatures and 5 of 8 sets miss §3.2.2's 2^-64 target, while Chapter 9 assumes a failure-free signer
+sign-25-12;Lead;review;Unverified subexponential quantum EndRing proposal targets SQIsign2D2's prime sizing across all eight parameter sets
 sign-26-1;Lead;review;Prime sizing assumes a superseded square-root isogeny cost
 sign-26-2;Confirmed;static;Missing challenge grinding drops Levels 1 and 3 below their targets
 sign-26-3;Confirmed;static;A failed final split can accept an altered signature in a reused verifier process
@@ -861,6 +866,7 @@ sign-26-9;Proof gap;runtime;The verifier omits Algorithm 28's condition (a), so 
 sign-26-10;Confirmed;runtime;Algorithm 28 picks the wrong kernel generator, so a verifier written from the specification rejects honest signatures
 sign-26-11;Confirmed;runtime;Honest signing dies with SIGFPE or never returns when the auxiliary degree is negative or too small
 sign-26-12;Confirmed;runtime;Concurrent verifications and signatures share the file-scope kernel-point array, so valid signatures are rejected
+sign-26-13;Lead;review;Unverified subexponential quantum EndRing proposal targets SQIsign2D-push1/2's prime sizing across all four levels
 sign-27-1;Confirmed;runtime;Malformed signatures or public keys abort or hang the verifier
 sign-27-2;Lead;review;Triangle prime sizing relies on the former square-root attack cost
 sign-27-3;Confirmed;static;A known signature transfers to a new message in about 2^(lambda/2) work
@@ -873,6 +879,7 @@ sign-27-9;Confirmed;runtime;Negated auxiliary-basis coefficients, or the −A mo
 sign-27-10;Confirmed;runtime;Signing runs variable-time GMP arithmetic on secret ideals, although the specification lists constant-time signing
 sign-27-11;Confirmed;runtime;Replacing the last small-degree step of the auxiliary isogeny gives another valid signature
 sign-27-12;Confirmed;runtime;`common/generic/fips202.c` discards allocation and `pseudoXOF` failures, returning uninitialized-digest signatures, hanging, or crashing
+sign-27-13;Lead;review;Unverified subexponential quantum EndRing proposal directly prices SQIsignTriangle's exact lvl5 prime and matches all four primes' Theorem D form
 sign-28-1;Confirmed;runtime;SYDO enforces two fewer grinding bits than its claimed soundness
 sign-28-2;Confirmed;runtime;The reference verifier ignores required BAVC opening padding
 sign-28-3;Confirmed;static;The implementations omit the Hash4 step required by the proof

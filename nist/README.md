@@ -109,8 +109,11 @@ The website generator consumes this directory through this stable contract:
 - `snapshot.json` and `source-manifest.csv`: content-addressed provenance.
 
 Submitted source is always obtained from the official NIST links. The harness
-does not check in submission archives, specifications, full KAT files, IP
-statements, or build products.
+does not check in submission archives, official specification PDFs, full KAT
+files, IP statements, or build products. Machine-readable Markdown transcripts
+of the nine pinned NIST specification PDFs are checked in at
+`<Scheme>/<Scheme>-spec.md` for reference and auditing; the canonical
+specifications remain the official NIST PDFs linked in `candidates.csv`.
 
 ## Rights and licence status
 

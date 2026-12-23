@@ -328,6 +328,7 @@ def main() -> int:
         "SDitH/kat/cat1_fast.tsv",
     }
     expected_outputs.update(f"reports/{identifier}.md" for identifier in seen)
+    expected_outputs.update(f"{scheme}/{scheme}-spec.md" for scheme in SCHEMES)
     missing_outputs = expected_outputs - set(outputs)
     if missing_outputs:
         problems.append("source-manifest.csv: missing publication outputs: " + ", ".join(sorted(missing_outputs)))

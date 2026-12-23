@@ -2208,6 +2208,8 @@ run_target sign-14 sign-14-12 sh sign-14/reproduce_sf_deterministic_reuse.sh
 run_target sign-21 sign-21-10 python3 -B sign-21/reproduce_faest_proof_gaps.py
 run_target sign-28 sign-28-11 python3 -B sign-28/reproduce_faest_proof_gaps.py
 run_target sign-29 sign-29-14 python3 -B sign-29/reproduce_thm1_proof_gaps.py
+run_target hash-06 hash-06-2 sh hash-06/reproduce_xof_ctr_issues.sh
+run_target hash-35 hash-35-7 python3 -B hash-35/reproduce_rt_lbd_structure.py
 
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
