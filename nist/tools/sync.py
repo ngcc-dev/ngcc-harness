@@ -161,6 +161,7 @@ PREREQUISITES = {
     "FAEST-15": "Python 3; GCC; OpenSSL development files; pdftotext",
     "MQOM-15": "Python 3; C compiler with POSIX pthread; make; pdftotext",
     "QR-UOV-10": "Python 3; GCC with POSIX pthread; OpenSSL development files; pdftotext; optional x86-64 CPU with AVX2, BMI2, and AES-NI",
+    "SQIsign-23": "Python 3; pdftotext",
 }
 
 
