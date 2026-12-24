@@ -2210,6 +2210,16 @@ run_target sign-28 sign-28-11 python3 -B sign-28/reproduce_faest_proof_gaps.py
 run_target sign-29 sign-29-14 python3 -B sign-29/reproduce_thm1_proof_gaps.py
 run_target hash-06 hash-06-2 sh hash-06/reproduce_xof_ctr_issues.sh
 run_target hash-35 hash-35-7 python3 -B hash-35/reproduce_rt_lbd_structure.py
+run_target kem-37 "kem-37-1 opt" sh kem-37/reproduce_opt_support_sampler.sh
+run_target kex-09 "kex-09-1 opt" sh kex-09/reproduce_opt_support_sampler.sh
+run_target kem-37 kem-37-9 sh kem-37/reproduce_rm_find_peaks_branch.sh
+run_target kex-09 kex-09-12 sh kex-09/reproduce_rm_find_peaks_branch.sh
+run_target kem-33 kem-33-13 sh kem-33/reproduce_rm_find_peaks_branch.sh
+run_target kem-05 kem-05-4 sh kem-05/reproduce_mlthre_argmax.sh
+run_target sign-27 "sign-27-14 sign-27-15" sh sign-27/reproduce_broadwell_field_carries.sh
+run_target sign-34 sign-34-10 sh sign-34/reproduce_delta2_dot_branch.sh
+run_target sign-11 sign-11-12 python3 -B sign-11/reproduce_adrs_table_errata.py
+run_target sign-23 sign-23-9 python3 -B sign-23/reproduce_sec4_proof_bounds.py
 
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then

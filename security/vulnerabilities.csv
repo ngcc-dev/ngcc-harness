@@ -179,6 +179,7 @@ kem-04-9;Confirmed;runtime;message_random2 indexes its tail mask by PARAM_K, cle
 kem-05-1;Confirmed;runtime;The default library deterministically generates a public secret key
 kem-05-2;Confirmed;runtime;Same-key multi-instance decoding misses BIKE-MLThre-128 and -256 targets
 kem-05-3;Confirmed;runtime;Concurrent calls share one unlocked DRBG that each call reseeds through a zero state, exposing session keys and key pairs
+kem-05-4;Confirmed;runtime;On x86-64 the optimized fixed-point threshold network compares biased logits with a signed mask and fails to return argmax
 kem-06-1;Confirmed;runtime;Malformed inputs drive the BRA decoder out of bounds
 kem-06-2;Confirmed;runtime;Reference field multiplication touches one limb past its output
 kem-06-3;Lead;review;The decoder address trace gives a candidate-specific key-recovery route
@@ -407,6 +408,7 @@ kem-33-9;Confirmed;runtime;Concurrent calls share the optimized PRNG context and
 kem-33-10;Confirmed;runtime;Optimized QUBE-256, -384 and -512 send the end of the encapsulated message unmasked
 kem-33-11;Proof gap;runtime;With exact ties counted as failures, Propositions 4 and 5 no longer certify a failure rate below 2^-λ for QUBE-256, -384 and -512
 kem-33-12;Confirmed;runtime;The optimized KEM API ignores declared input lengths, and the supplier of a short public key learns the byte after it
+kem-33-13;Confirmed;runtime;GCC compiles the optimized Reed-Muller find_peaks mask into branches on bits 4 to 6 of every decoded symbol
 kem-34-1;Proof gap;runtime;Rudraksh2-128 has a 2^64-iteration generic search before oracle costs
 kem-34-2;Confirmed;runtime;Cortex-M4 uses an incompatible Minal decoder constant
 kem-34-3;Confirmed;runtime;KEM entry points ignore caller-declared buffer lengths
@@ -440,6 +442,7 @@ kem-37-5;Confirmed;runtime;The optimized TriQ-KEM-128 Reed–Muller decoder can 
 kem-37-6;Confirmed;runtime;Concurrent calls share the static PRNG context and PKE workspaces, giving two callers one key pair or another recipient the session key
 kem-37-7;Proof gap;runtime;With exact ties counted as failures, the Table 8 chain no longer certifies a CDFR below 2^-32 for TriQ-KEM-128
 kem-37-8;Confirmed;runtime;A failed allocation in key generation or encapsulation returns success with a key anyone can compute
+kem-37-9;Confirmed;runtime;GCC compiles the optimized Reed-Muller find_peaks mask into branches on bits 4 to 6 of every decoded symbol
 kem-38-1;Confirmed;static;UVW-512 derives its encryption pair from only 256 bits
 kem-38-2;Confirmed;runtime+static;UVW exposes a stable list-decoding failure oracle
 kem-38-3;Probable;review;Stateful timing reactions recover UVW-KEM-128 shared secrets
@@ -587,6 +590,7 @@ kex-09-8;Confirmed;runtime;A wrong Barrett constant drops positions from the Tri
 kex-09-9;Confirmed;runtime;The optimized TriQ-KEX-128 Reed–Muller decoder can return the farther codeword inside its decoding radius
 kex-09-10;Confirmed;runtime;Concurrent calls share the static PRNG context and PKE workspaces, giving two parties one static key pair or a static key that opens without a secret
 kex-09-11;Confirmed;runtime;Same-key multi-instance decoding of the static TriQ-KEM ciphertexts puts all TriQ-KEX sets below target
+kex-09-12;Confirmed;runtime;GCC compiles the optimized Reed-Muller find_peaks mask into branches on bits 4 to 6 of every decoded symbol
 sign-01-1;Confirmed;runtime;Trivial signature malleability violates SUF-CMA
 sign-01-2;Confirmed;runtime;Malformed hint counts cause an attacker-controlled stack write
 sign-01-3;Confirmed;runtime;Signature API ignores declared key-buffer lengths
@@ -703,6 +707,7 @@ sign-11-8;Confirmed;static;Complementary constant-sum rounding breaks interopera
 sign-11-9;Confirmed;runtime;Allocation failure in message hashing is ignored
 sign-11-10;Confirmed;runtime;The signature API ignores declared key lengths
 sign-11-11;Confirmed;runtime;At n > 32 a failed hash allocation yields a valid signature that allows grafting forgeries
+sign-11-12;Confirmed;runtime;Specification Table 1.1 produces a 36-byte address in ADRS.setCounter and Table 1.2 reads 4 bytes in compressed ADRS.getLayerAddress
 sign-12-1;Confirmed;runtime;Publicly reproducible signing keys
 sign-12-2;Confirmed;runtime;32-bit message-length truncation enables long-message forgeries
 sign-12-3;Confirmed;runtime;Same-key S/F signatures recover the Galas secret key
@@ -833,6 +838,7 @@ sign-23-5;Confirmed;runtime;With Clang, the ApproxLog row scan branches on the s
 sign-23-6;Confirmed;runtime;A failed DRBG allocation in the XOF wrapper exposes the signing key and lets forgeries verify
 sign-23-7;Confirmed;runtime;SampleY branches on each candidate's acceptance, and the rejection counts depend on the mask's signs
 sign-23-8;Confirmed;runtime;Signing and verification refuse every message longer than 8 KiB
+sign-23-9;Proof gap;runtime;Section 4's concrete security bounds omit Q_S and B factors, evaluate reprogramming at α = 2λ − 2, and leave the Rényi log-approximation term unfinished
 sign-24-1;Confirmed;runtime;Chunked Reed–Solomon encoding reveals the signing witness
 sign-24-2;Confirmed;runtime;Zero 16-bit challenge exposes the signing witness
 sign-24-3;Confirmed;static;Signing rebuilds the public state with secret-dependent control flow
@@ -880,6 +886,8 @@ sign-27-10;Confirmed;runtime;Signing runs variable-time GMP arithmetic on secret
 sign-27-11;Confirmed;runtime;Replacing the last small-degree step of the auxiliary isogeny gives another valid signature
 sign-27-12;Confirmed;runtime;`common/generic/fips202.c` discards allocation and `pseudoXOF` failures, returning uninitialized-digest signatures, hanging, or crashing
 sign-27-13;Lead;review;Unverified subexponential quantum EndRing proposal directly prices SQIsignTriangle's exact lvl5 prime and matches all four primes' Theorem D form
+sign-27-14;Confirmed;runtime;The Level 5 optimized broadwell field squaring gf27500_square drops five end-of-row carries, returning wrong square roots
+sign-27-15;Confirmed;runtime;The Level 1 and Level 5 optimized broadwell mul_small routines reuse a stale carry, diverging from reference on Level 1 basis hints
 sign-28-1;Confirmed;runtime;SYDO enforces two fewer grinding bits than its claimed soundness
 sign-28-2;Confirmed;runtime;The reference verifier ignores required BAVC opening padding
 sign-28-3;Confirmed;static;The implementations omit the Hash4 step required by the proof
@@ -953,3 +961,4 @@ sign-34-6;Proof gap;runtime+static;The 1024 and 2048 sets reuse the 512 set's De
 sign-34-7;Confirmed;runtime;The presampler's zero-centred sampler branches on each perturbation coefficient's sign
 sign-34-8;Proof gap;runtime;Delta1 takes its cosine from a polynomial for cos(c) on the unreduced centre, not cos(2πc)
 sign-34-9;Confirmed;runtime;`fill_rand_doubles` discards `prng_get_bytes` errors in `yuanyang_pairgen`, hanging key generation or returning a subfield key on RNG failure
+sign-34-10;Confirmed;runtime;The Delta2 weight dot product branches on the sign of each secret operand on every signature
