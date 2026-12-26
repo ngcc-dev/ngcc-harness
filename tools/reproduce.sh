@@ -2221,6 +2221,42 @@ run_target sign-34 sign-34-10 sh sign-34/reproduce_delta2_dot_branch.sh
 run_target sign-11 sign-11-12 python3 -B sign-11/reproduce_adrs_table_errata.py
 run_target sign-23 sign-23-9 python3 -B sign-23/reproduce_sec4_proof_bounds.py
 
+# 2026-12-26: GitHub issues #389-#475
+run_target sign-24 sign-24-10 sh sign-24/reproduce_zero_gamma_recovery.sh
+run_target kex-03 kex-03-26 sh kex-03/reproduce_opt_zen_stack_overflow.sh
+run_target kex-03 kex-03-27 sh kex-03/reproduce_s2s_decrypt_before_verify.sh
+run_target kex-03 kex-03-28 sh kex-03/reproduce_opt_polarlac_reject_seed.sh
+run_target kex-03 kex-03-29 sh kex-03/reproduce_k2k_plac512star_intt_wrap.sh
+run_target kem-30 kem-30-7 sh kem-30/reproduce_polarlac512star_intt_wrap.sh
+run_target kem-04 kem-04-10 sh kem-04/reproduce_cold_init_passive_recovery.sh
+run_target kem-17 kem-17-12 sh kem-17/reproduce_codegen_init_race.sh
+run_target kem-25 kem-25-12 sh kem-25/reproduce_nevd2_mont_mul_overflow.sh
+run_target kem-25 kem-25-13 sh kem-25/reproduce_nevr3_mont_mul_overflow.sh
+run_target kex-07 kex-07-10 sh kex-07/reproduce_nevaker3_mont_mul_overflow.sh
+run_target sign-07 sign-07-13 python3 -B sign-07/reproduce_table4_msis_2b_gap.py
+run_target sign-07 sign-07-14 sh sign-07/reproduce_rans_advance_oob_read.sh
+run_target sign-07 "sign-07-9 keys" sh sign-07/reproduce_short_key_oob_read.sh
+run_target kem-33 kem-33-14 sh kem-33/reproduce_opt_fo_hash_truncation.sh
+run_target kem-33 kem-33-15 sh kem-33/reproduce_opt_salt_truncation.sh
+run_target kex-01 kex-01-9 sh kex-01/reproduce_dkecca_oom_impersonation.sh
+run_target kex-04 kex-04-10 sh kex-04/reproduce_transcript_nul_labels.sh
+run_target kex-05 kex-05-17 sh kex-05/reproduce_prf_derive_swap.sh
+run_target hash-19 hash-19-10 sh hash-19/reproduce_mdp_domain_collision.sh
+run_target hash-11 hash-11-8 sh hash-11/reproduce_msg_bits_wrap_underflow.sh
+run_target kem-01 kem-01-8 sh kem-01/reproduce_poly_tomsg_boundary.sh
+run_target kem-01 kem-01-9 sh kem-01/reproduce_gen_a_refill_drop.sh
+run_target kem-31 kem-31-11 sh kem-31/reproduce_keygen_gmp_leak.sh
+run_target kem-31 kem-31-12 sh kem-31/reproduce_dec_sqrt_mod_2e_leak.sh
+run_target sign-25 sign-25-13 sh sign-25/reproduce_hash_to_challenge_oom.sh
+run_target sign-05 sign-05-16 sh sign-05/reproduce_sm4_norm_global_race.sh
+run_target sign-05 sign-05-17 sh sign-05/reproduce_h1_batch_scratch_race.sh
+run_target sign-06 sign-06-13 sh sign-06/reproduce_fill_squeeze_oob_keygen.sh
+run_target kem-40 kem-40-11 sh kem-40/reproduce_keygen_mod_inv_sigfpe.sh
+run_target sign-13 "sign-13-5 opt" sh sign-13/reproduce_opt_reduce_clmul_branches.sh
+run_target sign-14 sign-14-13 sh sign-14/reproduce_ref_aes_sbox_leak.sh
+run_target sign-02 sign-02-9 sh sign-02/reproduce_avx2_reject_sample_leak.sh
+run_target kem-16 kem-16-6 sh kem-16/reproduce_opt_parsing_branch_leak.sh
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"
