@@ -1,6 +1,7 @@
 ID;Status;Verification;Title
 hash-01-1;Confirmed;runtime;Partial-message bits control a branch, with a measurable timing dependence
 hash-01-2;Confirmed;runtime;Missing final-block separation gives a 2^64-query distinguisher
+hash-01-3;Confirmed;runtime;Reference afs_tredm_hash() dispatches digest length at runtime against compile-time permutation rounds
 hash-02-1;Confirmed;runtime;Allocation failure returns a successful all-zero digest
 hash-02-2;Confirmed;runtime;Partial-bit AXIS update branches on secret state, with a measurable timing dependence
 hash-02-3;Confirmed;runtime;The invertible AXIS state caps AXIS-768 and AXIS-1024 second-preimage security below their claims
@@ -9,6 +10,7 @@ hash-02-5;Confirmed;review;Optimized message packing indexes tables with message
 hash-02-6;Confirmed;runtime;Byte-aligned lengths just below 2^64 give a constant digest
 hash-02-7;Confirmed;runtime;A shift by 32 in the AVX2 squeeze gives wrong, colliding digests in Clang builds
 hash-02-8;Confirmed;runtime;Padding omits the 64 specified zero bits when the message length is 62 modulo 64
+hash-02-9;Confirmed;runtime;axis_reserve_message_bits() integer wraparound and ILP32 truncation cause zero-size allocation, heap overflow, and double-free
 hash-03-1;Probable;runtime;A backward tree reduces C-Hash-1024 second-preimage work below 1024 bits
 hash-03-2;Confirmed;runtime;Declared lengths within 512 bits of 2^64 wrap the padded-buffer size
 hash-04-1;Confirmed;static;Palindrome messages reduce CHAMP collision bounds to 128 and 256 bits
@@ -75,6 +77,7 @@ hash-18-4;Confirmed;runtime;The MEGASCON-768 and -1024 reference implementations
 hash-18-5;Confirmed;runtime;Declared lengths within one block of 2^64 wrap the padded-buffer size
 hash-18-6;Confirmed;runtime;Section 2.1 and Table 1 give the permutation 20 and 24 rounds, while the Rounds column and the code use 15 and 16
 hash-18-7;Confirmed;runtime;XOF output requests near 2^31 bits return success without output
+hash-18-8;Confirmed;runtime;Section 5.5 specifies the F-SPONGE final-block constant as 0^(c-1)1 inside the output window, contradicting Algorithm 2 and all implementations
 hash-19-1;Confirmed;runtime;Round-key cancellation gives deterministic full-round collisions
 hash-19-2;Confirmed;runtime;Short-message outputs of MoFang-768 and MoFang-1024 are public byte permutations
 hash-19-3;Confirmed;runtime;Fixed-output wrappers ignore the requested digest length
@@ -85,6 +88,7 @@ hash-19-7;Confirmed;runtime;Declared lengths within 1,152 bits of 2^64 wrap the 
 hash-19-8;Confirmed;runtime;MoFang-256-XOF keys each further output block with the last message block instead of the zero block of Algorithm 5
 hash-19-9;Confirmed;runtime;XOF output requests near 2^31 bits return success without output
 hash-19-10;Confirmed;runtime;MoFang-512 and MoFang-256-XOF domain encodings collide under the MDP final-block permutation
+hash-19-11;Confirmed;runtime;Sections 2.4.1, 6.2.2, and 7.1.1 print parallel S-box equations defining a non-bijective 6/8 map contradicting Table 2 and all implementations
 hash-20-1;Confirmed;runtime+static;For short messages, the 384-bit digest is a prefix of the 512-bit digest
 hash-20-2;Confirmed;static;The specified final marker creates cross-rate relations absent from the implementation
 hash-20-3;Confirmed;runtime;Every reference Mozi instance leaks its padded message buffer on every call
@@ -92,6 +96,7 @@ hash-20-4;Confirmed;review;The α matrix of Section 2.4.2 and the MUL step of Al
 hash-20-5;Confirmed;runtime;The Mozi-768 and -1024 reference implementations index messages with int arithmetic and crash on 2 GiB messages
 hash-20-6;Confirmed;runtime;Declared lengths within one block of 2^64 wrap the padded-buffer size
 hash-20-7;Confirmed;runtime;XOF output requests near 2^31 bits return success without output
+hash-20-8;Confirmed;runtime;Section 4.3 prints a wrong degree-2 ANF for S-box bit y2, defining a non-bijective 14/16 map contradicting Algorithm 3, Table 2, and all implementations
 hash-21-1;Confirmed;runtime;A local feedback collision merges complete Neulaser states
 hash-21-2;Confirmed;runtime;Reduction modulo 2^32-5 creates reachable state mergers
 hash-21-3;Confirmed;review;Secret state indexes a 256-byte S-box
@@ -122,15 +127,18 @@ hash-30-1;Lead;runtime+static;Message modification gives a conditional 2^288 col
 hash-30-2;Lead;runtime;An 8-column iterative trail gives an estimated 2^125 collision
 hash-30-3;Lead;runtime;Sparse ZC-1280 trail gives a conditional 2^144 collision estimate
 hash-30-4;Confirmed;runtime;Six round constants are applied in a different order from Table 1.1
+hash-30-5;Confirmed;runtime;Section 3.5.2 misstates ZC-1536's inverse algebraic degree as 3^r instead of 2^r, overstating full-round zero-sum complexity
 hash-31-1;Confirmed;runtime;Cross-domain distinguisher between same-width ZC-DMC instances
 hash-31-2;Lead;runtime+static;Message modification gives a conditional 2^288 collision estimate
 hash-31-3;Lead;runtime;An 8-column iterative trail gives an estimated 2^125 collision
 hash-31-4;Lead;runtime;Sparse ZC-1280 trail gives a conditional 2^144 collision estimate
 hash-31-5;Confirmed;runtime;Six round constants are applied in a different order from Table 1.1
+hash-31-6;Confirmed;runtime;Section 3.5.2 misstates ZC-1536's inverse algebraic degree as 3^r instead of 2^r, overstating full-round zero-sum complexity
 hash-32-1;Confirmed;static;The specified and implemented ZC-EDMC mappings differ
 hash-32-2;Lead;runtime+static;Message modification gives a conditional 2^288 collision estimate
 hash-32-3;Lead;runtime;Sparse ZC-1280 trail gives a conditional 2^144 collision estimate
 hash-32-4;Confirmed;runtime;Six round constants are applied in a different order from Table 1.1
+hash-32-5;Confirmed;runtime;Section 3.5.2 misstates ZC-1536's inverse algebraic degree as 3^r instead of 2^r, overstating full-round zero-sum complexity
 hash-33-1;Confirmed;runtime;The reference XOF implementation branches on each output bit, with a measurable timing dependence
 hash-33-2;Confirmed;runtime;Fixed-output wrappers ignore the requested digest length
 hash-33-3;Proof gap;runtime;Theorem 2's indifferentiability bound does not hold for Thunder-XOF-256 and -384, whose squeezing rate exceeds the capacity
@@ -181,6 +189,7 @@ kem-04-7;Confirmed;runtime;A failed XOF allocation samples the secret key or the
 kem-04-8;Confirmed;runtime;A ciphertext computed from the public key makes decapsulation loop forever
 kem-04-9;Confirmed;runtime;message_random2 indexes its tail mask by PARAM_K, clearing five bits of every encapsulated plaintext
 kem-04-10;Confirmed;runtime;Unsynchronized cold-start field and modulus initialization exposes secret vectors and enables passive shared-secret recovery
+kem-04-11;Confirmed;runtime;ffi_vec_set_random_from_support_using_shake eliminates zeros with 2x index-periodic bias, reuses XOF offset 0, and reduces pivot indices modulo n without rejection
 kem-05-1;Confirmed;runtime;The default library deterministically generates a public secret key
 kem-05-2;Confirmed;runtime;Same-key multi-instance decoding misses BIKE-MLThre-128 and -256 targets
 kem-05-3;Confirmed;runtime;Concurrent calls share one unlocked DRBG that each call reseeds through a zero state, exposing session keys and key pairs
@@ -241,6 +250,7 @@ kem-12-5;Confirmed;runtime;A failed allocation in CTL's EXPAND returns an unwrit
 kem-12-6;Confirmed;runtime;Static watermark kg_cw_max_v1_abs latches across calls, breaking CTL-3329-2048 short-key decoding and hanging keygen
 kem-12-7;Proof gap;runtime;Bitwise `&` instead of `+` in the mod-2 CRT parity lift halves the `c'` decoding radius, raising modelled CTL-257-512 and CTL-769-1024 honest DFR to 2^-29.6 and 2^-30.0
 kem-12-8;Confirmed;runtime;Unchecked `calloc` failures in `CTL-3329-2048` emit all-zero `c1` or `pk` with `rc = 0` and hang on persistent OOM
+kem-12-9;Confirmed;runtime;CTL-3329-2048 exact decryption branches on secret polynomial magnitudes and centered remainders
 kem-13-1;Confirmed;runtime;DKEM's rejection key does not bind the full ciphertext
 kem-13-2;Confirmed;runtime;Malicious public key defeats DKEM's contributory key derivation
 kem-13-3;Confirmed;runtime;A 16-bit NTT butterfly silently breaks honest DKEM-512 sessions
@@ -286,6 +296,7 @@ kem-17-9;Confirmed;runtime;Failed helper allocations give a fixed key pair or a 
 kem-17-10;Proof gap;runtime;Propositions 6.2.4 and 6.2.5 do not certify the failure rates claimed for HEP-QC-1, -3 and -5
 kem-17-11;Confirmed;runtime;HEP-QC-7 sets `UTILS_REJECTION_THRESHOLD` above `2^24`, disabling key-generation rejection sampling
 kem-17-12;Confirmed;runtime;Unsynchronized cold-start initialization in code_generator_matrix() corrupts public keys across threads
+kem-17-13;Confirmed;runtime;code_encode_matrix branches, runs tzcnt, and indexes G_mask on secret message bits with a measurable timing channel
 kem-18-1;Confirmed;runtime;Partial rejection mask leaks the candidate shared secret
 kem-18-2;Lead;static;Reducible rings project LoongKEM into much smaller SLWE instances
 kem-18-3;Confirmed;runtime;Public consistency equations recover Loong128, Loong256 and Loong384 shared secrets
@@ -296,6 +307,8 @@ kem-18-7;Proof gap;runtime;The failure analysis understates the compression erro
 kem-18-8;Confirmed;runtime;Additional Loong384 and Loong512 encapsulation reads one byte past the public key
 kem-18-9;Confirmed;runtime;The KEM API ignores declared input lengths and over-reads short buffers
 kem-18-10;Confirmed;runtime;A failed XOF allocation leaves the previous session key in encapsulation
+kem-18-11;Confirmed;runtime;`sample_vector` decodes 16-bit XOF words big-endian instead of Algorithm 7's little-endian order
+kem-18-12;Confirmed;runtime;Flat `sample_vector` call diverges from Algorithm 19/20 four-slice matrix sampling (and Reference `poly.c` loops to `4*len` on a `3*len` buffer)
 kem-19-1;Lead;review;Lore-512's reducible ring admits smaller quotient attacks
 kem-19-2;Confirmed;runtime+static;Lore-384 and -512 emit 256-bit keys from 256-bit keygen seeds
 kem-19-3;Probable;runtime+static;BCH decoding timing leaks Lore secret coefficients
@@ -379,6 +392,7 @@ kem-29-1;Confirmed;runtime;The submission ships a complete public-key-only break
 kem-29-2;Confirmed;static;The specified aligned basis directly exposes the secret isometry
 kem-29-3;Confirmed;static;Decoding radii contradict the specified error and lattice geometry
 kem-29-4;Confirmed;static;Norm-only validation gives one-query ciphertext aliases
+kem-29-5;Confirmed;runtime;Decapsulation returns explicit error code -1 on implicit rejection across all six implementations
 kem-30-1;Probable;runtime;Re-encryption rejection sampling leaks the decrypted-message class
 kem-30-2;Confirmed;static;Secret-indexed LLR tables expose PolarLAC decoding through the cache
 kem-30-3;Confirmed;static;Reference and optimized PolarLAC fail cross-decapsulation
@@ -398,6 +412,7 @@ kem-31-9;Confirmed;runtime;Unsynchronized global kernel-point array `K[83]` cras
 kem-31-10;Lead;review;Unverified subexponential quantum EndRing proposal targets QIMEN-PIKE's prime sizing across NGCC-1, NGCC-2 and NGCC-3
 kem-31-11;Confirmed;runtime;Key generation runs variable-time GMP and secret-dependent branches on ideal.norm and ideal.lattice
 kem-31-12;Confirmed;runtime;Decapsulation ibz_sqrt_mod_2e branches on every lifted secret bit with per-bit GMP heap allocations
+kem-31-13;Confirmed;runtime;Decapsulation branches on secret values in fp2_dlog_2e_rec, theta_isogenies, ec, ibz_to_digits, and Optimized fp_inv
 kem-32-1;Confirmed;review;Debug path retains the secret error vector
 kem-32-2;Confirmed;runtime;Same-key multi-instance decoding misses QCTM-128 and -256 targets
 kem-32-3;Confirmed;static;The bundled RNG limits QCTM-512 key-generation and encapsulation randomness to 384 bits
@@ -408,6 +423,7 @@ kem-32-7;Confirmed;runtime;The optimized root finder reuses its freed scratch po
 kem-32-8;Confirmed;runtime;Key generation zeroes the shared DRBG while reseeding it, so a concurrent encapsulation can have a public session key
 kem-32-9;Confirmed;runtime;The optimized tree shares its key caches and root-finding scratch between threads, so an encapsulation can be decapsulated under another caller's key
 kem-32-10;Confirmed;runtime;Unsynchronized cold-start `gf_init()` races across threads, returning wrong decapsulation keys in both Reference and Optimized QCTM
+kem-32-11;Confirmed;runtime;Decapsulation leaks secret Goppa key through 2 MiB GF(2^18) log/exp tables, 1 MiB Linv support lookups, and secret-dependent decoder branches
 kem-33-1;Confirmed;runtime;Decapsulation re-expands the private seed with a variable-length sampler
 kem-33-2;Confirmed;review;Decryption multiplication traverses secret support positions
 kem-33-3;Confirmed;runtime+static;The optimized API generates predictable keys and encapsulations
@@ -423,6 +439,7 @@ kem-33-12;Confirmed;runtime;The optimized KEM API ignores declared input lengths
 kem-33-13;Confirmed;runtime;GCC compiles the optimized Reed-Muller find_peaks mask into branches on bits 4 to 6 of every decoded symbol
 kem-33-14;Confirmed;runtime;Optimized KEM truncates H(pk) to untagged SM3-256, omits FO domain tags, and overwrites dead SHA3 calls
 kem-33-15;Confirmed;runtime;Optimized x86 headers hardcode SALT_BYTES to 16 across all higher security levels
+kem-33-16;Confirmed;runtime;With Clang, Reed-Solomon decoding branches on error-locator degree and error positions in compute_z_poly and compute_error_values
 kem-34-1;Proof gap;runtime;Rudraksh2-128 has a 2^64-iteration generic search before oracle costs
 kem-34-2;Confirmed;runtime;Cortex-M4 uses an incompatible Minal decoder constant
 kem-34-3;Confirmed;runtime;KEM entry points ignore caller-declared buffer lengths
@@ -448,6 +465,7 @@ kem-36-9;Confirmed;runtime;Same-key multi-instance decoding puts three TRIKE set
 kem-36-10;Confirmed;runtime;Failed helper allocations give zero or public-derived keys
 kem-36-11;Confirmed;runtime;Decapsulation ignores the declared ciphertext length
 kem-36-12;Confirmed;runtime;Near codewords put the TRIKE decoding failure rate far above its stated bound
+kem-36-13;Confirmed;runtime;Key generation, weak-key testing, and error sampling index memory with secret supports and message-derived positions
 kem-37-1;Confirmed;runtime;Decapsulation re-expands its private support with variable work
 kem-37-2;Lead;runtime;FO re-encryption leaks the decrypted message through sampler timing
 kem-37-3;Confirmed;runtime;Same-key multi-instance decoding puts all TriQ-KEM sets below target
@@ -468,13 +486,15 @@ kem-38-8;Confirmed;runtime;Cubic-jet syzygies recover UVW's secret structure fro
 kem-38-9;Confirmed;runtime;A failed coin-seeding allocation makes the encapsulated key computable from the ciphertext
 kem-38-10;Confirmed;runtime;Encapsulation ignores the declared public-key length
 kem-38-11;Confirmed;runtime;Overlapping first decapsulations race on the lazily built COMB_TABLE and crash
+kem-38-12;Confirmed;runtime;UVW-KEM decapsulation leaks unzeroed expanded secret keys and ciphertext buffers on rejected ciphertexts
+kem-38-13;Confirmed;runtime;Field inversion indexes gf_inv_table and gf_vec_mat_mul skips zero entries on secret values during decapsulation
 kem-39-1;Confirmed;review;PRF substream reuse violates the IND-CPA proof's independence premise
 kem-39-2;Confirmed;runtime;WeaverKEM-256 omits its high-layer BCH decoder
 kem-39-3;Confirmed;runtime;BCH decoders mis-correct some errors within their designed radius
 kem-39-4;Confirmed;runtime;Matrix and lifting samplers differ from the normative parsers
 kem-39-5;Confirmed;runtime;Message encoding uses the wrong half-modulus
 kem-39-6;Proof gap;static;The IND-CPA hybrid needs a public-key-dependent shift not covered by its assumption
-kem-39-7;Confirmed;review;Decapsulation decodes and re-samples with secret-dependent branches and addresses
+kem-39-7;Confirmed;runtime;Decapsulation decodes and re-samples with secret-dependent branches and addresses
 kem-39-8;Confirmed;runtime;A ciphertext with exactly t errors in a BCH codeword writes past the decoder's error-location array
 kem-39-9;Confirmed;runtime;Decapsulation reads past the error-locator array, and the KEM API reads past short ciphertexts and public keys
 kem-39-10;Confirmed;runtime;Optimized WeaverKEM AVX2 kernels access past stack arrays, and Clang WeaverKEM-256 builds fail every round trip
@@ -491,6 +511,7 @@ kem-40-8;Confirmed;runtime;The overflow locator accepts false matches, which put
 kem-40-9;Confirmed;runtime;At the submitted flags, GCC compiles the sign selection of the encryption noise into a branch in yuanyang-512
 kem-40-10;Confirmed;runtime;A failed DRBG instantiation in encryption makes the encapsulated key computable from the ciphertext
 kem-40-11;Confirmed;runtime;Unreduced input in public_key_from_pair triggers SIGFPE in mod_inv during key generation
+kem-40-12;Confirmed;runtime;With Clang, encryption branches on every blinding-message bit at kem.c:125
 kem-41-1;Proof gap;runtime;The numerical DFR model averages over messages while the proof assumes worst-case correctness
 kem-41-2;Confirmed;runtime;Key generation ignores XOF failure and can return decryption keys sampled from stale stack data
 kem-41-3;Confirmed;runtime;Decoding stores each bit at a secret-selected address
@@ -519,7 +540,7 @@ kex-02-3;Confirmed;runtime;Leaking one in-session encapsulated key permits initi
 kex-02-4;Confirmed;runtime;A copied certified public key enables an unknown-key-share
 kex-02-5;Confirmed;runtime;An unauthenticated responder observes decapsulation failures
 kex-02-6;Proof gap;static;Failure terms make the stated QROM bounds non-tight
-kex-02-7;Confirmed;static;Incoming message lengths are ignored before fixed-size reads
+kex-02-7;Confirmed;runtime;Incoming message lengths are ignored before fixed-size reads
 kex-02-8;Confirmed;runtime;A failed hash allocation in key generation makes the C256/C512 long-term key public
 kex-02-9;Confirmed;runtime;AFS-KEX C128 draws the encryption error e1 from B6, while Fig. 1 and the stated failure rates use B5
 kex-03-1;Confirmed;review;Bits-versus-bytes error reduces the ephemeral secret to 64 bits
@@ -551,6 +572,7 @@ kex-03-26;Confirmed;runtime;Unchecked input lengths cause stack-buffer-overflow 
 kex-03-27;Confirmed;runtime;All twelve CreTAKE-S2S initiators invoke CPA-only decryption before signature verification
 kex-03-28;Confirmed;runtime;Optimized embedded PolarLAC headers hardcode a 32-byte FO rejection seed, breaking SK length interop and halving 512-bit rejection seeds
 kex-03-29;Confirmed;runtime;Reference PolarLAC-512-Star inverse NTT wraps int16_t on indices 0..7, breaking K2K-PLAC512Star cross-implementation agreement
+kex-03-30;Confirmed;runtime;Embedded ZEN `pke_dec` stores decoded bits at secret-selected addresses and key generation indexes `qinv` (scalar and AVX2 `vpgatherdd`)
 kex-04-1;Confirmed;runtime;DKEX-512 silently derives different keys in honest sessions
 kex-04-2;Confirmed;runtime;DKEX ignores input lengths before fixed-size reads
 kex-04-3;Confirmed;runtime+static;DKEX-512 authentication has only a 256-bit key-generation space
@@ -602,6 +624,7 @@ kex-08-7;Confirmed;runtime;Concurrent key generations and derivations share the 
 kex-08-8;Confirmed;runtime;NIIKE-lv512 public keys and shared secrets encode uninitialised stack memory
 kex-08-9;Confirmed;runtime;Reference and Optimized `fp_decode` diverge on non-canonical field inputs `x >= p` in NIIKE-lv128 and NIIKE-lv256
 kex-08-10;Lead;review;Unverified EndRing preprint claims unconditional classical polynomial-time vectorization for inert-prime orientations (lv128, lv256) and subexponential quantum EndRing
+kex-08-11;Confirmed;runtime;The KEX API ignores declared input lengths, over-reads short keys, and leaves output length parameters unset
 kex-09-1;Confirmed;runtime;Decapsulation re-expands its secret key with a variable-length sampler
 kex-09-2;Lead;runtime;FO re-encryption leaks the decrypted message through sampler timing
 kex-09-3;Confirmed;runtime;Role labels instead of identities permit a copied-key unknown-key-share
@@ -630,6 +653,8 @@ sign-01-13;Confirmed;runtime;AVX2 key generation writes past exactly sized keys,
 sign-01-14;Confirmed;runtime;A failed seed-expansion allocation in key generation leaves the mask key as stack residue, which can give s1 from one signature
 sign-01-15;Confirmed;runtime;AVX2 signing and verification write 4 bytes past the challenge buffer and read past internal stack buffers
 sign-01-16;Confirmed;runtime;`reject_uniform` advances by 13 bytes instead of 11 in its tail loop, breaking cross-implementation interoperability
+sign-01-17;Confirmed;runtime;AVX2 and NEON signing norm checks abort mid-polynomial on secret-dependent blocks
+sign-01-18;Confirmed;runtime;Key generation rejection sampling indexes 8-KiB and 1-KiB tables under SHA3 and branches on secret XOF candidates across all trees
 sign-02-1;Confirmed;static;A 512-bit unsalted message representative caps forgery security at 256 bits
 sign-02-2;Confirmed;runtime;A shared bimodal sign leaks equivalent BiT-128 and BiT-256 signing keys
 sign-02-3;Probable;runtime;Mask-seed collisions and an offline mask-seed search recover an equivalent BiT signing key
@@ -639,6 +664,7 @@ sign-02-6;Confirmed;runtime;Failed allocations in the BiT XOF helpers make signi
 sign-02-7;Confirmed;runtime;BiT-256's 13-bit mask sampler truncates every `8i+4` coefficient of `y_2` to 12 bits and overlaps 7 bits with `8i+5`
 sign-02-8;Confirmed;runtime;`bit_sig_sign` reuses `y_2` across `z_0`/`z_1` rejections, diverging from Figure 5 and Lemma 2 alongside a false per-coefficient reuse claim in §6.1
 sign-02-9;Confirmed;runtime;AVX2 rejection sampling uses secret-dependent fast-accept skips, `tzcnt` loops, indexed loads, lazy XOF refills and short-circuiting
+sign-02-10;Confirmed;runtime;AVX2 key generation indexes 2–4 KiB `rej_s1_vals` and 256-byte `rej_s1_cnt` tables with secret-derived bytes
 sign-03-1;Confirmed;runtime;Hypertree index collapse causes repeated few-time keys
 sign-03-2;Confirmed;runtime;FORS+C accumulation gives a below-target fresh-message forgery
 sign-03-3;Confirmed;review;The WOTS+C zero-bit test checks bits the encoding already uses
@@ -701,6 +727,7 @@ sign-07-11;Confirmed;runtime;A full-length signature with an oversized rANS coun
 sign-07-12;Confirmed;runtime;A failed hash allocation makes signing reuse the previous call's masks, or verification accept a keyless forgery
 sign-07-13;Proof gap;runtime;The MSIS_2B security assumption in Theorem 4.1 and Lemma 4.1 falls below the 128-, 256- and 512-bit classical targets
 sign-07-14;Confirmed;runtime;RansDecAdvance checks its buffer bound only on entry, causing a 1-byte out-of-bounds read on valid rANS counts
+sign-07-15;Confirmed;runtime;With Clang, MultiplyPoly branches on secret challenge and bimodal chunk signs during signing
 sign-08-1;Confirmed;static;The implemented message representative caps forgery security at 256 bits
 sign-08-2;Confirmed;runtime;The compression-consistency restart leaks an equivalent DARTS-128 signing key
 sign-08-3;Confirmed;runtime+static;Reference and AVX2 DARTS expand different public matrices
@@ -793,6 +820,7 @@ sign-15-18;Confirmed;review;ATLAS-512 expands its public matrix with 24-bit coef
 sign-15-19;Confirmed;runtime;Every signing call leaks the message buffer
 sign-15-20;Confirmed;runtime;Discarded pseudoXOF failures make the verifier reuse the previous digest and the signer reuse the previous mask
 sign-15-21;Confirmed;runtime;The norm check rejects z coefficients equal to −(γ1 − β1 − 1)
+sign-15-22;Confirmed;runtime;Signing leaks secret-key-dependent rejection paths in ct0/hint norm checks and secret-indexed challenge sampling on rejected attempts
 sign-16-1;Proof gap;review;The stated hash requirement is too weak for the EUF-CMA target
 sign-16-2;Proof gap;review;Polynomial solutions of the relaxed Octarine-512 SIS estimates
 sign-16-3;Confirmed;runtime;A failed hash allocation leaves the previous digest in the verifier
@@ -826,7 +854,7 @@ sign-19-5;Confirmed;runtime;Every high-level SM3 signature exposes part of `SK.p
 sign-19-6;Confirmed;runtime+static;Reference high-level SM3 hashes copy past their digest buffers, and Clang builds reject their own signatures
 sign-19-7;Confirmed;runtime;The index sampler can run out of randomness, and the failure is ignored
 sign-19-8;Confirmed;runtime;SM3 fixed points extend any signed message under its own signature
-sign-19-9;Confirmed;runtime;"Four AVX2 ""s"" parameter headers set the wrong GWOTS checksum width"
+sign-19-9;Confirmed;runtime;Four AVX2 "s" parameter headers set the wrong GWOTS checksum width
 sign-19-10;Proof gap;runtime;The EU-CMA theorem's single-tweak SM-TCR term does not cover the GWOTS+C counter
 sign-19-11;Confirmed;runtime;A failed allocation in the AVX2 SM3 hash yields a valid signature that allows grafting forgeries
 sign-19-12;Confirmed;runtime;The reference SM3 trees ignore failed XOF expansions, so a failed bitmask expansion yields a signature that allows grafting forgeries
@@ -860,6 +888,8 @@ sign-22-10;Confirmed;runtime;Rhyme-SM3 leaks its XOF buffers on every verificati
 sign-22-11;Confirmed;runtime;Concurrent signing reads another key's secret basis from static caches, so a co-resident key holder recovers that key
 sign-22-12;Confirmed;runtime;Concurrent first verifications race on the lazily built rANS tables and reject honest signatures
 sign-22-13;Confirmed;runtime;A failed `realloc` in `sm3_xof.c` zero-fills XOF output, yielding publicly recoverable `KeyGen(0)` keys and all-zero verification acceptance
+sign-22-14;Confirmed;runtime;Key-generation basis solver runs variable-time Lehmer division, secret-dependent branching, and secret-sized heap reallocations on accepted keys
+sign-22-15;Confirmed;runtime;Signing reductions in `creduce` (shipped GCC `-O2`/`-O3`) and `zpntt.c` (Clang `-O2`/`-O3`) compile to secret-dependent branches
 sign-23-1;Confirmed;runtime;Reversed transition leaks Shuttle's signing key
 sign-23-2;Confirmed;static;Shuttle's ICCS build uses the external DRBG as an XOF
 sign-23-3;Probable;runtime;A λ-bit masking seed exposes Shuttle signing keys below every claimed level
@@ -869,6 +899,7 @@ sign-23-6;Confirmed;runtime;A failed DRBG allocation in the XOF wrapper exposes 
 sign-23-7;Confirmed;runtime;SampleY branches on each candidate's acceptance, and the rejection counts depend on the mask's signs
 sign-23-8;Confirmed;runtime;Signing and verification refuse every message longer than 8 KiB
 sign-23-9;Proof gap;runtime;Section 4's concrete security bounds omit Q_S and B factors, evaluate reprogramming at α = 2λ − 2, and leave the Rényi log-approximation term unfinished
+sign-23-10;Confirmed;runtime;Optimized and Additional N-way DRBG helpers branch on carry propagation over secret seed_y-derived state
 sign-24-1;Confirmed;runtime;Chunked Reed–Solomon encoding reveals the signing witness
 sign-24-2;Confirmed;runtime;Zero 16-bit challenge exposes the signing witness
 sign-24-3;Confirmed;static;Signing rebuilds the public state with secret-dependent control flow
@@ -892,6 +923,7 @@ sign-25-10;Probable;runtime;Replacing the last small-degree step of the auxiliar
 sign-25-11;Proof gap;runtime;Shipped q-search restarts on ~1 in 700 Level2-eff signatures and 5 of 8 sets miss §3.2.2's 2^-64 target, while Chapter 9 assumes a failure-free signer
 sign-25-12;Lead;review;Unverified subexponential quantum EndRing proposal targets SQIsign2D2's prime sizing across all eight parameter sets
 sign-25-13;Confirmed;runtime;hash_to_challenge ignores pseudohash failures, leaves malloc unchecked, and copies one byte of counter
+sign-25-14;Confirmed;runtime;xDBLMUL_3 branches on secret scalars via memcmp across all sixteen implementations
 sign-26-1;Lead;review;Prime sizing assumes a superseded square-root isogeny cost
 sign-26-2;Confirmed;static;Missing challenge grinding drops Levels 1 and 3 below their targets
 sign-26-3;Confirmed;static;A failed final split can accept an altered signature in a reused verifier process
@@ -905,6 +937,7 @@ sign-26-10;Confirmed;runtime;Algorithm 28 picks the wrong kernel generator, so a
 sign-26-11;Confirmed;runtime;Honest signing dies with SIGFPE or never returns when the auxiliary degree is negative or too small
 sign-26-12;Confirmed;runtime;Concurrent verifications and signatures share the file-scope kernel-point array, so valid signatures are rejected
 sign-26-13;Lead;review;Unverified subexponential quantum EndRing proposal targets SQIsign2D-push1/2's prime sizing across all four levels
+sign-26-14;Confirmed;runtime;GCC compiles Fiat-Crypto fiat_p*_sub into secret-dependent conditional branches across all four levels
 sign-27-1;Confirmed;runtime;Malformed signatures or public keys abort or hang the verifier
 sign-27-2;Lead;review;Triangle prime sizing relies on the former square-root attack cost
 sign-27-3;Confirmed;static;A known signature transfers to a new message in about 2^(lambda/2) work
@@ -925,12 +958,13 @@ sign-28-2;Confirmed;runtime;The reference verifier ignores required BAVC opening
 sign-28-3;Confirmed;static;The implementations omit the Hash4 step required by the proof
 sign-28-4;Confirmed;static;Reference universal hashing reads beyond an eight-byte stack buffer
 sign-28-5;Confirmed;runtime;An undocumented exported helper generates keys from a public constant
-sign-28-6;Confirmed;static;Witness-position expansion branches on the long-term secret
+sign-28-6;Confirmed;runtime;Witness-position expansion branches on the long-term secret
 sign-28-7;Confirmed;runtime;At λ = 160 the VOLE tapes keep 128 of every 160 PRG bits, unlike Algorithm 8
 sign-28-8;Confirmed;runtime;Optimized SYDO discards `pseudoXOF` allocation failures, yielding all-zero-witness keys in `sig_keygen` and stack-reused forgery acceptance in `sig_verify`
 sign-28-9;Confirmed;runtime;Reference `vole_both` silently returns on `calloc` failure, exposing the long-term signing witness verbatim in returned signatures
 sign-28-10;Confirmed;runtime;Reference AES and Rijndael index S-box and 4-KiB T-tables with secret witness positions and secret tree seeds
 sign-28-11;Proof gap;runtime;Section 6.2–6.5 inherits FAEST v2 proof errors, drops G_6 PRP terms and Q_sig, and leaves SYDO-160 QROM bounds vacuous at 2^80 queries
+sign-28-12;Confirmed;runtime;Unsynchronized cold-start initialization of `rank_table` in reference `triple_rank8` corrupts QuickSilver proofs and produces invalid signatures
 sign-29-1;Confirmed;runtime;One signature reveals the complete signing witness
 sign-29-2;Confirmed;static;Deterministic TINS expansion depends on the external DRBG
 sign-29-3;Confirmed;runtime+static;Unchecked signature length overflows the verifier's path buffer
@@ -971,6 +1005,8 @@ sign-32-5;Confirmed;runtime;The F3 decoder accepts an unused trit code and paddi
 sign-32-6;Confirmed;runtime;A failed matrix-DRBG instantiation in key generation publishes a key that anyone can sign for
 sign-32-7;Confirmed;runtime;Global `uvw_drng` pointer is reassigned to a stack-local DRNG context, corrupting concurrent calls and leaving a dangling stack pointer
 sign-32-8;Confirmed;runtime;`uvw_hash_read` discards `pseudoXOF` allocation failures, enabling silent zero-syndrome cross-message acceptance under two-sided memory limits
+sign-32-9;Confirmed;runtime;UVW leaks megabytes of unzeroed secret matrix buffers per keygen and signature in `gauss.c`, `dec_z`, and `uvw_sign`
+sign-32-10;Confirmed;runtime;Diagonal-permutation module `dp.c` performs secret-permutation-indexed memory accesses and hardware-division shuffles on every signature
 sign-33-1;Confirmed;runtime;Publicly reproducible signing keys
 sign-33-2;Confirmed;static;A 256-bit implementation prehash limits forgery security to 128 bits
 sign-33-3;Proof gap;static;The VDOO-256 and -512 proof bound contains a 128-bit salt term
@@ -984,6 +1020,7 @@ sign-33-10;Confirmed;runtime;Concurrent key generations share static buffers and
 sign-33-11;Proof gap;runtime;Honest signatures avoid the diagonal layer's secret hyperplanes, so the EUF-CMA proof's signing simulation does not hold
 sign-33-12;Confirmed;runtime;Key generation leaves F∘T in a static buffer, and the compiler removes its wipes of S and T
 sign-33-13;Confirmed;runtime;`hash_msg` discards `pseudoXOF` allocation failures, letting memory-limited signers and verifiers accept cross-message forgeries on long messages
+sign-33-14;Confirmed;runtime;Optimized key generation indexes the 8-KiB `__gf256_mul` table with secret `T` and `F ∘ T` entries
 sign-34-1;Confirmed;runtime;Wrong perturbation covariance leaks secret-basis information
 sign-34-2;Confirmed;runtime;Non-injective public-key packing creates key aliases
 sign-34-3;Confirmed;runtime;Wrong wide-sampler constant leaks secret-basis information through signature means
@@ -994,3 +1031,5 @@ sign-34-7;Confirmed;runtime;The presampler's zero-centred sampler branches on ea
 sign-34-8;Proof gap;runtime;Delta1 takes its cosine from a polynomial for cos(c) on the unreduced centre, not cos(2πc)
 sign-34-9;Confirmed;runtime;`fill_rand_doubles` discards `prng_get_bytes` errors in `yuanyang_pairgen`, hanging key generation or returning a subfield key on RNG failure
 sign-34-10;Confirmed;runtime;The Delta2 weight dot product branches on the sign of each secret operand on every signature
+sign-34-11;Confirmed;runtime;Reference signing NTT normalizers `qntt_norm_i32` and `q2_norm_i32` compile to secret-dependent branches at shipped `-O2` flags
+sign-34-12;Confirmed;runtime;GCC compiles `fpr_to_q63` and `berexp` clamps to secret-dependent branches across all reference and optimized builds

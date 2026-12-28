@@ -2257,6 +2257,52 @@ run_target sign-14 sign-14-13 sh sign-14/reproduce_ref_aes_sbox_leak.sh
 run_target sign-02 sign-02-9 sh sign-02/reproduce_avx2_reject_sample_leak.sh
 run_target kem-16 kem-16-6 sh kem-16/reproduce_opt_parsing_branch_leak.sh
 
+# 2026-12-28: NICCS forums and GitHub issues #476-#529
+run_target hash-01 hash-01-3 sh hash-01/reproduce_ref_digest_len_rounds.sh
+run_target kex-01 "kex-01-3 pkb" sh kex-01/reproduce_short_pkb_oob_read.sh
+run_target kex-02 "kex-02-7 pkb" sh kex-02/reproduce_short_pkb_oob_read.sh
+run_target kex-08 kex-08-11 sh kex-08/reproduce_ignored_lengths.sh
+run_target hash-02 hash-02-9 sh hash-02/reproduce_reserve_bits_wrap.sh
+run_target hash-18 hash-18-8 sh hash-18/reproduce_sec55_domain_constant.sh
+run_target hash-19 hash-19-11 python3 -B hash-19/reproduce_sbox_parallel_spec.py
+run_target hash-20 hash-20-8 python3 -B hash-20/reproduce_sbox_anf_y2.py
+run_target hash-30 hash-30-5 sh hash-30/reproduce_zc1536_inverse_degree.sh
+run_target hash-31 hash-31-6 sh hash-31/reproduce_zc1536_inverse_degree.sh
+run_target hash-32 hash-32-5 sh hash-32/reproduce_zc1536_inverse_degree.sh
+run_target kem-04 kem-04-11 sh kem-04/reproduce_support_sampler_bias.sh
+run_target kem-18 kem-18-11 sh kem-18/reproduce_sample_vector_endian.sh
+run_target kem-18 kem-18-12 sh kem-18/reproduce_sample_matrix_flat_slices.sh
+run_target kem-29 kem-29-5 sh kem-29/reproduce_explicit_reject_return.sh
+run_target kem-17 kem-17-13 sh kem-17/reproduce_encode_matrix_timing.sh
+run_target kem-36 kem-36-13 sh kem-36/reproduce_sample_secret_indexing.sh
+run_target kem-12 kem-12-9 sh kem-12/reproduce_ctl3329_decrypt_branches.sh
+run_target kem-31 kem-31-13 sh kem-31/reproduce_dec_nongmp_branches.sh
+run_target kem-32 kem-32-11 sh kem-32/reproduce_dec_goppa_table_leaks.sh
+run_target kem-38 kem-38-12 sh kem-38/reproduce_dec_reject_sk_leak.sh
+run_target kem-38 kem-38-13 sh kem-38/reproduce_gf_inv_table_leak.sh
+run_target kem-39 "kem-39-7 mod8" sh kem-39/reproduce_bch_mod8_table_leak.sh
+run_target kem-40 kem-40-12 sh kem-40/reproduce_clang_blindmessage_branch.sh
+run_target kem-33 kem-33-16 sh kem-33/reproduce_clang_rs_decode_branches.sh
+run_target sign-28 "sign-28-6 keygen" sh sign-28/reproduce_keygen_combinadic_branches.sh
+run_target sign-28 sign-28-12 sh sign-28/reproduce_ref_rank_table_race.sh
+run_target sign-32 sign-32-9 sh sign-32/reproduce_gauss_heap_leaks.sh
+run_target sign-32 sign-32-10 sh sign-32/reproduce_dp_perm_sidechannel.sh
+run_target sign-33 sign-33-14 sh sign-33/reproduce_opt_gf256_table_leak.sh
+run_target sign-01 sign-01-17 sh sign-01/reproduce_avx2_emulate_norm_branch.sh
+run_target sign-01 sign-01-18 sh sign-01/reproduce_keygen_eta_table_branch.sh
+run_target sign-07 sign-07-15 sh sign-07/reproduce_clang_multiplypoly_branch.sh
+run_target sign-15 sign-15-22 sh sign-15/reproduce_sign_ct0_challenge_leak.sh
+run_target sign-22 sign-22-14 sh sign-22/reproduce_keygen_solver_sidechannel.sh
+run_target sign-22 sign-22-15 sh sign-22/reproduce_sign_creduce_zpntt_branches.sh
+run_target sign-34 sign-34-11 sh sign-34/reproduce_ref_ntt_norm_branches.sh
+run_target sign-34 sign-34-12 sh sign-34/reproduce_gcc_fpr_berexp_branches.sh
+run_target sign-23 sign-23-10 sh sign-23/reproduce_nway_drbg_carry_branch.sh
+run_target sign-25 sign-25-14 sh sign-25/reproduce_xdblmul3_memcmp_branch.sh
+run_target sign-26 sign-26-14 sh sign-26/reproduce_gcc_fiat_sub_branch.sh
+run_target sign-02 sign-02-10 sh sign-02/reproduce_avx2_keygen_s1_tables.sh
+run_target kex-03 kex-03-30 sh kex-03/reproduce_zen_pke_qinv_sidechannel.sh
+
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"
