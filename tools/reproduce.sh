@@ -2302,6 +2302,14 @@ run_target sign-26 sign-26-14 sh sign-26/reproduce_gcc_fiat_sub_branch.sh
 run_target sign-02 sign-02-10 sh sign-02/reproduce_avx2_keygen_s1_tables.sh
 run_target kex-03 kex-03-30 sh kex-03/reproduce_zen_pke_qinv_sidechannel.sh
 
+# 2026-12-29: NICCS forums (Galas, AFS-TrEDM, ZC-EDMC) and arXiv quantum-sponge audit (QILIN, Vedak)
+run_target sign-12 sign-12-12 python3 -B sign-12/reproduce_bam_low_degree.py
+run_target hash-01 hash-01-4 sh hash-01/reproduce_sbox_hull_midstate.sh
+run_target hash-01 hash-01-5 sh hash-01/reproduce_rebound_lbd_structure.sh
+run_target hash-23 hash-23-3 python3 -B hash-23/reproduce_quantum_sponge_proof_gap.py
+run_target hash-27 hash-27-5 python3 -B hash-27/reproduce_quantum_sponge_proof_gap.py
+run_target hash-32 hash-32-6 sh hash-32/reproduce_edmc_midpoint_zerosum.sh
+run_target hash-32 hash-32-7 python3 -B hash-32/reproduce_edmc_freestart_cf_collision.py
 
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then

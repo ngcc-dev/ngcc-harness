@@ -2,6 +2,8 @@ ID;Status;Verification;Title
 hash-01-1;Confirmed;runtime;Partial-message bits control a branch, with a measurable timing dependence
 hash-01-2;Confirmed;runtime;Missing final-block separation gives a 2^64-query distinguisher
 hash-01-3;Confirmed;runtime;Reference afs_tredm_hash() dispatches digest length at runtime against compile-time permutation rounds
+hash-01-4;Confirmed;runtime;Fixed-constant differential carry correlation and S-box LAT correlation clustering in AFS64_t5_k2 refute Section 2.2.4's insensitivity claim and fixed-constant per-box bounds, with full-output 9–10/12-round mid-state distinguishers
+hash-01-5;Lead;runtime;Full 12-round (g_6 + h_6) heuristic 6-round rebound limited-birthday distinguisher on AFS-TrEDM-512's g_6 half-permutation and h_6^-1(F_12) core
 hash-02-1;Confirmed;runtime;Allocation failure returns a successful all-zero digest
 hash-02-2;Confirmed;runtime;Partial-bit AXIS update branches on secret state, with a measurable timing dependence
 hash-02-3;Confirmed;runtime;The invertible AXIS state caps AXIS-768 and AXIS-1024 second-preimage security below their claims
@@ -106,6 +108,7 @@ hash-21-6;Confirmed;runtime;Message words in the shifted-out stage admit second 
 hash-22-1;Confirmed;runtime;Secret state indexes the AES S-box and message bits control a branch, with a measurable timing dependence
 hash-23-1;Confirmed;runtime;Unvalidated digest lengths overrun the final-block stack buffer
 hash-23-2;Confirmed;runtime;A rotation by zero shifts by 64 and gives wrong, colliding digests in Clang LTO builds
+hash-23-3;Proof gap;runtime;Section 4.4.3 lacks a complete quantum proof for QILIN's stated preimage strengths and QILIN-1024's 2^341.3 collision claim
 hash-24-1;Confirmed;runtime;Full-round core permutation has a one-query invariant-subspace distinguisher
 hash-24-2;Confirmed;review;Truncated tree chaining values cap QSH second-preimage security
 hash-24-3;Confirmed;runtime;QSH admits full-mode free-start and low-cost semi-free-start collisions
@@ -119,6 +122,7 @@ hash-27-1;Confirmed;review;Secret state indexes an eight-bit substitution table
 hash-27-2;Confirmed;runtime;Declared lengths within one rate of 2^64 wrap the padded size, and the bit copy writes past it
 hash-27-3;Confirmed;runtime;Section 2.4.3 writes the ψ rotation with the left-shift symbol, while Section 3.2.3 and the code rotate right
 hash-27-4;Confirmed;runtime;Message-copy branch in `set_bit_msb_first` survives GCC `-O3` and Clang, leaking message bits in timing and instruction count
+hash-27-5;Proof gap;runtime;Section 4 lacks a complete quantum proof for Vedak's stated 256/384/512-bit preimage claims, including truncated and multi-block outputs
 hash-28-1;Confirmed;runtime;Message lengths within one rate of 2^64 give a constant digest in the reference implementation
 hash-28-2;Confirmed;runtime;Two statements in the permutation analysis are contradicted by computation
 hash-29-1;Confirmed;runtime;Message lengths within one rate of 2^64 give a constant digest in the reference implementation
@@ -139,6 +143,8 @@ hash-32-2;Lead;runtime+static;Message modification gives a conditional 2^288 col
 hash-32-3;Lead;runtime;Sparse ZC-1280 trail gives a conditional 2^144 collision estimate
 hash-32-4;Confirmed;runtime;Six round constants are applied in a different order from Table 1.1
 hash-32-5;Confirmed;runtime;Section 3.5.2 misstates ZC-1536's inverse algebraic degree as 3^r instead of 2^r, overstating full-round zero-sum complexity
+hash-32-6;Confirmed;runtime;Unkeyed outer h_6 peel-off exposes full 12-round ZC-EDMC compression-function zero-sums in 2^5–2^9 free-start and 2^16–2^17 fixed-IV valid-block calls
+hash-32-7;Lead;runtime;Capacity-lane all-ones iterative invariant and midpoint feed-forward peeling yield a 9/12-round concrete and heuristic 2^384 12/12-round free-start compression collision on ZC-EDMC-1280
 hash-33-1;Confirmed;runtime;The reference XOF implementation branches on each output bit, with a measurable timing dependence
 hash-33-2;Confirmed;runtime;Fixed-output wrappers ignore the requested digest length
 hash-33-3;Proof gap;runtime;Theorem 2's indifferentiability bound does not hold for Thunder-XOF-256 and -384, whose squeezing rate exceeds the capacity
@@ -775,6 +781,7 @@ sign-12-8;Confirmed;runtime;Key generation fixes two key bits, so exhaustive sea
 sign-12-9;Confirmed;runtime;The third challenge reserves no bits for the degree-3 QuickSilver check, so a key-free forgery costs 2^(λ−1.58) hash calls
 sign-12-10;Confirmed;runtime;A failed hash allocation makes the VOLE root key stack residue, which in some builds gives the secret key from one signature
 sign-12-11;Proof gap;runtime;Delegating Section 9.4 to FAEST v2/FAESTer leaves deterministic Galas without a QROM proof, with vacuous bounds at 2^80 queries for Galas-160 and 160-bit IVs
+sign-12-12;Lead;runtime;A borrow-arresting multiplier reduces Gala key recovery to degree-O(sqrt(λ)) Boolean equations, lowering algebraic bit-operation estimates far below Table 15
 sign-13-1;Confirmed;static;SHAKE256 capacity reduces GreatWall-512 forgery cost to about 2^256
 sign-13-2;Confirmed;runtime;Malformed public-key padding aborts verification
 sign-13-3;Probable;runtime;Unindexed internal GGM nodes enable multi-target seed recovery below the claimed levels
