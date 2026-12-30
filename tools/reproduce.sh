@@ -2311,6 +2311,17 @@ run_target hash-27 hash-27-5 python3 -B hash-27/reproduce_quantum_sponge_proof_g
 run_target hash-32 hash-32-6 sh hash-32/reproduce_edmc_midpoint_zerosum.sh
 run_target hash-32 hash-32-7 python3 -B hash-32/reproduce_edmc_freestart_cf_collision.py
 
+# 2026-12-30 batch 2: GitHub issues #530, #539-#546
+run_target kem-38 kem-38-14 sh kem-38/reproduce_rs_row_max_oob_crash.sh
+run_target kem-19 kem-19-13 sh kem-19/reproduce_t2_onesided_dfr.sh
+run_target kex-02 kex-02-10 python3 -B kex-02/reproduce_composite_dfr_table1.py
+run_target kem-31 kem-31-14 sh kem-31/reproduce_split_assert_ratio_oracle.sh
+run_target sign-34 sign-34-13 sh sign-34/reproduce_table4_cs_norm_budget.sh
+run_target kem-08 kem-08-6 sh kem-08/reproduce_bw32_xi_labeling.sh
+run_target kem-29 kem-29-6 python3 -B kem-29/reproduce_qrom_proof_gaps.py
+run_target hash-18 hash-18-9 python3 -B hash-18/reproduce_active_sbox_proof_gap.py
+run_target hash-19 hash-19-12 python3 -B hash-19/reproduce_active_sbox_proof_gap.py
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"

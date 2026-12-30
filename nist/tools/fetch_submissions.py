@@ -5,6 +5,8 @@ import requests
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASE = 'https://csrc.nist.gov'
 PAGE = BASE + '/Projects/pqc-dig-sig/round-3-additional-signatures'
+API_NOTES_URL = BASE + '/csrc/media/Projects/pqc-dig-sig/documents/example%20file/api-notes-pqc-dig-sig-page.pdf'
+API_NOTES_SHA256 = '4d1caf690d702b6826da5191f18ab01dd0c95b588412601ca8ed31d6f1bb62ae'
 NAMES = ['FAEST','HAWK','MAYO','MQOM','QR-UOV','SDitH','SNOVA','SQIsign','UOV']
 class Rows(html.parser.HTMLParser):
     def __init__(self): super().__init__(); self.rows=[]; self.row=None; self.link=None
@@ -137,5 +139,6 @@ def main():
         call_path,
         'd66c2427fee94568791c1626c38c0c8dcd1825c4991482a0225599efc9b3ad5b',
     )
+    fetch(API_NOTES_URL, ROOT/'doc/NIST-API-notes.pdf', API_NOTES_SHA256)
     # The public fetch leaves data/submissions.json unchanged.
 if __name__=='__main__': main()

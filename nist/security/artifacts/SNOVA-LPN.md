@@ -40,7 +40,7 @@ equals the local NIST generic implementation after whitespace removal, recorded
 in the JSON. The exact local sampler's bias
 and controls are separately reproduced by
 [SNOVA/reproduce_snova_1.py](../../SNOVA/reproduce_snova_1.py) and analyzed in
-[SNOVA-1.md](../../SNOVA/SNOVA-1.md). The 18 recommended q=16 APIs are outside
+[SNOVA-1.md](../../reports/SNOVA-1.md). The 18 recommended q=16 APIs are outside
 the odd-prime attack's demonstrated scope.
 
 `recipe` fetches pinned HTTP archives and prints the reviewed upstream staged

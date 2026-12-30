@@ -72,7 +72,7 @@ int main(int argc, char **argv)
         mx = sx / n; my = sy / n;
         cov = sxy / n - mx * my; vx = sxx / n - mx * mx; vy = syy / n - my * my;
         r = cov / sqrt(vx * vy);
-        printf("mean %.0f cycles, %+.3f cycles per output 1-bit, correlation %+.4f (%.1f sigma, n=%d)\n",
+        printf("mean %.0f cycles, %+.3f cycles per output 1-bit, correlation %+.4f (nominal |r|sqrt(n)=%.1f, n=%d)\n",
                my, cov / vx, r, fabs(r) * sqrt((double)n), n);
         return 0;
     }

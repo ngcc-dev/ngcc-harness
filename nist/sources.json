@@ -45,6 +45,51 @@
     ]
   },
   {
+    "id": "nist-api-notes",
+    "title": "NIST PQC digital-signature API notes",
+    "url": "https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/example%20file/api-notes-pqc-dig-sig-page.pdf",
+    "schemes": [
+      "FAEST",
+      "HAWK",
+      "MAYO",
+      "MQOM",
+      "QR-UOV",
+      "SDitH",
+      "SNOVA",
+      "SQIsign",
+      "UOV"
+    ],
+    "kind": "nist",
+    "role": "Required crypto_sign API return contract and KAT randombytes fixture policy, including the SDitH-7 disjoint-open failure basis",
+    "expected_sha256": "4d1caf690d702b6826da5191f18ab01dd0c95b588412601ca8ed31d6f1bb62ae",
+    "required_text": [
+      "return 0 to indicate success",
+      "-1 to indicate an error condition"
+    ]
+  },
+  {
+    "id": "ebats-call-sign",
+    "title": "eBATS public-key signature API and performance-testing call-sign page",
+    "url": "https://bench.cr.yp.to/call-sign.html",
+    "schemes": [
+      "FAEST",
+      "HAWK",
+      "MAYO",
+      "MQOM",
+      "QR-UOV",
+      "SDitH",
+      "SNOVA",
+      "SQIsign",
+      "UOV"
+    ],
+    "kind": "benchmarking-api",
+    "role": "Primary API calling-convention context reviewed for shifted-overlap permission; no arbitrary shifted-overlap grant was found",
+    "required_text": [
+      "crypto_sign_open",
+      "crypto_sign"
+    ]
+  },
+  {
     "id": "hawk-anthropic-announcement",
     "title": "Discovering cryptographic weaknesses with Claude (28 July 2026)",
     "url": "https://www.anthropic.com/research/discovering-cryptographic-weaknesses",
@@ -1113,7 +1158,7 @@
       "UOV"
     ],
     "kind": "code-metadata",
-    "role": "Post-Round-3 upstream value-barrier fix for UOV-6 in gf16.h and blas_u32.h",
+    "role": "External pqov PR #70 context for UOV-6; not an authenticated merge diff or evaluated revised submission; the local value barrier is a hand-written analogue",
     "required_text": [
       "branch-free",
       "GF"
@@ -1295,7 +1340,7 @@
       "SDitH"
     ],
     "kind": "code-metadata",
-    "role": "Upstream issue filed by Bhabani Sankar Das (@007bsd) for the SDitH-2 universal-forgery escalation",
+    "role": "External analysis by Bhabani Sankar Das (@007bsd) of verifier-only Algorithm 12 Delta_wit omission for SDitH-2; modified-verifier context, not submitted-C or omitted-both interoperability evidence",
     "required_text": [
       "Algorithm 12",
       "h_lines"
@@ -1582,6 +1627,92 @@
     "required_text": [
       "KeccakP-1600-armv7a-le-neon-gcc.s",
       "ARMv7-A"
+    ]
+  },
+  {
+    "id": "faest-ref-commit-8b72df7",
+    "title": "faest-sign/faest-ref commit 8b72df799c: Check errors from rand_bytes",
+    "url": "https://github.com/faest-sign/faest-ref/commit/8b72df799c.patch",
+    "schemes": [
+      "FAEST"
+    ],
+    "kind": "code-metadata",
+    "role": "Post-Round-3 upstream commit checking rand_bytes return values in faest_param.c.in (FAEST-5)",
+    "required_text": [
+      "Check errors from rand_bytes",
+      "faest_param.c.in"
+    ]
+  },
+  {
+    "id": "mayo-c-commit-ddd28a4",
+    "title": "PQCMayo/MAYO-C commit ddd28a41fd: generic stack wipes and verifier return-doc fixes",
+    "url": "https://github.com/PQCMayo/MAYO-C/commit/ddd28a41fdf3a203eb317b5f3889f5f5b4d3dd67.patch",
+    "schemes": [
+      "MAYO"
+    ],
+    "kind": "code-metadata",
+    "role": "Broad 43-file post-Round-3 cleanup; relevant hunks add generic Pv/Pt wipes (MAYO-13) and correct verifier return docstrings (MAYO-14), not a wipe-only patch",
+    "expected_sha256": "13f4165e539d6b28cdfd7efbb4e9fda83dd4ce020226ab35e6679bf3357eb11f",
+    "required_text": [
+      "generic_arithmetic.h",
+      "mayo_secure_clear",
+      "+ * @return int MAYO_OK if verification succeeded, MAYO_ERR otherwise."
+    ]
+  },
+  {
+    "id": "sdith-issue-22",
+    "title": "sdith/sdith GitHub issue #22: crypto_sign passes the caller's m, not its copy in sm, to sdith_sign",
+    "url": "https://github.com/sdith/sdith/issues/22",
+    "schemes": [
+      "SDitH"
+    ],
+    "kind": "code-metadata",
+    "role": "Upstream issue filed by Bhabani Sankar Das (@007bsd) for backward-overlap salt-into-message corruption in crypto_sign (SDitH-7)",
+    "required_text": [
+      "crypto_sign",
+      "sdith_sign"
+    ]
+  },
+  {
+    "id": "sdith-issue-23",
+    "title": "sdith/sdith GitHub issue #23: Executed keyless forgery against a verifier built to Algorithm 12 (SDitH3-L1-gf2-fast)",
+    "url": "https://github.com/sdith/sdith/issues/23",
+    "schemes": [
+      "SDitH"
+    ],
+    "kind": "code-metadata",
+    "role": "External Category-I vectors by Bhabani Sankar Das (@007bsd) accepted by the verifier-only Algorithm 12 Delta_wit-omission variant for SDitH-2; submitted C rejects them and honest signatures fail that variant",
+    "required_text": [
+      "Algorithm 12",
+      "SDitH3-L1-gf2-fast"
+    ]
+  },
+  {
+    "id": "snova-issue-21",
+    "title": "PQCLAB-SNOVA/SNOVA GitHub issue #21: snova_pk_expand (SHAKE, PARALLELISM > 1) places the domain byte and block counter correctly only when inlen is a multiple of 8",
+    "url": "https://github.com/PQCLAB-SNOVA/SNOVA/issues/21",
+    "schemes": [
+      "SNOVA"
+    ],
+    "kind": "code-metadata",
+    "role": "Upstream issue filed by Bhabani Sankar Das (@007bsd) for vectorized SHAKE public-key expander seed-length alignment assumptions (SNOVA-25)",
+    "required_text": [
+      "snova_pk_expand",
+      "PARALLELISM"
+    ]
+  },
+  {
+    "id": "snova-pr-22",
+    "title": "PQCLAB-SNOVA/SNOVA GitHub pull request #22: symmetric: assert the seed length the SHAKE pk expander assumes",
+    "url": "https://github.com/PQCLAB-SNOVA/SNOVA/pull/22",
+    "schemes": [
+      "SNOVA"
+    ],
+    "kind": "code-metadata",
+    "role": "Upstream submitter pull request adding seed-length assertions in snova_pk_expand in response to issue #21 (SNOVA-25)",
+    "required_text": [
+      "snova_pk_expand",
+      "symmetric"
     ]
   }
 ]

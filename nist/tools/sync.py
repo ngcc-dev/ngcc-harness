@@ -44,8 +44,8 @@ INLINE_CODE_OR_LINK = re.compile(
     r"(`+[^`\n]+`+)|(\[(?:`+[^`\n]+`+|[^\[\]`])+\]\()((?:[^()\s]|\([^()\s]*\))+)(\))"
 )
 NIST_API_NOTES_URL = (
-    "https://csrc.nist.gov/CSRC/media/Projects/Post-Quantum-Cryptography/"
-    "documents/example-files/api-notes.pdf"
+    "https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/"
+    "example%20file/api-notes-pqc-dig-sig-page.pdf"
 )
 CANDIDATE_FIELDS = (
     "order", "family", "scheme", "candidate_status", "package_round", "candidate_page",
@@ -80,7 +80,7 @@ PREREQUISITES = {
     "SQIsign-4": "Python 3",
     "FAEST-3": "Python 3; GCC; OpenSSL 3 development files",
     "FAEST-4": "Python 3; C compiler; C++23 compiler; OpenSSL development files; x86-64 CPU with AVX2",
-    "FAEST-5": "Python 3; C compiler; OpenSSL development files; Linux glibc getrandom; C++23 compiler and AVX2 CPU for the optional AVX2 part",
+    "FAEST-5": "Python 3; GCC; OpenSSL development files; Linux glibc getrandom with LD_PRELOAD; optional C++23 compiler and AVX2 CPU for the AVX2 part",
     "MAYO-4": "Python 3; C compiler",
     "MQOM-4": "Python 3; C compiler; Valgrind with memcheck.h",
     "MQOM-5": "Python 3; optional pdftotext",
@@ -90,7 +90,7 @@ PREREQUISITES = {
     "SNOVA-8": "Python 3; GCC; host clang 15 to 21; Valgrind with memcheck.h; optional objdump and x86-64 CPU with AVX2",
     "SNOVA-9": "Python 3; C compiler",
     "SQIsign-6": "Python 3; pdftotext",
-    "UOV-6": "Python 3; GCC; host clang 15 to 21; objdump; Valgrind with memcheck.h; OpenSSL development files; x86-64 Linux host with single-CPU affinity pinning",
+    "UOV-6": "Python 3; GCC; host clang 15 to 21; objdump; Valgrind with memcheck.h; OpenSSL development files; x86-64 Linux host with single-CPU affinity pinning; optional powerpc64le-linux-gnu-gcc and powerpc64le-linux-gnu-objdump",
     "MAYO-5": "Python 3; pdftotext",
     "MAYO-6": "Python 3; optional SageMath for MAYO/analysis/unbalanced_schur_toy.sage",
     "QR-UOV-6": "Python 3; pdftotext",
@@ -101,7 +101,7 @@ PREREQUISITES = {
     "FAEST-6": "Python 3; C compiler; OpenSSL development files; linker with --wrap; optional pdftotext",
     "FAEST-7": "Python 3; GCC and G++ (C++23); OpenSSL development files; linker with --wrap; x86-64 CPU with AVX2, AES-NI, and PCLMUL",
     "FAEST-8": "Python 3; GCC and G++ (C++23); OpenSSL development files; 64-bit Linux glibc >= 2.26 with tcache enabled; x86-64 CPU with AVX2, AES-NI, and PCLMUL",
-    "SDitH-7": "Python 3; C compiler; linker with --wrap",
+    "SDitH-7": "Python 3; GCC; linker with --wrap; pdftotext",
     "SDitH-8": "Python 3; C compiler",
     "SNOVA-12": "Python 3; GCC; make; nm; Linux glibc getrandom; x86-64 CPU with AVX2, AES-NI, and PCLMUL",
     "SNOVA-13": "Python 3; C compiler; optional ThreadSanitizer",
@@ -190,6 +190,10 @@ PREREQUISITES = {
     "SQIsign-25": "Python 3; C compiler; make; pdftotext",
     "UOV-13": "Python 3; C compiler; OpenSSL development files; pdftotext",
     "UOV-14": "Python 3; GCC; OpenSSL development files; linker with --wrap; pdftotext",
+    "MAYO-13": "Python 3; GCC with POSIX pthread; pdftotext; optional x86-64 CPU with AVX2",
+    "MAYO-14": "Python 3; GCC; pdftotext",
+    "SNOVA-24": "Python 3; GCC; make; linker with --wrap; optional x86-64 CPU with AVX2 and GFNI",
+    "SNOVA-25": "Python 3; C compiler; x86-64 CPU with AVX2; optional AVX-512F",
 }
 
 
@@ -223,6 +227,8 @@ def public_inputs(source: Path) -> list[str]:
         # QR-UOV-3 imports this helper; it is not itself a finding entry point.
         "QR-UOV/reproduce_qruov_3_model.py",
     }
+    if (source / "security/source-retirements.json").is_file():
+        paths.add("security/source-retirements.json")
     paths.update(registered_reproducers(source))
     for scheme in SCHEMES:
         directory = source / scheme
@@ -335,6 +341,57 @@ def publication_text(data: bytes) -> bytes:
     """Normalize line endings and trailing whitespace in published text."""
     text = data.decode("utf-8")
     return ("\n".join(line.rstrip() for line in text.splitlines()) + "\n").encode("utf-8")
+
+
+def normalize_analysis_readme(
+    path: str, data: bytes, published: set[str] | None = None
+) -> bytes:
+    """Resolve scheme-report and unpublished links in copied auxiliary Markdown."""
+    is_analysis_readme = "/analysis/" in path and path.endswith("/README.md")
+    is_artifact_md = path.startswith("security/artifacts/") and path.endswith(".md")
+    if not (is_analysis_readme or is_artifact_md):
+        return data
+    parent = posixpath.dirname(path)
+
+    def rewrite_chunk(chunk: str) -> str:
+        def replace(match: re.Match[str]) -> str:
+            if match.group(1) is not None:
+                return match.group(0)
+            open_part, target, close_part = match.group(2), match.group(3), match.group(4)
+            if target.startswith(("https://", "http://", "mailto:", "#")):
+                return match.group(0)
+            raw_path, has_frag, raw_frag = target.partition("#")
+            if not raw_path:
+                return match.group(0)
+            resolved = posixpath.normpath(posixpath.join(parent, unquote(raw_path)))
+            if resolved == ".." or resolved.startswith("../") or resolved.startswith("/"):
+                return match.group(0)
+            frag_suffix = f"#{raw_frag}" if has_frag else ""
+            resolved_parts = Path(resolved).parts
+            if (
+                len(resolved_parts) == 2
+                and resolved_parts[0] in SCHEMES
+                and REPORT_ID.fullmatch(Path(resolved).stem)
+                and Path(resolved).suffix == ".md"
+            ):
+                rel_report = posixpath.relpath(f"reports/{Path(resolved).name}", parent)
+                return f"{open_part}{rel_report}{frag_suffix}{close_part}"
+            if published is not None and resolved not in published:
+                label = open_part[1:-2]
+                display = resolved + frag_suffix
+                if label.strip("`") in {resolved, Path(resolved).name}:
+                    return f"`{display}`"
+                return f"{label} (`{display}`)"
+            return match.group(0)
+
+        return INLINE_CODE_OR_LINK.sub(replace, chunk)
+
+    parts = FENCED_CODE.split(data.decode("utf-8"))
+    rendered = "".join(
+        part if index % 2 == 1 else rewrite_chunk(part)
+        for index, part in enumerate(parts)
+    )
+    return rendered.encode("utf-8")
 
 
 def public_wording(text: str) -> str:
@@ -712,7 +769,7 @@ def desired_outputs(source: Path) -> tuple[dict[str, bytes], list[dict[str, str]
         })
     for path in published_paths:
         source_content = (source / path).read_bytes()
-        content = source_content
+        content = normalize_analysis_readme(path, source_content, published)
         if path == "security/reproduce_snova_upstream.py":
             old_agent = b"nist" + b"-sig3-pinned-reproducer"
             content = content.replace(old_agent, b"ngcc-nist-pinned-reproducer")

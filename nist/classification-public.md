@@ -32,6 +32,20 @@ These are project assessments under the NIST evaluation baseline, not CVSS
 scores or NIST-issued ratings. Strong-unforgeability, side-channel or fault
 models are distinguished from the required EUF-CMA model.
 
+Memory-residue and microarchitectural reports must state the required attacker
+access (for example same-process execution, dead-stack disclosure, or local
+timing measurement). Recovery or forgery that additionally assumes in-process
+stack disclosure is not a black-box EUF-CMA break and cannot by itself support
+Critical or High; absent an independent supported attack path, the demonstrated
+implementation weakness follows the ordinary Low/Informational rules.
+
+External results and attacks against hypothetical, modified, or non-submitted
+verifiers are context, not evidence that the pinned implementation accepts the
+attack. They do not raise the pinned report's severity. A demonstrated
+specification/code interoperability mismatch is rated for that mismatch alone;
+any omitted-check forgery hypothesis is labeled separately and remains unevaluated
+until its target and parameter-set permissions are established from primary sources.
+
 Critical is reserved for a break of a parameter set that the submission
 recommends. A demonstrated key recovery or forgery that is confined to
 non-recommended alternative parameter sets listed in the specification is

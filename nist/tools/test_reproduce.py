@@ -65,6 +65,65 @@ class DispatcherTests(unittest.TestCase):
             "https://csrc.nist.gov/Projects/pqc-dig-sig/round-3-additional-signatures",
         )
 
+    def test_fetcher_pins_and_fetches_additional_signature_api_notes(self) -> None:
+        self.assertEqual(SYNC.NIST_API_NOTES_URL, FETCH.API_NOTES_URL)
+        self.assertEqual(
+            FETCH.API_NOTES_SHA256,
+            "4d1caf690d702b6826da5191f18ab01dd0c95b588412601ca8ed31d6f1bb62ae",
+        )
+        with (
+            mock.patch.object(FETCH, "NAMES", []),
+            mock.patch.object(FETCH, "fetch") as fetch,
+            mock.patch("sys.argv", ["fetch_submissions.py"]),
+        ):
+            FETCH.main()
+        self.assertEqual(
+            fetch.call_args_list[-1],
+            mock.call(
+                FETCH.API_NOTES_URL,
+                FETCH.ROOT / "doc/NIST-API-notes.pdf",
+                FETCH.API_NOTES_SHA256,
+            ),
+        )
+
+    def test_sdith7_prerequisite_names_gcc(self) -> None:
+        self.assertIn("GCC", SYNC.PREREQUISITES["SDitH-7"])
+        self.assertNotIn("C compiler", SYNC.PREREQUISITES["SDitH-7"])
+
+    def test_analysis_readme_report_link_normalization(self) -> None:
+        source = b"[SDitH-2](../SDitH-2.md)\n"
+        self.assertEqual(
+            SYNC.normalize_analysis_readme("SDitH/analysis/README.md", source),
+            b"[SDitH-2](../../reports/SDitH-2.md)\n",
+        )
+        self.assertEqual(
+            SYNC.normalize_analysis_readme(
+                "SQIsign/analysis/hint-alias/README.md",
+                b"[SQIsign-1](../../SQIsign-1.md)\n",
+            ),
+            b"[SQIsign-1](../../../reports/SQIsign-1.md)\n",
+        )
+        self.assertEqual(
+            SYNC.normalize_analysis_readme(
+                "security/artifacts/SNOVA-LPN.md",
+                b"[SNOVA-1.md](../../SNOVA/SNOVA-1.md) and [SNOVA-LPN.json](SNOVA-LPN.json)\n",
+                {"security/artifacts/SNOVA-LPN.json"},
+            ),
+            b"[SNOVA-1.md](../../reports/SNOVA-1.md) and [SNOVA-LPN.json](SNOVA-LPN.json)\n",
+        )
+        self.assertEqual(
+            SYNC.normalize_analysis_readme(
+                "MAYO/analysis/design-review/README.md",
+                b"See [security_survey.md](../../security_survey.md).\n",
+                set(),
+            ),
+            b"See `MAYO/security_survey.md`.\n",
+        )
+        self.assertEqual(
+            SYNC.normalize_analysis_readme("SDitH/reproduce_sdith_2.py", source),
+            source,
+        )
+
     def test_child_executes_verified_bytes_after_path_changes(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             script = Path(temporary) / "witness.py"

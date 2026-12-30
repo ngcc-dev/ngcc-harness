@@ -1,7 +1,7 @@
 # SQIsign auxiliary-hint and Montgomery-model alias witness
 
 This optional three-stage witness reproduces the auxiliary-basis-hint and
-`Eaux.A -> -Eaux.A` portions of [SQIsign-1](../../SQIsign-1.md). It keeps all
+`Eaux.A -> -Eaux.A` portions of [SQIsign-1](../../../reports/SQIsign-1.md). It keeps all
 generated signatures and intermediate point data outside the repository.
 
 Requirements are Python 3, the built SQIsign reference libraries, and SageMath.

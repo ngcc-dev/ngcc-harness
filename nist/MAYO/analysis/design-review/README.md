@@ -1,7 +1,7 @@
 # MAYO design-review witnesses
 
 These retained scripts reproduce the Informational design observations recorded
-in [security_survey.md](../../security_survey.md). They load the unmodified
+in `MAYO/security_survey.md`. They load the unmodified
 reference libraries through the shared harness ABI.
 
 `mayo_buff.py` demonstrates non-resignability, single-key exclusive ownership,

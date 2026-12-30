@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: All five C implementations and Sage implementation across MAYO-1/2/3/5, plus specification Chapter 3 and Table 2.2
+Affected: Item-scoped: exact-ko callers (5 C trees); AESNEON; OOM/VLA builds; 3 Table-2.2 tuples + Sage; dynamic AVX2/GFNI/NEON
 Discovery: Moderate
-Exploitation: None through the submitted NIST API: direct-call 1-byte sample_solution OOB (masked in mayo.c), NEON prototype UB, fail-closed OOM, spec/Sage mismatches, and dynamic-build failure
+Exploitation: Direct internal-call/build/documentation defects; no submitted NIST API exploit demonstrated
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; Freeman Slaughter, with AI assistance (addendum: ENABLE_PARAMS_DYNAMIC vector-backend compile break)
 Date: 2026-12-30
@@ -17,16 +17,20 @@ trees (`Reference_Implementation`, `Optimized_Implementation`, and
 `Additional_Implementations/{AVX2,GFNI,NEON}`), the submitted Sage textbook
 implementation (`Additional_Implementations/sage/mayo.sage`), and
 [MAYO-spec.pdf](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/mayo_specification.pdf). Extended on 2026-12-30 with Item 5 covering the
-`ENABLE_PARAMS_DYNAMIC=ON` vector-backend compile break (while the
-`TARGET_BIG_ENDIAN` `const sk_t *esk` in-place mutation defect is tracked
-separately in [MAYO-12](/nist/reports/MAYO-12.html)). None of the five items is exploitable
-through the submitted NIST Signature API (`crypto_sign_keypair`, `crypto_sign`,
-`crypto_sign_open`), and all five are independently reproduced and PASS-gated by
-[`reproduce_mayo_9.py`](https://github.com/ngcc-dev/ngcc-harness/blob/main/nist/MAYO/reproduce_mayo_9.py).
+`ENABLE_PARAMS_DYNAMIC=ON` vector-backend compile break. The public verifier
+return-contract fail-open consequence initially bundled here is tracked
+separately as Low in [MAYO-14](/nist/reports/MAYO-14.html); the `TARGET_BIG_ENDIAN` `const
+sk_t *esk` mutation and generic signing dead-stack residue are tracked in
+[MAYO-12](/nist/reports/MAYO-12.html) and [MAYO-13](/nist/reports/MAYO-13.html). No exploit through the submitted
+NIST Signature API was demonstrated for these five items.
+[`reproduce_mayo_9.py`](https://github.com/ngcc-dev/ngcc-harness/blob/main/nist/MAYO/reproduce_mayo_9.py) source-pins and checks all five,
+with runtime coverage and optional-backend SKIPs itemized below.
 
 ## Defects
 
 ### 1. Internal `sample_solution` 1-byte over-access beyond its `ko`-byte contract
+
+**Scope:** exact-`ko` internal callers in all five C trees; shipped oversized callers are excluded.
 
 The internal `sample_solution` contract in
 `src/arithmetic.c`
@@ -63,6 +67,8 @@ contract triggers deterministic 1-byte buffer overflows on both `r` and `x`.
 
 ### 2. `AES_128_CTR_NEON` 3-vs-4-argument C99 UB prototype mismatch
 
+**Scope:** `ENABLE_AESNEON` builds in all five C trees.
+
 Across all five byte-identical C trees, `AES_128_CTR_NEON` is declared and
 called with four parameters but defined with three:
 
@@ -80,12 +86,14 @@ called with four parameters but defined with three:
 
 Because `aes_neon.c` does not include its own header, CMake builds that enable
 `ENABLE_AESNEON` (enabled automatically for `AppleClang` in
-`.cmake/target.cmake:47-51`) compile both translation units separately without
+`.cmake/target.cmake:46-53`) compile both translation units separately without
 diagnosing the incompatible declarations, invoking C99 §6.2.7/§6.5.2.2
 undefined behavior at call time (and failing hard under LTO, CFI, or when
 `aes_ctr.h` is included in `aes_neon.c`).
 
 ### 3. Contradiction of §3's "no dynamic memory allocation or VLAs" claim
+
+**Scope:** backend-specific allocation/OOM paths in the five C trees and `ENABLE_PARAMS_DYNAMIC` test VLAs.
 
 [MAYO-spec.pdf](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/mayo_specification.pdf) Chapter 3 (physical page 21, displayed page 20)
 states for implementations 1–5: *"For portability purposes, the code package
@@ -116,6 +124,8 @@ all five byte-identical C trees:
 
 ### 4. Table 2.2 `esk size` 1-KiB undercounts and `mayo.sage` API discrepancies
 
+**Scope:** Table 2.2 tuples `(98,64,16,4)`, `(151,134,17,8)`, `(192,132,27,5)` and the submitted Sage `mayo.sage`.
+
 - **Table 2.2 `esk size` omission of `sk_seed_bytes`:**
     [MAYO-spec.pdf](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/mayo_specification.pdf) §2.1.1 (physical page 8, displayed page 7) and
     Algorithm 5 (physical page 13, displayed page 12) define
@@ -140,8 +150,8 @@ all five byte-identical C trees:
       format. Because `Mayo.verify`
       asserts `assert len(sig) == self.sig_bytes` at line `434`, calling
       `verify(sign(msg, esk), msg, epk)` directly raises `AssertionError` for
-      every non-empty `msg` (forcing `test_mayo.sage:65-69` to slice
-      `sm[:sig_bytes]`).
+      every non-empty `msg` (forcing `test_mayo.sage:62-71` to slice
+      `sm[:sig_bytes]` at line 65).
     - `Mayo.verify`
       returns `y == t` (`line 498`)—Python `bool` (`True == 1` valid,
       `False == 0` invalid)—which is inverted from both specification Algorithm 8
@@ -150,7 +160,9 @@ all five byte-identical C trees:
 
 ### 5. `ENABLE_PARAMS_DYNAMIC=ON` compile break on `avx2`, `gfni`, and `neon`
 
-Across all five submitted C trees (reported by Freeman Slaughter and
+**Scope:** `ENABLE_PARAMS_DYNAMIC=ON` on AVX2/GFNI/NEON only; ref/opt controls pass.
+
+The defect is present in source shipped in all five submitted C trees (reported by Freeman Slaughter and
 independently verified here),
 `README.md`
 documents `-DENABLE_PARAMS_DYNAMIC=ON` (*"Builds the library as a single library
@@ -189,11 +201,10 @@ matches no parameter set.
 
 Running [`reproduce_mayo_9.py`](https://github.com/ngcc-dev/ngcc-harness/blob/main/nist/MAYO/reproduce_mayo_9.py) pins `MAYO-spec.pdf`
 (SHA-256 and `pdftotext` anchors on physical pages 8, 13, 15, 16, 20, and 21),
-pins 17 files across all five submitted C trees (15 byte-identical C/header
-files—including `include/mayo.h` alongside the 14 defect source/header files
-above—plus all 5 per-tree `README.md` and `.cmake/target.cmake` files) and
-`mayo.sage`, and PASS-gates all five items strictly inside a temporary
-directory:
+pins 18 distinct relative files across all five submitted C trees (16
+byte-identical C/header files, including `src/mayo.c` and `src/mayo_1/api.{c,h}`,
+plus per-tree `README.md` and `.cmake/target.cmake`) and `mayo.sage`, and checks
+all five items strictly inside a temporary directory:
 
 1. **Live GCC AddressSanitizer (`-fsanitize=address`) on `MAYO_1` (`generic`
     and `AVX2`):**
@@ -205,9 +216,12 @@ directory:
       heap `x`: deterministic `AddressSanitizer: heap-buffer-overflow` (`READ of
       size 1` from `x[col] ^= u`) at `src/arithmetic.c:109` (`generic`) and at
       `src/AVX2/echelon_form.h:459` via `src/arithmetic.c:95` (`AVX2`).
-    - NIST API control (`mayo_keypair`, `mayo_sign`, `mayo_open` in the exact
-      same ASan binaries): exits `0` with `0` sanitizer errors and exact message
+    - Real NIST-wrapper control (submitted `src/mayo_1/api.c`, calling
+      `crypto_sign_keypair`, `crypto_sign`, and `crypto_sign_open` in the same
+      ASan binaries): exits `0` with `0` sanitizer errors and exact message
       recovery on both `generic` and `AVX2`.
+    - ASan proves the cited `READ of size 1`; the accompanying `x[ko]` write is
+      source-derived because the invalid read is detected first.
 2. **Live GCC C99 prototype-conflict check (`AES_128_CTR_NEON`):**
     - Compiling a temporary stub containing `#define ENABLE_AESNEON 1`,
       `#include <aes_ctr.h>`, and the verbatim function header extracted from
@@ -244,12 +258,11 @@ directory:
       `avx2` and `gfni` with `error: 'MAYO_VARIANT_o' undeclared` in
       `src/AVX2/shuffle_arithmetic.h:476` (with `src/neon/shuffle_arithmetic.h:497`
       pinned across all five trees to the identical `PARAM_NAME(o)` defect).
-
 ## Classification and limits
 
 Informational / Confirmed / Implementation under the classification policy.
-All five items have zero exploitability through the submitted NIST Signature
-API: `src/mayo.c` oversizes `r` and `x` so `sample_solution`'s 1-byte
+No exploit through the submitted NIST Signature API was demonstrated for these
+five items: `src/mayo.c` oversizes `r` and `x` so `sample_solution`'s 1-byte
 over-access cannot trigger via `crypto_sign`; `AES_128_CTR_NEON` is C99 UB
 where ABI reasoning indicates the ignored 4th argument (`size_t inputByteLen`,
 unused in `aes_neon.c`) is passed in register `x3` under AAPCS64 (first four
@@ -259,9 +272,13 @@ on x86-64); fixed-size `malloc` failure fails closed (`exit(111)` or
 `SIGSEGV`) with no memory disclosure, key recovery, or forgery; the Table 2.2
 and `mayo.sage` discrepancies are documentation and textbook-script interface
 mismatches with no impact on the four main submitted parameter sets or C KATs;
-and `ENABLE_PARAMS_DYNAMIC=ON` is off by default on `avx2`/`gfni`/`neon` in
+`ENABLE_PARAMS_DYNAMIC=ON` is off by default on `avx2`/`gfni`/`neon` in
 `.cmake/target.cmake:63-73` and fails cleanly at compile time when explicitly
-requested.
+requested. The separate public verifier return-contract consequence is classified
+in [MAYO-14](/nist/reports/MAYO-14.html). Runtime coverage is generic/AVX2 for Item 1 and
+REF/OPT-AESNI for Item 3; NEON/AArch64 execution and GFNI execution are not
+tested, so the reproducer reports `PASS_WITH_SKIP` with those limits rather than
+an unqualified PASS. Other trees and parameter sets are source-pinned.
 
 ## Remediation
 
@@ -292,8 +309,9 @@ python3 MAYO/reproduce_mayo_9.py
 Requires Python 3, GCC with AddressSanitizer, linker `--wrap` support, and
 `pdftotext` (exits `77` SKIP if any required tool is unavailable; exercises
 AVX2 ASan and AES-NI `--wrap=malloc` sub-checks automatically when host CPU
-features are available). Builds strictly in a temporary directory and modifies
-no submitted files.
+features are available). Unavailable optional backends and non-executed
+NEON/GFNI evidence are listed as `PASS_WITH_SKIP`. Builds stay in a temporary
+directory and modify no submitted files.
 
 ## Harness reproduction
 

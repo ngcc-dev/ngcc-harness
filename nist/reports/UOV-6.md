@@ -1,123 +1,144 @@
-# UOV-6 — Medium: clang compiles reference field multiplication into secret branches with a measured signing timing channel
+# UOV-6 — Medium: x86-64 Clang signing timing channel and ppc64le GCC secret-pivot branches in portable field arithmetic
 
 Severity: Medium
 Status: Confirmed
 Layer: Side-channel
-Affected: Reference and Optimized amd64 implementations across all 12 parameter-set variants in Clang -O2/-O3 builds
+Affected: Reference/amd64 (12 each), x86-64 Clang -O2/-O3 signing; Reference-only ppc64le GCC -O3 Ip/III/V (external Ip/III)
 Discovery: Moderate
-Exploitation: Compiled-code, Valgrind taint, and measured one-attempt signing timing channel (Ip and Is under clang -O3, excluding UOV-1 retries); key generation unconfirmed and no key recovery
+Exploitation: Replicated one-attempt x86-64 Clang -O3 signing timing channel on Reference Ip/Is with direct-control contrasts; external ppc64le GCC -O3 branch/QEMU witness; no key recovery
 Remediation: Local
-Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; measured signing timing channel by Bhabani Sankar Das (@007bsd), with AI assistance
-Date: 2026-12-16
+Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; measured Clang signing timing channel and ppc64le GCC gf256_inv branch finding by Bhabani Sankar Das (@007bsd), with AI assistance
+Date: 2026-12-30
 
 ## Defect
 
-`gf256v_mul_u32` and `gf16v_mul_u32` are branch-free C of the form
-`r32 ^= a32 * ((b32 >> k) & 1)`
-(`gf16.h:255-285`,
-`gf16.h:187-197` across all 12
-`Reference_Implementation` directories; the 12 `Optimized_Implementation/amd64`
-directories' `gf16_u64.h` forms are the same). clang 21 at `-O2` and `-O3` compiles
-them into conditional jumps on single bits of the multiplier `b`: bits 0 to 6
-of a GF(256) multiplier and 0 to 2 of a GF(16) one, the top bit going through
-a vector multiply. During signing `b` is a vinegar element or an elimination
-multiplier (`ov.c:138, 141, 146, 156`), both secret.
+Two branch-free 0/1-mask sites in the shared field headers are lowered into
+secret-dependent conditional branches by particular compiler/target
+combinations:
 
-The submitted Makefiles write `CC ?= clang`, which does not override GNU
-make's built-in `CC = cc`, so whether clang is used depends on the system's
-`cc` (plain `make` on Linux uses `gcc`, whereas `make CC=clang` or systems
-whose `cc` is clang, such as macOS, select clang). The NEON Makefile sets
-`CC = clang` unconditionally.
+1. **Scalar-by-vector multiplication under x86-64 Clang `-O2`/`-O3`.**
+   `gf256v_mul_u32` / `gf16v_mul_u32` and their amd64 `u64` forms use products
+   such as `r32 ^= a32 * ((b32 >> k) & 1)` in
+   `gf16.h`
+   and `gf16_u64.h`.
+   Clang emits conditional jumps on bits of the multiplier `b`; during signing
+   `b` can be a secret vinegar or elimination multiplier (`ov.c:138,141,146,156`).
+   The 12 Reference and 12 amd64 directories share the relevant sources, but
+   runtime object/taint coverage is representative rather than a full matrix.
+2. **`gf256_inv` under ppc64le GCC `-O3`.** The extended-GCD inversion in
+   `gf16.h:117-148`
+   is called on secret Gaussian-elimination pivots at
+   `blas_matrix_ref.c:228`.
+   External GCC 15.2 evidence shows `cmpwi; beq` branches on `g0` and `swap`.
+   The nine GF(256) Ip/III/V classic/pkc/pkc_skc Reference variants are
+   source-derived ppc64le scope; amd64 preprocesses a distinct `_BLAS_UINT64_`
+   translation unit from Reference `_BLAS_UINT32_` and was not built on
+   ppc64le. External execution covers Ip/III only; V and `-O2` were not
+   demonstrated. GF(16) Is calls `gf16_inv` instead and is outside this
+   particular defect, not universally unaffected on every compiler.
+
+The Reference/amd64 Makefiles use `CC ?= clang`, which does not override GNU
+make's built-in `CC = cc`; they therefore do not force Clang. The actual
+compiler is whatever `cc` resolves to on the host. The reviewed x86-64 controls
+used GCC, while the Clang results below used explicit Clang builds. No universal
+compiler choice is inferred for x86-64, AArch64, or ppc64le from the Makefile or
+architecture alone. The NEON Makefile separately sets `CC = clang`.
 
 ## Evidence
 
-### Disassembly and Valgrind taint tracking
+### Local object-code and Valgrind witnesses
 
-- **Object code (`blas_matrix_ref.c`, `Ip` and `Is`):** clang `-O2`/`-O3` emits
-  28 single-bit `test`+`je`/`jne` pairs inside `gf256v_mul_u32` on `Ip` (12
-  inside `gf16v_mul_u32` on `Is`); gcc `-O2`/`-O3` and clang `-O1` emit none.
-- **Valgrind Memcheck taint (one `Ip` signature, clang `-O3`):** 84 contexts in
-  the multiplication, 63 of them with a secret multiplier (`ov.c:138, 141, 146`).
-  They remain when only the 32-byte secret seed is tainted. `Is` and the amd64
-  tree behave the same way.
-- **Taint controls:** gcc `-O2`/`-O3`, clang `-O1`, and the AVX2 tree under
-  clang report only the known retry branch ([UOV-1](/nist/reports/UOV-1.html)), with the same
-  number of attempts.
+[`reproduce_uov_6.py`](https://github.com/ngcc-dev/ngcc-harness/blob/main/nist/UOV/reproduce_uov_6.py) pins the cited sources across the
+Reference/amd64 inventory and executes representative builds, not every cell:
 
-### Measured one-attempt signing timing channel
+- Reference Ip/Is Clang `-O2`/`-O3` object scans find single-bit conditional
+  jumps in field multiplication; the tested GCC `-O2`/`-O3` and Clang `-O1`
+  controls do not. Reference Ip, Is, and amd64 Ip Clang taint runs attribute
+  the jumps to secret multipliers; untainted and tested GCC/AVX2 controls show
+  only the known [UOV-1](/nist/reports/UOV-1.html) retry branch where applicable.
+- A separate x86-64 GCC `-O3` scan covers all 18 GF(256) Reference/amd64
+  directories and finds zero conditional branches attributed to `gf256_inv`.
+  This is a tested-control result, not a universal GCC exclusion for other
+  targets or optimization levels.
 
-A dudect-style fixed-vs-random timing measurement through the public
-`crypto_sign_signature` API (with a driver-owned RNG and a local SHAKE shim
-over the submission's `fips202.c` counting `EVP_MD_CTX_copy` / `hash_ctx_copy`
-so that `AUX1` compares **one-attempt signatures only**, excluding
-[UOV-1](/nist/reports/UOV-1.html) retries) confirms a replicated timing shift on Reference `Ip`
-and `Is` under `clang -O3`:
+### External ppc64le evidence — not locally executed in the final run
 
-- **AMD EPYC-Milan (`clang 21.1.8 -O3`, `rdtsc`/`lfence`, strictly sequential
-  execution on one pinned CPU via `os.sched_setaffinity`, pooled top-5% crop):**
-  - Reproducer (`N = 5,000` calls on `Ip`, `N = 7,000` calls on `Is` × 2
-    independent seeds `0x55A6E001` / `0x55A6E002`, fresh key per run, all 16
-    runs serialized on one pinned core):
-    - `Ip` (`T`, `clang -O3`): **-7.92% / -7.96%** (`t_crop95 = -100.5 / -101.1`);
-      longer runs observed **-7.9%** (`t = -195.6 / -137.7`).
-    - `Is` (`T`, `clang -O3`): **-12.83% / -13.25%** (`t_crop95 = -133.4 / -140.1`);
-      longer runs observed **-13.0%** (`t = -282.8 / -177.7`).
-    - `NC1` (`gcc 15.2.0 -O3`): `Ip t = -0.28 / +0.78`, `Is t = -0.83 / +0.55`
-      (every `|t| < 0.9`).
-    - `NC2` (`clang 21.1.8 -O3` with `pqov` PR #70-style value barriers in
-      `gf16.h`/`blas_u32.h`, `0` single-bit jumps in `gf16.h`): `Ip t = -0.11 /
-      +0.28`, `Is t = +0.65 / +0.28` (every `|t| < 0.7`).
-    - `PC` (`NC1` + calibrated secret-bit spin work, `K = 5,000` on `Ip` and
-      `Is`, ~0.6% on `Ip` and ~1.2% on `Is`): `Ip t = -23.9 / -21.9`,
-      `Is t = -19.5 / -18.4`.
-- **Intel Xeon E3-1505M v6 (Kaby Lake, `clang 21.1.8 -O3`, `N = 100,000`):**
-  - `Ip`: **-0.7%** (`-10.4k` cycles, `t = -46.0 / -62.6`; independent `-Wl,--wrap`
-    re-derivation on another core: **-0.85% to -0.97%**, `t = -20.5 / -18.5`).
-  - `Is`: **-1.1% to -1.2%** (`-5.9k` to `-6.4k` cycles, `t = -25.4 / -42.9`;
-    independent re-derivation: **-1.05% to -1.18%**, `t = -19.4 / -17.4`).
-  - `NC1` (`gcc -O3`), `NC2` (`clang -O3` + `pqov` PR #70 value barriers), and
-    an A/A test on the leaky clang binary all remained clean (`|t| <= 1.3`
-    primary, `<= 2.3` independent), while calibrated positive controls passed
-    (`|t| = 11.5–46.9`).
+Bhabani Sankar Das (`@007bsd`, `ngcc-harness#538`) reports:
 
-Fixed-vinegar calls run measurably faster under `clang -O3` because the branch
-predictor learns the repeated secret multiplier-bit branch sequence across calls
-but cannot predict fresh vinegar vectors; removing the branches (`gcc -O3` or
-value barriers) eliminates the shift.
+- GCC 15.2 `-O3` static Ip disassembly with 15 conditional branches attributed
+  to `gf256_inv`: one at `gf16.h:129`, one at `:139`, 12 at `:140`, and one at
+  `:144`.
+- Four-seed QEMU differential sequences: Ip `4/4` distinct (18,401 blocks each)
+  and III `4/4` (50,749 blocks each), versus `1/4` for the reported Is and
+  x86-64 controls. V was not built, `-O2` was not demonstrated, and no hardware
+  ppc64le timing measurement was supplied.
+
+The final local run recorded `PASS_WITH_SKIP` because the optional ppc64le
+cross-compiler was unavailable. When installed, the script checks only `-O3`
+Reference Ip/III/V, amd64 Ip, Is, and a local-analogue control. The external PR #70
+cell results are not independently authenticated by this run.
+
+### Final local measured signing channel
+
+The final counter-review run used Reference Ip (`N = 5,000`) and Is
+(`N = 7,000`), two seeds, sequential execution on one pinned CPU, and a local
+`fips202.c` SHAKE shim—not the default OpenSSL backend—to select one-attempt
+`AUX1` calls. Every warm-up and measured signing return was checked after `t1`;
+no verifier ran in a timed region. Statistics were finite with at least 100
+samples per class. The acceptance rule requires both `|t| > 4.5` and the direct
+contrast `abs(t_T or PC) - max(abs(t_NC1), abs(t_NC2)) > 2.0` for each seed.
+
+| Set / seed | T (`t_crop95`) | T direct contrast | NC1 | NC2 | PC | PC direct contrast |
+|---|---:|---:|---:|---:|---:|---:|
+| Ip / `0x55A6E001` | -87.49 | 85.58 | +0.35 | +1.91 | -9.14 | 7.23 |
+| Ip / `0x55A6E002` | -84.51 | 83.90 | +0.61 | +0.13 | -9.58 | 8.97 |
+| Is / `0x55A6E001` | -113.16 | 111.90 | -0.82 | +1.26 | -15.12 | 13.86 |
+| Is / `0x55A6E002` | -116.27 | 115.62 | +0.25 | -0.65 | -11.62 | 10.97 |
+
+`T` is Clang `-O3`, `NC1` is GCC `-O3`, `NC2` is Clang `-O3` with a hand-written
+local PR #70-style barrier analogue, and `PC` is NC1 plus calibrated secret-bit
+work. All 32 script checks passed. Separate detached `crypto_sign_signature` /
+`crypto_sign_verify` mode produced identical T/NC1/NC2 signature SHA-256 values
+for each set (Ip `e4c8d0f7c49476db…`, Is `b379aea71948a023…`), accepted the
+untampered signatures, and rejected one-bit tampering with `-1`.
+
+The timing shift is **consistent with** a branch-predictor-learning hypothesis
+for repeated fixed vinegar material, but the experiment does not isolate that
+cause from layout, arithmetic, cache, or other microarchitectural effects.
 
 ## Classification and limits
 
-Medium / Confirmed / Side-channel (upgraded from `Low` on 2026-12-16 under the
-measured-channel row of the constant-time ladder: a replicated, strong
-measured signing timing channel on both `GF(256)` (`Ip`) and `GF(16)` (`Is`)
-with no key recovery and a local repair).
+Medium / Confirmed / Side-channel because a replicated measured signing timing
+channel is present on Reference Ip and Is under x86-64 Clang `-O3`, with no key
+or vinegar recovery. The external ppc64le branch witness alone would be Low; it
+does not increase the measured-channel rating.
 
-Limits:
+Only Reference Ip/Is were timed. III, V, compressed formats, GFNI, NEON, key
+generation, and hardware ppc64le timing were not confirmed. Earlier key-generation
+measurements did not meet the replication threshold. Other directories and
+compiler/target cells are source-derived or explicitly external as stated above;
+they are not universal affected/unaffected certifications.
 
-- **Key generation unconfirmed:** fixed-vs-random `sk_seed` key generation
-  measurements on Kaby Lake did not meet the two-run replicate threshold (`Ip
-  |t| <= 1.4`; `Is t = -3.5 / -8.1`, while controls passed).
-- **Build-system scope:** on Linux, plain `make` defaults to GNU make's
-  `CC = cc` (`gcc`, unaffected); affected builds are explicit `make CC=clang`
-  or hosts where `cc` is clang (such as macOS).
-- **Fixed-vs-fixed contrast and recovery:** on a second Intel host (i5-8265U,
-  clang 18), fixed-vs-random reproduced (`Ip t = -20.6`, `Is t = -20.2`;
-  `gcc -0.86`), whereas two fixed vinegars A vs B stayed below threshold
-  (`|t| = 2.8–2.9`). Only whole-call timing was measured, with no key or
-  vinegar recovery.
-- `III`, `V`, compressed key formats, GFNI, and NEON were not measured; only
-  Reference `Ip` and `Is` were timed (plus `amd64/Ip` and `avx2/Ip` for taint).
+## Proposed fixes
 
-Remediation: insert compiler value barriers in `gf16.h` and `blas_u32.h` (as in
-upstream `pqov` PR #70; note that replacing the 0/1 multiplication with a plain
-C bitmask without a value barrier still emits 28 branches under clang 21 `-O3`)
-and verify branch-free code generation per compiler.
+Use compiler value barriers on the 0/1 masks and recheck object code for each
+compiler/target. The script's **hand-written local PR #70-style analogue**
+preserves `gf256_inv` on all 256 inputs and eliminates the targeted local object
+branches and timing contrast. It is not represented as the authenticated
+upstream PR #70/merge diff. External reports attribute similar `gf_bit_mask_u32`
+barriers to upstream `pqov` PR #70, but that upstream revision was not evaluated
+as a revised submission here.
 
 ## Reproduction
 
 ```sh
 python3 UOV/reproduce_uov_6.py
 ```
+
+Requires Python 3, GCC, host Clang, objdump, Valgrind/memcheck headers, OpenSSL
+development files, and x86-64 Linux single-CPU affinity pinning. Optional AVX2
+and ppc64le cross-checks are reported explicitly as SKIP when unavailable;
+mandatory timing/prerequisite failure returns `77` SKIP.
 
 ## Harness reproduction
 

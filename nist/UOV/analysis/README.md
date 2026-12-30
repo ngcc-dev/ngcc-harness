@@ -20,8 +20,8 @@ python3 -I UOV/analysis/pxl_sensitivity.py
 These are cost/model checks, not attack executions. The PXL estimates use
 heuristic semi-regularity and dense linear algebra with very large memory.
 Their durable interpretation and focused reproducer are in
-[`UOV-2.md`](../UOV-2.md). The wider review is recorded in
-[`security/20261018-design-survey-review.md`](../../security/20261018-design-survey-review.md).
+[`UOV-2.md`](../../reports/UOV-2.md). The wider review is recorded in
+`security/20261018-design-survey-review.md`.
 
 `row_selection_toy.sage` tests the partial divided-power Hilbert-series
 assumption used by the sparse-row UOV-4 lead. Its default GF(256)

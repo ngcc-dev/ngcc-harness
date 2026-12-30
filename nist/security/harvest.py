@@ -94,10 +94,15 @@ def append(record):
         os.fsync(stream.fileno())
 
 
+def source_config_digest(source):
+    """Canonical registry configuration pinned by each fetch record."""
+    return sha(json.dumps(source, sort_keys=True).encode())
+
+
 def harvest(source):
     record = {"source_id": source["id"], "requested_url": source["url"],
               "retrieved_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-              "source_config_sha256": sha(json.dumps(source, sort_keys=True).encode()),
+              "source_config_sha256": source_config_digest(source),
               "network_attempt": True, "from_cache": False, "status": "error"}
     if source.get("expected_sha256"):
         record["expected_sha256"] = source["expected_sha256"]
@@ -138,6 +143,59 @@ def harvest(source):
     return record["status"] == "ok"
 
 
+def verification_errors(source, record):
+    """Return all reasons a latest successful record cannot verify current source."""
+    errors = []
+    if record.get("source_config_sha256") != source_config_digest(source):
+        errors.append("source configuration changed or was not pinned")
+    if record.get("requested_url") != source.get("url"):
+        errors.append("requested URL differs from current registry")
+    if source.get("expected_sha256") and record.get("sha256") != source["expected_sha256"]:
+        errors.append("artifact differs from expected_sha256")
+
+    objects = {}
+    objects_root = OBJECTS.resolve()
+    for digest_key, path_key, required in (
+        ("sha256", "cache_path", True),
+        ("text_sha256", "text_cache_path", bool(source.get("required_text"))),
+    ):
+        relative = record.get(path_key)
+        if not relative:
+            if required:
+                errors.append(f"missing {path_key}")
+            continue
+        path = (ROOT / relative).resolve()
+        try:
+            path.relative_to(objects_root)
+        except ValueError:
+            errors.append(f"{path_key} escapes cache object directory")
+            continue
+        if not path.is_file():
+            errors.append(f"missing cache object {relative}")
+            continue
+        data = path.read_bytes()
+        if sha(data) != record.get(digest_key):
+            errors.append(f"digest mismatch for {path_key}")
+            continue
+        objects[path_key] = data
+
+    raw = objects.get("cache_path")
+    if raw is not None and record.get("bytes") != len(raw):
+        errors.append("byte count differs from cached artifact")
+    required_text = source.get("required_text", [])
+    if required_text:
+        text_data = objects.get("text_cache_path")
+        if text_data is None:
+            if record.get("text_cache_path"):
+                errors.append("required extracted text is unavailable")
+        else:
+            text = text_data.decode("utf-8", errors="replace").casefold()
+            missing = [token for token in required_text if token.casefold() not in text]
+            if missing:
+                errors.append("required text absent: " + ", ".join(missing))
+    return errors
+
+
 def verify(sources):
     records = []
     for log in (BUNDLED_LOG, LOG):
@@ -145,20 +203,18 @@ def verify(sources):
             records.extend(json.loads(line) for line in log.read_text().splitlines() if line)
     failed = 0
     for source in sources:
-        matches = [record for record in records if record["source_id"] == source["id"] and record["status"] == "ok"]
+        matches = [record for record in records if record.get("source_id") == source["id"] and record.get("status") == "ok"]
         if not matches:
             print(f"{source['id']}: NO SUCCESSFUL HARVEST")
             failed += 1
             continue
         record = matches[-1]
-        valid = not source.get("expected_sha256") or record["sha256"] == source["expected_sha256"]
-        for digest_key, path_key in [("sha256", "cache_path"), ("text_sha256", "text_cache_path")]:
-            if path_key not in record:
-                continue
-            path = ROOT / record[path_key]
-            valid = valid and path.is_file() and sha(path.read_bytes()) == record[digest_key]
-        print(f"{source['id']}: {'CACHE VERIFIED' if valid else 'CACHE MISSING/CORRUPT'} ({record['retrieved_at']})")
-        failed += not valid
+        errors = verification_errors(source, record)
+        if errors:
+            print(f"{source['id']}: CACHE STALE/MISSING/CORRUPT ({record.get('retrieved_at', 'unknown')}): " + "; ".join(errors))
+        else:
+            print(f"{source['id']}: CACHE VERIFIED ({record['retrieved_at']})")
+        failed += bool(errors)
     return not failed
 
 
@@ -166,7 +222,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source_ids", nargs="*")
     parser.add_argument("--list", action="store_true", help="list registered URLs without network access")
-    parser.add_argument("--verify-cache", action="store_true", help="verify latest successful harvested artifacts offline")
+    parser.add_argument("--verify-cache", action="store_true", help="verify latest success against current source config, URL, text anchors, and cache hashes offline")
     args = parser.parse_args()
     sources = json.loads(REGISTRY.read_text())
     known = {source["id"] for source in sources}

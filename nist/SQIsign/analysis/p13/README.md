@@ -1,7 +1,7 @@
 # SQIsign p^(1/3) concrete-model validation
 
 These scripts support the refined finite-size analysis in
-[`SQIsign-4.md`](../../SQIsign-4.md). They validate three parts that the
+[`SQIsign-4.md`](../../../reports/SQIsign-4.md). They validate three parts that the
 focused reproducer treats as retained evidence:
 
 - `conj_lattice.sage` constructs the lattice of isogenies from a random

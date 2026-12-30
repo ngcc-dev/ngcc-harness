@@ -18,7 +18,7 @@ output buffer `signature_p = sm + mlen`, while `crypto_sign`
 (`api.hpp:52-62`)
 sets `*smlen = mlen + FAEST_SIGNATURE_BYTES<P>` beforehand, discards the
 `bool` return value of `faest_sign<P>(...)`, and unconditionally returns `0`,
-violating [`NIST api-notes.pdf`](https://csrc.nist.gov/CSRC/media/Projects/Post-Quantum-Cryptography/documents/example-files/api-notes.pdf) (p. 1:
+violating [`NIST api-notes.pdf`](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/example%20file/api-notes-pqc-dig-sig-page.pdf) (p. 1:
 functions must return `0` on success and a negative value such as `-1` on
 error, e.g., out of memory). Three concrete failure paths and one parallel
 reference-tree defect follow:

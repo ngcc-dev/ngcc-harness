@@ -58,3 +58,99 @@ equivalent to the NIST gate-count targets.  Their purpose is to test whether
 the newer algebraic methods supply a plausible attack lead.  The computed
 costs remain above all three claimed targets; direct syndrome-decoding costs
 recorded in the design survey are also lower than either algebraic estimate.
+
+## External verifier-only forgery analysis and omitted-both hypothesis
+
+**This section is auditor-devised modified-verifier analysis, not a
+submitter-proposed fix or evidence against the pinned C code.** It records the
+weak Fiat–Shamir analysis from
+[`sdith/sdith#21`](https://github.com/sdith/sdith/issues/21) and the external
+Category-I vector/cost report from
+[`ngcc-harness#547`](https://github.com/ngcc-dev/ngcc-harness/issues/547) and
+[`sdith/sdith#23`](https://github.com/sdith/sdith/issues/23), contributed by
+Bhabani Sankar Das (`@007bsd`) with AI assistance. It does not alter the Low
+pinned-interoperability classification in [SDitH-2](../../reports/SDitH-2.md).
+
+### Target separation and reduction
+
+A keyless forger never executes Algorithm 10. Deleting `Delta_wit` only from
+the **verifier** therefore already leaves the effective witness unbound before
+`(gamma, gamma') = ExpandBatchingChallenge(h_lines)` and permits the external
+forgery vectors, even though that same verifier-only variant rejects honest
+Algorithm 10 and submitted-C signatures. These two outcomes are consistent:
+the honest signer and the keyless forger compute different `h_lines` inputs.
+
+A separate **omitted-both** construction deletes `Delta_wit` from signer and
+verifier. That additional hypothesis is needed only to postulate an
+interoperable modified deployment in which honest signatures also verify; it
+is not needed for keyless acceptance against the verifier-only target. Neither
+variant is the pinned submission or a working supported deployment.
+
+Under the verifier-only target, and separately under the omitted-both
+interoperability hypothesis, a keyless attacker can fix `(salt, rseed)` and
+hence `h_lines`, `(gamma, gamma')`, the batched columns `h_j^[gamma]`, and the
+batched syndrome `y^[gamma]` before choosing a witness or message. Zhao,
+Cheng, Zhang, and Sun ([ePrint 2026/3185](https://eprint.iacr.org/2026/3185),
+repair E1 and footnote 2) independently note the analogous proof-level concern.
+For one valid position `p_i` in each regular block, the constant PIOP term
+reduces to the `lambda`-bit XOR-sum
+
+```text
+P_alpha(0) = y^[gamma] XOR XOR_i h_(i*b + p_i)^[gamma].
+```
+
+A solution can be reused for multiple messages because this precomputation is
+message-independent. The resulting effective witness satisfies only the
+`lambda`-bit batched projection, not necessarily the full RSD syndrome, so it
+is not thereby an RSD secret key. Categories I/III/V have `(lambda,n,w,b,r) =
+(128,10360,56,185,432)`, `(192,18396,73,252,592)`, and
+`(256,19864,104,191,800)`. Idealized balanced Wagner `k = 8` estimates are
+approximately `2^35`, `2^51`, and `2^67`, respectively; these are analytical
+estimates, not executed Category-III/V attacks.
+
+### External solve report and local vector checks
+
+The external Category-I report attributes a memory-bounded Dinur /
+Howgrave-Graham-Joux solve to `2^39.33` group-function evaluations plus
+`2^39.39` list operations (`2^40.36` total operations, rounded to `2^40.4`),
+`16.0 GiB` peak RSS, `92` minutes wall-clock, and `17,763` CPU-seconds. **These
+cost values are external reporter evidence; the local analysis did not rerun
+the 92-minute solve.** The local harness verifies the two supplied 4,914-byte
+signatures and their hashes, not the solver transcript.
+
+[`reproduce_algorithm12_omitted_delta_wit.py`](reproduce_algorithm12_omitted_delta_wit.py)
+builds temporary Reference `cat1_fast` variants with the verifier-only or
+omitted-both absorption deleted. Its `forged_exe_alg12` verifier-only path
+accepts both external vectors; unmodified C rejects both, with cross-message,
+wrong-key, and tamper controls. The same verifier-only variant
+returns `honest_verify = 0` for the honest Algorithm 10/submitted-C signature;
+the separate omitted-both control returns `honest_verify = 1`. Only `sig1`
+receives the full extracted-witness, position, and syndrome checks: its
+`214/432` mismatch uses shipped-C matrix/mux conventions, not an independent
+specification certificate. `sig2` is not independently certified for root
+seed, recomputed public fields, `h_lines`, gamma, witness, or positions. The
+post-gamma accepted algebraic control uses the honest secret key, not an
+independent keyless witness.
+
+The harness now resets and counts capture-valid flags on every call; its final
+local run recorded `616/616` verifier captures for each `Delta_wit` sweep,
+`144/144` for each `cchk_u` sweep, and `8/8` algebraic captures. These are
+supporting modified-C mechanism checks only. Pure and instrumented objects do
+not have identical build inputs, runtime is limited to Reference `cat1_fast`,
+and the old PQCgenKAT nonzero-exit observation is not used as the pinned KAT
+proof. The numbered [SDitH-2 reproducer](../reproduce_sdith_2.py) separately
+provides exact record-0 bytes and side-by-side unmodified acceptance versus
+verifier-only rejection with complete clean-tree pins.
+
+Run the modified-verifier harness explicitly as analysis:
+
+```sh
+python3 SDitH/analysis/reproduce_algorithm12_omitted_delta_wit.py
+```
+
+A `HYPOTHETICAL_CHECKS_PASS` result means only that the local modified-C checks
+passed, including verifier-only external-vector acceptance and honest-signature
+rejection plus the separate omitted-both controls. It is not a submitted-C
+forgery, an independent Algorithm 12 implementation, an all-24-build/all-KAT
+execution, a working supported deployment, or a reproduction of the external
+solve cost.

@@ -55,7 +55,8 @@ TRUSTED_PYTHON = {
     "tools/sync.py",
     "tools/test_reproduce.py",
 }
-IGNORED_PYTHON_PARTS = {
+# Ignored official submissions and local products are not publication inputs.
+IGNORED_TREE_PARTS = {
     ".cache", "__pycache__", "build", "lib", "results", "submission",
 }
 REQUIRED_PREREQUISITES = {
@@ -383,14 +384,14 @@ def main() -> int:
     allowed_python = {path for path in outputs if path.endswith(".py")} | TRUSTED_PYTHON
     for path in ROOT.rglob("*.py"):
         relative_path = path.relative_to(ROOT)
-        if any(part in IGNORED_PYTHON_PARTS for part in relative_path.parts):
+        if any(part in IGNORED_TREE_PARTS for part in relative_path.parts):
             continue
         relative = relative_path.as_posix()
         if relative not in allowed_python:
             problems.append(f"unlisted Python file could affect isolated imports: {relative}")
 
     for path in ROOT.rglob("*"):
-        if not path.is_file() or any(part in {"__pycache__", ".cache"} for part in path.parts):
+        if not path.is_file() or any(part in IGNORED_TREE_PARTS for part in path.parts):
             continue
         try:
             text = path.read_text(encoding="utf-8")

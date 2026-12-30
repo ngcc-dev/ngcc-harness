@@ -42,17 +42,18 @@ exploitability):
      sig || msg (causing AssertionError in verify at line 434) and verify
      (line 498) returns Python bool (True/False), inverted from Algorithm 8
      (0/-1) and its own docstring (line 430).
-  5. CMake dynamic-parameter vector-backend compile break across all 5 C trees:
-     README.md:53-56 documents ENABLE_PARAMS_DYNAMIC without backend caveats and
+  5. CMake dynamic-parameter vector-backend compile break in source shipped in
+     all 5 C trees (ref/opt controls pass; AVX2/GFNI fail; NEON is source-pinned):
+     README.md:57-59 documents ENABLE_PARAMS_DYNAMIC without backend caveats and
      src/arithmetic.h:98-101 attempts to fall back from gfni_arithmetic.h to
      shuffle_arithmetic.h, yet src/AVX2/shuffle_arithmetic.h:476-478 (avx2/gfni)
      and src/neon/shuffle_arithmetic.h:497-499 (neon) expand PARAM_NAME(o) to
      undeclared MAYO_VARIANT_o (and hardcode V_MAX/O_MAX/K_MAX/M_MAX =
      142/13/12/142); verified via gcc -std=c99 -fsyntax-only (ref/opt rc=0 vs
      avx2/gfni compile failure) and 5-tree source pins.
-
-Exit status: 0 PASS, 1 FAIL, 77 SKIP (missing GCC with AddressSanitizer,
---wrap linker support, or pdftotext).
+Exit status: 0 PASS/PASS_WITH_SKIP, 1 FAIL, 77 SKIP (missing required GCC
+AddressSanitizer, --wrap linker support, or pdftotext). Non-executed optional
+backends are listed in JSON skips and produce PASS_WITH_SKIP.
 """
 
 from __future__ import annotations
@@ -89,13 +90,14 @@ PINNED_SPEC_SHA256 = (
 PINNED_C_FILES = {
     "src/arithmetic.c": "5823524f2d75d2f7dc29b403547748f2b27d03dc503a9a76d1d1acba716f07b7",
     "src/arithmetic.h": "a2e83b3ac3f271bd00766c43a2a9f4c723035cf19a77c348ffa511226b4ab135",
-    "include/mayo.h": "bd98575ab86a90a874d4e794772b85e37f3ff7d50f6b528620136ff1b2d95902",
     "include/mayo_constants.h": "489f2d2f07287b27719332b311dea454e8d42b57dce5cd9be9222c889b7854fe",
     "src/AVX2/echelon_form.h": "256c129adf8d18946c94a3c4fb4234e2ae3376baaaec9c86fa71984bf4d57090",
     "src/AVX2/shuffle_arithmetic.h": "317e73cb120725e3e5a2a1c9e66c6854552143e196d5823dd3da528f94cfa60a",
     "src/neon/echelon_form.h": "3bf7a8905b27dcd77fcd1f344f3c41b5b552ae987869c225cfa9a8735cc8930c",
     "src/neon/shuffle_arithmetic.h": "e4b36589fbc17d1700da1569d8d38f349c60744317f4d262ef425851ce10ce73",
     "src/mayo.c": "d57c77dff3bafad3e063e000544eedb4390197e56762cb8b10d5758cede54645",
+    "src/mayo_1/api.c": "ae82f3fbf89789ad25e99917dcc30e42a59f1bd9d6fc1f85becd3bd723a18fa6",
+    "src/mayo_1/api.h": "42cc19fab04171a58cba11bc00b65820fcf1c290064e167389af3a2e650f8212",
     "src/common/aes_ctr.h": "3c61526e24a00427fda4f6e6762042815e3f77adfd63dec4932c735b07a442da",
     "src/common/aes_neon.c": "f9ef4fb7677b52a78c6aa5d310e3ac2cbb8972c8ea3264462f040b544150eee7",
     "src/common/aes128ctr.c": "64d8a8c90873a019c8bae682a387cb6624394704d03a9ec0f506a13c41f003a7",
@@ -143,6 +145,7 @@ ASAN_DRIVER_C = r"""
 #include <stdlib.h>
 #include <string.h>
 #include <mayo.h>
+#include <api.h>
 #include <arithmetic.h>
 #include <randombytes.h>
 
@@ -169,20 +172,20 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    /* mode 0: NIST API control (mayo_keypair + mayo_sign + mayo_open under ASan) */
+    /* mode 0: real src/mayo_1/api.c NIST wrappers under ASan. */
     unsigned char seed[48];
     for (int i = 0; i < 48; i++) seed[i] = (unsigned char)(i + 1);
     randombytes_init(seed, NULL, 256);
 
-    unsigned char *pk = malloc((size_t)PARAM_cpk_bytes(P));
-    unsigned char *sk = malloc((size_t)PARAM_csk_bytes(P));
+    unsigned char *pk = malloc(CRYPTO_PUBLICKEYBYTES);
+    unsigned char *sk = malloc(CRYPTO_SECRETKEYBYTES);
     const unsigned char msg[19] = "mayo-9-asan-control";
     size_t smlen = 0, mlen1 = 0;
-    unsigned char *sm = malloc(sizeof(msg) + (size_t)PARAM_sig_bytes(P));
-    unsigned char *m1 = malloc(sizeof(msg) + (size_t)PARAM_sig_bytes(P));
-    int r1 = mayo_keypair(P, pk, sk);
-    int r2 = mayo_sign(P, sm, &smlen, msg, sizeof(msg), sk);
-    int r3 = mayo_open(P, m1, &mlen1, sm, smlen, pk);
+    unsigned char *sm = malloc(sizeof(msg) + CRYPTO_BYTES);
+    unsigned char *m1 = malloc(sizeof(msg) + CRYPTO_BYTES);
+    int r1 = crypto_sign_keypair(pk, sk);
+    int r2 = crypto_sign(sm, &smlen, msg, sizeof(msg), sk);
+    int r3 = crypto_sign_open(m1, &mlen1, sm, smlen, pk);
     int match = (mlen1 == sizeof(msg) && memcmp(msg, m1, sizeof(msg)) == 0);
     printf("{\"keypair\":%d,\"sign\":%d,\"open\":%d,\"match\":%d}\n", r1, r2, r3, match);
     free(pk); free(sk); free(sm); free(m1);
@@ -349,7 +352,6 @@ def check_pins_and_sources(pdftotext_bin: str) -> dict:
 
     arith_lines = (REF_TREE / "src/arithmetic.c").read_text().splitlines()
     arith_h_lines = (REF_TREE / "src/arithmetic.h").read_text().splitlines()
-    mayo_h_lines = (REF_TREE / "include/mayo.h").read_text().splitlines()
     mayo_const_lines = (REF_TREE / "include/mayo_constants.h").read_text().splitlines()
     avx2_lines = (REF_TREE / "src/AVX2/echelon_form.h").read_text().splitlines()
     avx2_shuf_lines = (REF_TREE / "src/AVX2/shuffle_arithmetic.h").read_text().splitlines()
@@ -506,6 +508,7 @@ def run_item1_asan(gcc_bin: str, work: Path, has_avx2: bool) -> dict:
     drv.write_text(ASAN_DRIVER_C)
     common_srcs = [
         str(REF_TREE / "src/mayo.c"),
+        str(REF_TREE / "src/mayo_1/api.c"),
         str(REF_TREE / "src/arithmetic.c"),
         str(REF_TREE / "src/params.c"),
         str(REF_TREE / "src/common/mem.c"),
@@ -528,7 +531,7 @@ def run_item1_asan(gcc_bin: str, work: Path, has_avx2: bool) -> dict:
                 gcc_bin, "-O1", "-g", "-fsanitize=address", "-fno-omit-frame-pointer",
                 "-std=gnu99", "-DMAYO_VARIANT=MAYO_1",
                 f"-I{REF_TREE}/include", f"-I{REF_TREE}/src", f"-I{REF_TREE}/src/common",
-                *bflags, *common_srcs, "-o", str(exe),
+                f"-I{REF_TREE}/src/mayo_1", *bflags, *common_srcs, "-o", str(exe),
             ],
             check=True,
             capture_output=True,
@@ -979,9 +982,20 @@ def main() -> int:
         and item4["ok"]
         and item5["ok"]
     )
+    skips: list[str] = []
+    if not caps["has_avx2"]:
+        skips.append("AVX2 ASan runtime unavailable; generic runtime and AVX2 source pins only")
+    if not caps["has_aesni"]:
+        skips.append("AES-NI OOM runtime unavailable; source-derived only")
+    skips.append("NEON/AArch64 execution not tested by this harness; source and host C99 prototype checks only")
+    skips.append("GFNI execution not tested; source pins and dynamic-build syntax check only")
+    if caps["arch"] not in ("x86_64", "amd64", "aarch64", "arm64"):
+        skips.append("vector dynamic-build syntax checks unavailable on this architecture")
+    status = ("PASS_WITH_SKIP" if skips else "PASS") if all_ok else "FAIL"
     summary = {
         "candidate": CANDIDATE,
-        "status": "PASS" if all_ok else "FAIL",
+        "status": status,
+        "skips": skips,
         "elapsed_seconds": round(time.monotonic() - t0, 2),
         "host_capabilities": caps,
         "spec_and_sources": pins,
@@ -997,6 +1011,8 @@ def main() -> int:
     if args.json:
         print(json.dumps(summary, indent=2))
     else:
+        for reason in skips:
+            print(f"SKIP {CANDIDATE}: {reason}")
         bks = "+".join(item1["backends"].keys())
         aesni_rc = item3["opt_aesni_oom"].get("expand_pk_aes128ctr_ni_oom_rc", "skipped")
         dyn_bks = ",".join(
@@ -1004,7 +1020,7 @@ def main() -> int:
             for k, v in item5["backends_checked"].items()
         )
         print(
-            f"{summary['status']} {CANDIDATE}: 5/5 C trees (17 files) + mayo.sage + spec pinned; "
+            f"{summary['status']} {CANDIDATE}: 5/5 C trees (18 relative files) + mayo.sage + spec pinned; "
             f"(1) ASan OOB r[ko]&x[ko] confirmed ({bks}) with clean NIST API control; "
             f"(2) AES_128_CTR_NEON 3-vs-4-arg conflict confirmed; "
             f"(3) --wrap=malloc OOM REF=exit(111) OPT/AES-NI={aesni_rc} + test_kat.c:64,69 VLAs rejected; "

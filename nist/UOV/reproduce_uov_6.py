@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproduce UOV-6: clang's jumps on secret multiplier bits in UOV signing and measured timing channel.
+"""Reproduce UOV-6: compiler-induced secret branches in UOV GF(16)/GF(256) arithmetic and measured Clang signing timing channel.
 
 The scalar-by-vector multiplications ``gf256v_mul_u32`` and ``gf16v_mul_u32``
 (``gf16.h``; ``gf256v_mul_u64`` and ``gf16v_mul_u64`` in ``gf16_u64.h`` of the
@@ -7,24 +7,45 @@ amd64 tree) are written as branch-free C: ``r32 ^= (a32) * ((b32 >> k) & 1);``.
 The review of 2026-11-15 (clang 21.1.8, gcc 15.2.0, Valgrind 3.26.0, x86-64)
 states that clang at -O2 and -O3 vectorises the calling loop and emits one
 conditional jump per bit of the multiplier ``b`` in the reference and amd64
-trees, and that gcc -O2/-O3, clang -O1 and the AVX2 tree do not.  During
+trees, and that x86-64 gcc -O2/-O3, clang -O1 and the AVX2 tree do not.  During
 signing the multiplier is a vinegar element (``ov.c:138``, ``ov.c:141``) or an
 elimination pivot inverse or row multiplier (``ov.c:146``, ``ov.c:156``).  On
 2026-12-16, a dudect-style fixed-vs-random timing measurement confirmed a
 replicated one-attempt signing timing channel on Reference ``Ip`` and ``Is``
-under ``clang -O3`` that disappears under ``gcc -O3`` and under ``clang -O3``
-with value barriers (pqov PR #70 style) in ``gf16.h`` / ``blas_u32.h``.
+under ``clang -O3`` that disappears under x86-64 ``gcc -O3`` and under
+``clang -O3`` with value barriers (pqov PR #70 style) in ``gf16.h`` /
+``blas_u32.h``.
+
+Separately, external reporter Bhabani Sankar Das (``@007bsd``,
+``ngcc-harness#538``) supplies ``ppc64le`` GCC 15.2 ``-O3`` static Ip evidence
+and QEMU Ip/III differentials for secret ``g0``/``swap`` branches in the
+15-iteration extended-GCD inverse ``gf256_inv`` (``gf16.h:117-148``, called on
+the secret Gaussian-elimination pivot at ``blas_matrix_ref.c:228``). The other
+GF(256) variants are source-derived scope; V and ``-O2`` were not demonstrated.
+``GF(16)`` ``Is`` is outside the ``gf256_inv`` defect, not universally unaffected.
+The local barrier used here is a hand-written PR #70-style analogue, not the
+authenticated upstream patch or merge.
 
 This script
 
 1. checks the cited source lines against pinned SHA-256 values (the four
-   multiplication functions are branch-free C as quoted; ``ov.c`` and the
-   callers pass the operands the review names);
+   multiplication functions and ``gf256_inv`` are branch-free C as quoted across
+   all 12 ``Reference_Implementation`` and 12 ``Optimized_Implementation/amd64``
+   directories, separating the 9 ``GF(256)`` ``Ip/III/V`` variants calling
+   ``gf256_inv`` at ``blas_matrix_ref.c:228`` from the 3 ``GF(16)`` ``Is``
+   variants calling ``gf16_inv`` at ``blas_matrix_ref.c:106``; ``ov.c`` and the
+   callers pass the operands named);
 2. compiles the reference ``blas_matrix_ref.c`` of uov-Ip and uov-Is with a
    host clang (-O1, -O2, -O3) and with gcc (-O2, -O3) and counts, with
    ``objdump -d -l``, instruction pairs "``test $<single bit>,<operand>``
    directly followed by ``je``/``jne``", in total and where the DWARF line of
-   the pair lies inside a multiplication function;
+   the pair lies inside a multiplication function; also verifies across all 18
+   ``GF(256)`` directories in ``Reference_Implementation`` and
+   ``Optimized_Implementation/amd64`` that x86-64 ``gcc -O3`` emits ``0``
+   conditional branches attributed to ``gf16.h:117-148``. If the ppc64le cross
+   tools are installed, it checks only ``-O3`` Reference Ip/III/V, amd64 Ip,
+   Is, and the local-analogue control; otherwise that optional extension is a
+   visible ``PASS_WITH_SKIP``, with the external report clearly separated;
 3. builds the unmodified uov-Ip and uov-Is signers (no submitted build file is
    run) with a small embedded driver whose ``randombytes`` can mark its output
    undefined for Valgrind Memcheck, signs once, and classifies every Memcheck
@@ -46,13 +67,16 @@ This script
    calls per run) x 2 independent seeds ``0x55A6E001`` and ``0x55A6E002``,
    strictly sequentially on one pinned CPU via ``os.sched_setaffinity``
    (exiting 77 SKIP if single-CPU pinning cannot be established), using a local
-   SHAKE shim over the submission's ``fips202.c`` to count ``EVP_MD_CTX_copy``
-   and isolate one-attempt calls (``AUX1``, excluding UOV-1 retries): compares
-   ``clang -O3`` (``T``, ``|t_crop95| > 4.5``) against ``gcc -O3`` (``NC1``,
-   ``|t_crop95| < 4.5``), ``clang -O3`` with value barriers in
-   ``gf16.h``/``blas_u32.h`` (``NC2``, ``|t_crop95| < 4.5`` and zero
-   field-multiplication jumps in ``objdump``), and a calibrated positive
-   control (``PC`` = ``NC1`` + secret-bit spin work, ``|t_crop95| > 4.5``).
+   SHAKE shim over the submission's ``fips202.c`` (not the default OpenSSL
+   backend) to count ``EVP_MD_CTX_copy`` and isolate one-attempt calls
+   (``AUX1``, excluding UOV-1 retries). It requires finite statistics and at
+   least 100 samples per class, checks every warm-up/measured signing return
+   after ``t1``, and uses direct contrasts ``abs(t_T or PC) -
+   max(abs(t_NC1),abs(t_NC2)) > 2`` in addition to ``|t| > 4.5``. ``NC2`` is
+   the local PR #70-style analogue with zero targeted ``objdump`` pairs.
+   Separate detached ``crypto_sign_verify`` correctness mode requires matching
+   T/NC1/NC2 signature hashes and tamper rejection; no verifier runs in a
+   timed region.
 
 Controls: the gcc -O2/-O3 and clang -O1 builds of the same sources, and the
 clang -O3 build of the AVX2 tree (run only if the host CPU has AVX2 and
@@ -73,7 +97,8 @@ other architectures and other compilers are not covered.
 entry ``<directory>/*``: the SHA-256 of the output of ``sha256sum *`` run in
 that directory with ``LC_ALL=C``.
 
-Exit status: 0 PASS, 1 FAIL, 77 SKIP (not x86-64 Linux, ``sched_setaffinity``
+Exit status: 0 PASS or PASS_WITH_SKIP (optional ppc64le/AVX2 evidence unavailable),
+1 FAIL, 77 SKIP (not x86-64 Linux, ``sched_setaffinity``
 unavailable or single-CPU pinning refused, no host-targeting clang-21..clang-15
 or clang, no gcc, no objdump, no working Valgrind, or no ``valgrind/memcheck.h``
 / OpenSSL development files).
@@ -84,6 +109,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import platform
 import re
@@ -105,23 +131,18 @@ OPT = f"{SUBMISSION}/Optimized_Implementation"
 
 CANDIDATE = "UOV-6"
 EVIDENCE = (
-    "Object inspection (objdump), Valgrind Memcheck taint tracking, and sequential single-CPU "
-    "pinned x86-64 Linux rdtsc/lfence one-attempt signing timing (excluding UOV-1 retries) show "
-    "that clang at -O2 and -O3 compiles UOV's branch-free scalar-by-vector field multiplication "
-    "(gf256v_mul_u32, gf16v_mul_u32 and their u64 forms) in the reference and amd64 trees into "
-    "conditional jumps on single bits of secret vinegar and elimination multipliers, producing a "
-    "replicated fixed-vs-random signing timing channel on Reference Ip and Is under clang -O3 "
-    "(|t_crop95| > 4.5 on both independent seeds), while gcc -O2/-O3, clang -O1, clang -O3 with "
-    "value barriers in gf16.h/blas_u32.h, and the AVX2 tree eliminate the branches and timing "
-    "channel; key generation is unconfirmed and no key recovery is shown."
+    "Local objdump/Valgrind witnesses cover Reference Ip/Is and amd64 Ip representatives; "
+    "all 24 Reference/amd64 directories are source-pinned, not all executed. Sequential "
+    "single-CPU x86-64 Clang -O3 timing on Reference Ip/Is uses direct T/PC contrasts against "
+    "NC1/NC2, finite statistics with at least 100 samples per class, checked signing returns, "
+    "and detached crypto_sign_verify correctness/tamper controls with matching T/NC1/NC2 "
+    "signature hashes. Timing uses a local fips202.c SHAKE shim, not the default OpenSSL backend. "
+    "The NC2 barrier is a hand-written local PR #70-style analogue, not an authenticated upstream "
+    "diff. ppc64le evidence is external GCC 15.2 -O3 static Ip plus QEMU Ip/III evidence; the "
+    "optional local cross-check is -O3 only and otherwise SKIP. No ppc64le -O2, V execution, "
+    "hardware timing, universal compiler exclusion, or key recovery is claimed."
 )
-EVIDENCE_WITHOUT_AVX2 = EVIDENCE.replace(
-    "gf16.h/blas_u32.h, and the AVX2 tree eliminate",
-    "gf16.h/blas_u32.h eliminate",
-).replace(
-    "no key recovery is shown.",
-    "no key recovery is shown; the AVX2 tree was not run on this host.",
-)
+EVIDENCE_WITHOUT_AVX2 = EVIDENCE + " Optional AVX2 taint control: SKIP on this host."
 
 SIGNATURES = 1
 JOBS = min(12, os.cpu_count() or 4)
@@ -129,6 +150,8 @@ TIMING_CALLS = {"Ip": 5000, "Is": 7000}
 TIMING_SEEDS = ("0x55A6E001", "0x55A6E002")
 TIMING_PC_K = {"Ip": 5000, "Is": 5000}
 TIMING_T_THRESHOLD = 4.5
+TIMING_CONTRAST_MARGIN = 2.0
+TIMING_MIN_CLASS = 100
 
 # tree -> directory, extra compiler flags, files that hold the multiplication
 # and its inlined callers.
@@ -149,11 +172,20 @@ SET_DIGESTS = {
 }
 
 GF16_H = "9da7342eaf703de6710d93fc6c761ffb2181d8e9621c4ae7a9aa95fdf0be8001"
+GF16_U64_H = "adb0b12e64bbbc3174266a3266dd0cbd2c790926cd3c1a94cb61cf42bb08d0c6"
 OV_C = "863e59ecf3838fa8643c3a65e0bfa8cb86eeefaec7a31f1260767b2a7444affc"
 BLAS_MATRIX_REF_C = "9c7dda6195a6b290396a9897e52821f893502e0b269e2610016ecfb560bfbcf1"
 BLAS_U32_H = "a34d9b48ad46d43cae5af6eb6e12a2f4e2d81007665178b3e54f5ec1c40f89ad"
 RNG_H = "81209b4388f6171e71b2885fbdaf239435342d2621be3c3cfd34a50374bbc959"
 MAKEFILE_REF = "9929bbe4c276f90f2f04741a0ba6ea042a29f64964433d7ba4401194e3dc8cc5"
+
+GF256_SETS = (
+    "Ip", "Ip_pkc", "Ip_pkc_skc",
+    "III", "III_pkc", "III_pkc_skc",
+    "V", "V_pkc", "V_pkc_skc",
+)
+GF16_SETS = ("Is", "Is_pkc", "Is_pkc_skc")
+ALL_SETS = GF256_SETS + GF16_SETS
 
 # Cited files (paths relative to this script's directory).
 FILE_SHA256 = {
@@ -223,11 +255,30 @@ CITED_LINES = {
         182: "gfmat_prod(y, sk->O, _V_BYTE, _O, x_o1 );",
     },
     f"{REF}/Ip/blas_matrix_ref.c": {
+        106: "pivot = gf16_inv( pivot );",
         107: "gf16v_mul_scalar( ai + i_start, pivot, w_byte - i_start );",
         110: "gf16v_madd( aj + i_start, ai + i_start, gf16v_get_ele(aj, idx), w_byte - i_start );",
         201: "gf256v_madd(c, matA, b[i], n_A_vec_byte);",
+        228: "pivot = gf256_inv( pivot );",
         229: "gf256v_mul_scalar( ai + i_start, pivot, w - i_start );",
         232: "gf256v_madd( aj + i_start, ai + i_start, aj[idx], w - i_start );",
+    },
+    f"{REF}/Ip/gf16.h": {
+        55: "static inline uint8_t gf16_inv(uint8_t a) {",
+        57: "uint8_t a2 = gf16_squ(a);",
+        61: "return gf16_mul(a8, a6);",
+        115: "#define _GFINV_EXTGCD_",
+        117: "static inline uint8_t gf256_inv(uint8_t a) {",
+        128: "for (int i = 0; i < 15; i++) {",
+        129: "uint16_t g0 = (g >> 8) & 1;",
+        131: "uint16_t swap = (minus_delta >> 15) & g0; // >>15 -> get sign bit",
+        135: "delta = swap * (minus_delta << 1) + delta + 1;",
+        139: "g ^= (f * g0);",
+        140: "f ^= (f_g) * swap;",
+        143: "r ^= (v * g0);",
+        144: "v ^= (v_r) * swap;",
+        148: "}",
+        149: "return v & 0xff;",
     },
     f"{REF}/Ip/blas_u32.h": {
         122: "ax[0] = gf16v_mul_u32( ax[0], gf16_b );",
@@ -494,6 +545,7 @@ static void __attribute__((noinline)) inj_work(int k) {
 }
 
 #define MLEN 32
+#define MIN_CLASS 100
 static uint8_t m_fixed[MLEN], s_fixed[_SALT_BYTE], m_rand[MLEN], s_rand[_SALT_BYTE], m_cur[MLEN], s_cur[_SALT_BYTE];
 static uint8_t kgseed[LEN_SKSEED];
 static int kg_mode;
@@ -511,11 +563,51 @@ static void report(const char *tag, const uint64_t *c, const uint8_t *cls, const
     double mr[2]; size_t kr[2];
     double traw = welch_t(c, cls, aux, n, want, UINT64_MAX, mr, kr);
     double rel = m[1] > 0.0 ? 100.0 * (m[0] - m[1]) / m[1] : 0.0;
+    if (k[0] < MIN_CLASS || k[1] < MIN_CLASS || kr[0] < MIN_CLASS || kr[1] < MIN_CLASS ||
+        !isfinite(t95) || !isfinite(traw) || !isfinite(rel) ||
+        !isfinite(m[0]) || !isfinite(m[1])) {
+        fprintf(stderr, "insufficient classes or non-finite timing statistics for %s\n", tag);
+        exit(7);
+    }
     printf("%s n_fixed=%zu n_random=%zu mean_fixed=%.1f mean_random=%.1f diff=%.1f pct=%.3f t_crop95=%.2f t_raw=%.2f\n",
            tag, k[0], k[1], m[0], m[1], m[0] - m[1], rel, t95, traw);
 }
 
+static int correctness(uint64_t seed) {
+    sm_state = seed;
+    pk = malloc(CRYPTO_PUBLICKEYBYTES);
+    sk = malloc(CRYPTO_SECRETKEYBYTES);
+    if (!pk || !sk) return 3;
+    rbytes(kgseed, LEN_SKSEED);
+    kg_mode = 1;
+    if (crypto_sign_keypair(pk, sk)) return 4;
+    kg_mode = 0;
+
+    int sign_rc = -1, aux = -1;
+    for (int attempt = 0; attempt < 256 && (sign_rc != 0 || aux != 1); attempt++) {
+        rbytes(m_fixed, MLEN); rbytes(s_fixed, _SALT_BYTE);
+        memcpy(m_cur, m_fixed, MLEN); memcpy(s_cur, s_fixed, _SALT_BYTE);
+        copy0 = shim_copy_count;
+        sign_rc = crypto_sign_signature(sig, &siglen, m_cur, MLEN, sk);
+        aux = get_aux();
+    }
+    if (sign_rc != 0 || aux != 1) return 5;
+    int verify_rc = crypto_sign_verify(sig, siglen, m_fixed, MLEN, pk);
+    sig[0] ^= 1;
+    int tamper_rc = crypto_sign_verify(sig, siglen, m_fixed, MLEN, pk);
+    sig[0] ^= 1;
+    printf("CORRECTNESS sign_rc=%d verify=%d tamper=%d aux=%d siglen=%llu sig_hex=",
+           sign_rc, verify_rc, tamper_rc, aux, siglen);
+    for (size_t i = 0; i < siglen; i++) printf("%02x", sig[i]);
+    putchar('\n');
+    free(pk); free(sk);
+    return (verify_rc == 0 && tamper_rc != 0) ? 0 : 7;
+}
+
 int main(int argc, char **argv) {
+    if (argc >= 3 && strcmp(argv[1], "correctness") == 0) {
+        return correctness(strtoull(argv[2], 0, 0));
+    }
     if (argc < 3) return 2;
     cpu_set_t mask;
     CPU_ZERO(&mask);
@@ -548,7 +640,8 @@ int main(int argc, char **argv) {
         int k = (int)(sm64() & 1);
         rbytes(m_rand, MLEN); rbytes(s_rand, _SALT_BYTE);
         memcpy(m_cur, k ? m_rand : m_fixed, MLEN); memcpy(s_cur, k ? s_rand : s_fixed, _SALT_BYTE);
-        crypto_sign_signature(sig, &siglen, m_cur, MLEN, sk);
+        int warm_rc = crypto_sign_signature(sig, &siglen, m_cur, MLEN, sk);
+        if (warm_rc != 0) return 6;
     }
     for (size_t i = 0; i < N; i++) {
         int k = (int)(sm64() & 1);
@@ -556,9 +649,10 @@ int main(int argc, char **argv) {
         memcpy(m_cur, k ? m_rand : m_fixed, MLEN); memcpy(s_cur, k ? s_rand : s_fixed, _SALT_BYTE);
         copy0 = shim_copy_count;
         uint64_t t0 = cyc();
-        crypto_sign_signature(sig, &siglen, m_cur, MLEN, sk);
+        int sign_rc = crypto_sign_signature(sig, &siglen, m_cur, MLEN, sk);
         if (inject && (s_cur[0] & 1)) inj_work(inject);
         uint64_t t1 = cyc();
+        if (sign_rc != 0) return 6; /* Check after t1; no verification in the timed region. */
         c[i] = t1 - t0; cls[i] = (uint8_t)k; aux[i] = (int16_t)get_aux();
     }
     report("ALL", c, cls, aux, N, -1);
@@ -652,8 +746,45 @@ def source_checks() -> tuple[dict, dict, dict, list]:
         if actual != expected or found != count:
             problems.append(f"directory digest mismatch {SCHEME}/{rel}: {found} files, {actual}")
             ok = False
+
+    # Pin gf16.h, blas_matrix_ref.c, and GF(256) vs GF(16) parameter selection across all
+    # 12 Reference_Implementation and 12 Optimized_Implementation/amd64 directories.
+    gf256_gf16_ok = True
+    for tree_rel, check_u64 in ((REF, False), (f"{OPT}/amd64", True)):
+        for sname in ALL_SETS:
+            sdir = HERE / tree_rel / sname
+            if sha256(sdir / "gf16.h") != GF16_H:
+                problems.append(f"gf16.h mismatch in {SCHEME}/{tree_rel}/{sname}")
+                gf256_gf16_ok = False
+            if sha256(sdir / "blas_matrix_ref.c") != BLAS_MATRIX_REF_C:
+                problems.append(f"blas_matrix_ref.c mismatch in {SCHEME}/{tree_rel}/{sname}")
+                gf256_gf16_ok = False
+            if check_u64 and sha256(sdir / "gf16_u64.h") != GF16_U64_H:
+                problems.append(f"gf16_u64.h mismatch in {SCHEME}/{tree_rel}/{sname}")
+                gf256_gf16_ok = False
+            params_lines = [
+                ln.strip() for ln in (sdir / "params.h").read_text(encoding="utf-8").splitlines()
+                if ln.strip().startswith("#define _OV")
+            ]
+            has_ov16 = "#define _OV16_160_64" in params_lines
+            has_ov256 = any(
+                d in params_lines
+                for d in ("#define _OV256_119_45", "#define _OV256_193_72", "#define _OV256_259_96")
+            )
+            if sname in GF256_SETS and (has_ov16 or not has_ov256):
+                problems.append(f"expected GF(256) params in {SCHEME}/{tree_rel}/{sname}: {params_lines}")
+                gf256_gf16_ok = False
+            if sname in GF16_SETS and (not has_ov16 or has_ov256):
+                problems.append(f"expected GF(16) params in {SCHEME}/{tree_rel}/{sname}: {params_lines}")
+                gf256_gf16_ok = False
+        pinned[f"{SCHEME}/{tree_rel}/*/gf16.h"] = GF16_H
+        pinned[f"{SCHEME}/{tree_rel}/*/blas_matrix_ref.c"] = BLAS_MATRIX_REF_C
+        if check_u64:
+            pinned[f"{SCHEME}/{tree_rel}/*/gf16_u64.h"] = GF16_U64_H
+
     checks["source_sha256_pinned_files_match"] = ok
-    if not ok:
+    checks["source_gf256_inv_and_blas_matrix_ref_pinned_across_18_gf256_and_6_gf16_dirs"] = gf256_gf16_ok
+    if not (ok and gf256_gf16_ok):
         return checks, pinned, facts, problems
 
     def text_lines(rel: str) -> list:
@@ -665,6 +796,15 @@ def source_checks() -> tuple[dict, dict, dict, list]:
         multiplication_is_branch_free(text_lines(u32), spec) for spec in MUL_SOURCE[u32])
     checks["source_u64_forms_in_amd64_tree_are_branch_free_c_as_quoted"] = all(
         multiplication_is_branch_free(text_lines(u64), spec) for spec in MUL_SOURCE[u64])
+
+    gf16_lines = text_lines(u32)
+    inv_loop_body = [line.split("//")[0] for line in gf16_lines[128:147]]
+    gf16_inv_body = [line.split("//")[0] for line in gf16_lines[54:62]]
+    checks["source_gf256_inv_extgcd_branch_free_c_and_gf16_inv_fermat_only"] = (
+        not any(CONTROL_FLOW.search(line) or line.lstrip().startswith("#") for line in inv_loop_body)
+        and not any(CALL.search(line) for line in inv_loop_body)
+        and not any("gf256_inv" in line or CONTROL_FLOW.search(line) for line in gf16_inv_body)
+    )
 
     cited = True
     for rel, wanted in CITED_LINES.items():
@@ -1062,38 +1202,247 @@ def taint_job(tools: dict, work: Path, job: tuple) -> dict:
             classify(memcheck(tools, work, binary, mode), tree, set_name, listing) for mode in modes}
 
 
-def patch_value_barriers(dst: Path) -> None:
-    """Apply pqov PR #70-style value barriers in a temporary copy of gf16.h and blas_u32.h."""
+def patch_local_pr70_style_barriers(dst: Path) -> None:
+    """Apply a hand-written local PR #70-style analogue; not the authenticated upstream diff."""
     gf16_path = dst / "gf16.h"
     gf16 = gf16_path.read_text(encoding="utf-8")
     barrier_def = (
-        "\nstatic inline uint32_t _ct_value_barrier_u32(uint32_t a) {\n"
-        "    __asm__(\"\" : \"+r\"(a));\n"
-        "    return a;\n"
+        "\nstatic inline uint32_t gf_bit_mask_u32(uint32_t bit) {\n"
+        "    uint32_t mask = (uint32_t)0 - (bit & 1U);\n"
+        "    __asm__(\"\" : \"+r\"(mask));\n"
+        "    return mask;\n"
         "}\n"
     )
-    anchor = "static inline uint32_t gf16v_mul_u32("
+    anchor = "static inline uint8_t gf256_inv(uint8_t a) {"
     if gf16.count(anchor) != 1:
-        raise RuntimeError("unexpected gf16.h layout for value barrier patch")
+        raise RuntimeError("unexpected gf16.h layout for gf256_inv value barrier patch")
     gf16 = gf16.replace(anchor, barrier_def + "\n" + anchor, 1)
+    old_inv_body = (
+        "        // update delta\n"
+        "        delta = swap * (minus_delta << 1) + delta + 1;\n"
+        "\n"
+        "        // update f, g, v, r\n"
+        "        uint16_t f_g = (f ^ g);\n"
+        "        g ^= (f * g0);\n"
+        "        f ^= (f_g) * swap;\n"
+        "\n"
+        "        uint16_t v_r = (v ^ r);\n"
+        "        r ^= (v * g0);\n"
+        "        v ^= (v_r) * swap;"
+    )
+    new_inv_body = (
+        "        uint16_t g0_mask = (uint16_t)gf_bit_mask_u32(g0);\n"
+        "        uint16_t swap_mask = (uint16_t)gf_bit_mask_u32(swap);\n"
+        "\n"
+        "        // update delta\n"
+        "        delta = (int16_t)(((minus_delta << 1) & swap_mask) + (uint16_t)delta + 1U);\n"
+        "\n"
+        "        // update f, g, v, r\n"
+        "        uint16_t f_g = (f ^ g);\n"
+        "        g ^= (f & g0_mask);\n"
+        "        f ^= (f_g) & swap_mask;\n"
+        "\n"
+        "        uint16_t v_r = (v ^ r);\n"
+        "        r ^= (v & g0_mask);\n"
+        "        v ^= (v_r) & swap_mask;"
+    )
+    if gf16.count(old_inv_body) != 1:
+        raise RuntimeError("unexpected gf256_inv body in gf16.h for value barrier patch")
+    gf16 = gf16.replace(old_inv_body, new_inv_body, 1)
     gf16 = gf16.replace(
         "uint32_t r32 = a32 * (b32 & 1);",
-        "uint32_t r32 = a32 & _ct_value_barrier_u32((uint32_t)0 - (b32 & 1));",
+        "uint32_t r32 = a32 & gf_bit_mask_u32(b32 & 1);",
     )
     for k in range(1, 8):
         gf16 = gf16.replace(
             f"r32 ^= (a32) * ((b32 >> {k}) & 1);",
-            f"r32 ^= (a32) & _ct_value_barrier_u32((uint32_t)0 - ((b32 >> {k}) & 1));",
+            f"r32 ^= (a32) & gf_bit_mask_u32((b32 >> {k}) & 1);",
         )
     gf16_path.write_text(gf16, encoding="utf-8")
 
     blas_path = dst / "blas_u32.h"
-    blas = blas_path.read_text(encoding="utf-8")
-    blas = blas.replace(
-        "uint32_t pr_u32 = ((uint32_t) 0) - ((uint32_t) condition);",
-        "uint32_t pr_u32 = ((uint32_t) 0) - _ct_value_barrier_u32((uint32_t) condition);",
+    if blas_path.is_file():
+        blas = blas_path.read_text(encoding="utf-8")
+        blas = blas.replace(
+            "uint32_t pr_u32 = ((uint32_t) 0) - ((uint32_t) condition);",
+            "uint32_t pr_u32 = gf_bit_mask_u32((uint32_t) condition);",
+        )
+        blas_path.write_text(blas, encoding="utf-8")
+
+
+PPC_COND_BRANCH = re.compile(r"^b(?:eq|ne|lt|gt|le|ge|so|ns|t|f|c)[+-]?$")
+
+
+def gf256_inv_line_ranges(gf16_path: Path) -> tuple[tuple[int, int], tuple[int, int]]:
+    """Return ((inv_first, inv_loop_close), (mask_body_first, mask_body_last)) 1-based line ranges."""
+    lines = gf16_path.read_text(encoding="utf-8").splitlines()
+    inv_first = next(i + 1 for i, ln in enumerate(lines) if "static inline uint8_t gf256_inv(" in ln)
+    ret_line = next(i + 1 for i, ln in enumerate(lines[inv_first:], inv_first) if "return v & 0xff;" in ln)
+    inv_loop_close = ret_line - 1
+    mask_first = next(i + 1 for i, ln in enumerate(lines) if "uint16_t g0 = (g >> 8) & 1;" in ln)
+    mask_last = next(
+        i + 1 for i, ln in enumerate(lines[mask_first:], mask_first)
+        if "v ^= (v_r)" in ln
     )
-    blas_path.write_text(blas, encoding="utf-8")
+    return (inv_first, inv_loop_close), (mask_first, mask_last)
+
+
+def count_gf256_inv_branches(
+    objdump_bin: str, work: Path, obj_path: Path, gf16_path: Path, arch: str
+) -> dict:
+    """Count DWARF line-attributed conditional branches inside gf256_inv (gf16.h)."""
+    done = run([objdump_bin, "-d", "-l", "--no-show-raw-insn", obj_path], work, 180)
+    if done.returncode:
+        raise RuntimeError(f"{objdump_bin} failed on {obj_path.name}: {done.stderr[-400:]}")
+    (inv_lo, inv_hi), (body_lo, body_hi) = gf256_inv_line_ranges(gf16_path)
+    where = ("", 0)
+    inv_by_line: dict[str, int] = {}
+    body_by_line: dict[str, int] = {}
+    for raw in done.stdout.splitlines():
+        if SYMBOL.match(raw):
+            where = ("", 0)
+            continue
+        match = SOURCE.match(raw)
+        if match:
+            where = (match.group(1).rsplit("/", 1)[-1], int(match.group(2)))
+            continue
+        match = INSN.match(raw)
+        if not match or where[0] != "gf16.h":
+            continue
+        mnemonic = match.group(2)
+        is_cond = (
+            (mnemonic.startswith("j") and not mnemonic.startswith("jmp"))
+            if arch == "x86_64"
+            else (PPC_COND_BRANCH.match(mnemonic) is not None)
+        )
+        if not is_cond:
+            continue
+        line_no = where[1]
+        if inv_lo <= line_no <= inv_hi:
+            key = f"gf16.h:{line_no}"
+            inv_by_line[key] = inv_by_line.get(key, 0) + 1
+        if body_lo <= line_no <= body_hi:
+            key = f"gf16.h:{line_no}"
+            body_by_line[key] = body_by_line.get(key, 0) + 1
+    return {
+        "inv_range": f"gf16.h:{inv_lo}-{inv_hi}",
+        "mask_body_range": f"gf16.h:{body_lo}-{body_hi}",
+        "cond_branches_inv_range": sum(inv_by_line.values()),
+        "cond_branches_mask_body": sum(body_by_line.values()),
+        "by_line_inv_range": dict(sorted(inv_by_line.items())),
+    }
+
+
+def verify_gf256_inv_barrier_equivalence(tools: dict, work: Path, pr70_dir: Path) -> bool:
+    """Verify patched gf_bit_mask_u32 gf256_inv matches unpatched gf256_inv on all 256 GF(256) elements."""
+    orig_dir = HERE / REF / "Ip"
+    eq_dir = work / "gf256_inv_eq"
+    eq_dir.mkdir(exist_ok=True)
+    (eq_dir / "u_orig.c").write_text(
+        '#include "gf16.h"\n'
+        "uint8_t u_inv(uint8_t a) { return gf256_inv(a); }\n"
+        "uint8_t u_mul(uint8_t a, uint8_t b) { return gf256_mul(a, b); }\n",
+        encoding="utf-8",
+    )
+    (eq_dir / "u_pr70.c").write_text(
+        '#include "gf16.h"\n'
+        "uint8_t p_inv(uint8_t a) { return gf256_inv(a); }\n",
+        encoding="utf-8",
+    )
+    (eq_dir / "main.c").write_text(
+        "#include <stdint.h>\n"
+        "uint8_t u_inv(uint8_t a);\n"
+        "uint8_t p_inv(uint8_t a);\n"
+        "uint8_t u_mul(uint8_t a, uint8_t b);\n"
+        "int main(void) {\n"
+        "    for (int a = 0; a < 256; a++) {\n"
+        "        uint8_t u = u_inv((uint8_t)a);\n"
+        "        uint8_t p = p_inv((uint8_t)a);\n"
+        "        if (u != p) return 1;\n"
+        "        if (a != 0 && u_mul((uint8_t)a, u) != 1) return 2;\n"
+        "    }\n"
+        "    return 0;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    cflags = ["-O3", "-std=c99", "-Wall", "-Wextra", "-Wpedantic", "-Werror"]
+    for cc_key in ("gcc", "clang"):
+        cc = tools[cc_key]
+        o1 = eq_dir / f"u_orig_{cc_key}.o"
+        o2 = eq_dir / f"u_pr70_{cc_key}.o"
+        exe = eq_dir / f"eq_{cc_key}"
+        for inc, src, obj in ((orig_dir, eq_dir / "u_orig.c", o1), (pr70_dir, eq_dir / "u_pr70.c", o2)):
+            done = run([cc, *cflags, f"-I{inc}", "-c", src, "-o", obj], work, 120)
+            if done.returncode:
+                raise RuntimeError(f"gf256_inv eq compile failed ({cc_key}): {done.stderr[-400:]}")
+        done = run([cc, *cflags, eq_dir / "main.c", o1, o2, "-o", exe], work, 120)
+        if done.returncode:
+            raise RuntimeError(f"gf256_inv eq link failed ({cc_key}): {done.stderr[-400:]}")
+        if run([exe], work, 30).returncode != 0:
+            return False
+    return True
+
+
+def scan_gf256_inv_all_sets(tools: dict, work: Path) -> tuple[dict, bool, str | dict]:
+    """Verify x86-64 gcc -O3 emits 0 branches in gf16.h:117-148 across all 18 GF(256) dirs,
+    and run the optional powerpc64le-linux-gnu-gcc -O3 -g DWARF branch check if installed."""
+    pr70_ip = work / "pr70_ref_Ip"
+    pr70_ip.mkdir(exist_ok=True)
+    for item in (HERE / REF / "Ip").iterdir():
+        if item.suffix in (".c", ".h"):
+            shutil.copy2(item, pr70_ip / item.name)
+    patch_local_pr70_style_barriers(pr70_ip)
+    eq_ok = verify_gf256_inv_barrier_equivalence(tools, work, pr70_ip)
+
+    shipped = ["-O3", "-g", "-std=c99", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-fno-omit-frame-pointer"]
+    x86_jobs = [
+        (f"{tree}/{sname}", HERE / TREES[tree]["path"] / sname)
+        for tree in ("ref", "amd64")
+        for sname in GF256_SETS
+    ] + [
+        ("ref/Is_gf16_control", HERE / REF / "Is"),
+        ("ref/Ip_local_pr70_style_barrier", pr70_ip),
+    ]
+
+    def build_and_count_x86(item: tuple[str, Path]) -> tuple[str, dict]:
+        label, sdir = item
+        obj = work / f"gf256_inv_x86_{label.replace('/', '_')}.o"
+        done = run([tools["gcc"], *shipped, f"-I{sdir}", "-c", sdir / "blas_matrix_ref.c", "-o", obj], work, 180)
+        if done.returncode:
+            raise RuntimeError(f"x86-64 gcc gf256_inv scan failed ({label}): {done.stderr[-400:]}")
+        return label, count_gf256_inv_branches(tools["objdump"], work, obj, sdir / "gf16.h", "x86_64")
+
+    with ThreadPoolExecutor(max_workers=JOBS) as pool:
+        x86_results = dict(pool.map(build_and_count_x86, x86_jobs))
+
+    ppc_gcc = next(
+        (shutil.which(name) for name in ("powerpc64le-linux-gnu-gcc-15", "powerpc64le-linux-gnu-gcc") if shutil.which(name)),
+        None,
+    )
+    ppc_objdump = shutil.which("powerpc64le-linux-gnu-objdump")
+    if not ppc_gcc or not ppc_objdump:
+        return x86_results, eq_ok, "skipped_optional_cross_compiler"
+
+    ppc_jobs = [
+        ("ref/Ip", HERE / REF / "Ip"),
+        ("ref/III", HERE / REF / "III"),
+        ("ref/V", HERE / REF / "V"),
+        ("amd64/Ip", HERE / f"{OPT}/amd64" / "Ip"),
+        ("ref/Is_gf16_control", HERE / REF / "Is"),
+        ("ref/Ip_local_pr70_style_barrier", pr70_ip),
+    ]
+    ppc_cells: dict[str, dict] = {}
+    for label, sdir in ppc_jobs:
+        obj = work / f"gf256_inv_ppc64le_{label.replace('/', '_')}.o"
+        done = run([ppc_gcc, *shipped, f"-I{sdir}", "-c", sdir / "blas_matrix_ref.c", "-o", obj], work, 180)
+        if done.returncode:
+            raise RuntimeError(f"ppc64le gcc gf256_inv scan failed ({label}): {done.stderr[-400:]}")
+        ppc_cells[label] = count_gf256_inv_branches(ppc_objdump, work, obj, sdir / "gf16.h", "ppc64le")
+    return x86_results, eq_ok, {
+        "compiler": first_line([ppc_gcc, "--version"], work),
+        "objdump": first_line([ppc_objdump, "--version"], work),
+        "cells": ppc_cells,
+    }
 
 
 def build_timing_binary(tools: dict, work: Path, shim: Path, set_name: str, variant: str, compiler: str) -> tuple:
@@ -1105,7 +1454,7 @@ def build_timing_binary(tools: dict, work: Path, shim: Path, set_name: str, vari
         if item.suffix in (".c", ".h"):
             shutil.copy2(item, bdir / item.name)
     if variant == "NC2":
-        patch_value_barriers(bdir)
+        patch_local_pr70_style_barriers(bdir)
     cc = tools[compiler]
     objs = []
     for cfile in sorted(bdir.glob("*.c")):
@@ -1151,6 +1500,43 @@ def parse_timing_line(line: str) -> dict:
     return out
 
 
+def run_correctness_checks(exes: dict, work: Path) -> dict:
+    """Compare detached-sign/verify outputs across T/NC1/NC2, including tamper rejection."""
+    results: dict[str, dict] = {}
+    for set_name in ("Ip", "Is"):
+        digests = set()
+        for variant in ("T", "NC1", "NC2"):
+            exe = exes[(set_name, variant)]
+            done = subprocess.run(
+                [str(exe), "correctness", TIMING_SEEDS[0]],
+                cwd=work, capture_output=True, text=True, timeout=60,
+                env=dict(os.environ, LC_ALL="C"),
+            )
+            lines = [line for line in done.stdout.splitlines() if line.startswith("CORRECTNESS ")]
+            if done.returncode or len(lines) != 1:
+                raise RuntimeError(
+                    f"correctness failed ({set_name} {variant}, rc={done.returncode}): "
+                    f"{done.stdout[-200:]!r} {done.stderr[-200:]!r}"
+                )
+            fields = dict(token.split("=", 1) for token in lines[0].split()[1:])
+            if not (fields.get("sign_rc") == "0" and fields.get("verify") == "0"
+                    and fields.get("tamper") not in (None, "0") and fields.get("aux") == "1"):
+                raise RuntimeError(f"correctness status gate failed ({set_name} {variant}): {fields}")
+            signature = bytes.fromhex(fields["sig_hex"])
+            if not signature or len(signature) != int(fields["siglen"]):
+                raise RuntimeError(f"correctness signature length mismatch ({set_name} {variant})")
+            digest = hashlib.sha256(signature).hexdigest()
+            digests.add(digest)
+            results[f"{set_name}/{variant}"] = {
+                "sign_rc": 0, "verify_rc": 0, "tamper_rc": int(fields["tamper"]),
+                "aux": 1, "signature_bytes": len(signature), "sha256": digest,
+            }
+        if len(digests) != 1:
+            raise RuntimeError(f"T/NC1/NC2 deterministic signature mismatch on {set_name}: {sorted(digests)}")
+        results[f"{set_name}/cross_variant_sha256_match"] = True
+    return results
+
+
 def run_timing_measurements(exes: dict, work: Path, pin_cpu: int) -> dict:
     """Run all 16 one-attempt signing timing measurements strictly sequentially on one pinned CPU."""
     try:
@@ -1191,10 +1577,15 @@ def run_timing_measurements(exes: dict, work: Path, pin_cpu: int) -> dict:
                             parsed["all"] = parse_timing_line(line)
                         elif line.startswith("AUX1 "):
                             parsed["aux1"] = parse_timing_line(line)
-                    if "aux1" not in parsed:
+                    if "aux1" not in parsed or "all" not in parsed:
                         raise RuntimeError(
-                            f"missing AUX1 line for {set_name} {variant} {seed}: {done.stdout[-200:]!r}"
+                            f"missing ALL/AUX1 line for {set_name} {variant} {seed}: {done.stdout[-200:]!r}"
                         )
+                    for stats in parsed.values():
+                        if not all(math.isfinite(float(value)) for value in stats.values()):
+                            raise RuntimeError(f"non-finite timing statistics for {set_name} {variant} {seed}")
+                        if min(stats["n_fixed"], stats["n_random"]) < TIMING_MIN_CLASS:
+                            raise RuntimeError(f"insufficient timing classes for {set_name} {variant} {seed}: {stats}")
                     parsed["calls"] = n_calls
                     parsed["core"] = pin_cpu
                     if k_inj:
@@ -1208,7 +1599,7 @@ def run_timing_measurements(exes: dict, work: Path, pin_cpu: int) -> dict:
     return results
 
 
-def measure(tools: dict, work: Path, with_avx2: bool) -> tuple[dict, dict, dict, dict]:
+def measure(tools: dict, work: Path, with_avx2: bool) -> tuple[dict, dict, dict, dict, dict, bool, str | dict, dict]:
     (work / "taint_driver.c").write_text(DRIVER_C, encoding="utf-8")
     shim = work / "shim"
     (shim / "openssl").mkdir(parents=True, exist_ok=True)
@@ -1223,10 +1614,11 @@ def measure(tools: dict, work: Path, with_avx2: bool) -> tuple[dict, dict, dict,
         for set_name in ("Ip", "Is")
         for variant, compiler in (("T", "clang"), ("NC1", "gcc"), ("NC2", "clang"))
     ]
-    # Phase 1: run Valgrind taint, objdump scans, and timing-binary compilation together.
+    # Phase 1: run Valgrind taint, objdump scans, gf256_inv scans, and timing-binary compilation together.
     with ThreadPoolExecutor(max_workers=JOBS) as pool:
         taint = [pool.submit(taint_job, tools, work, job) for job in plan]
         scans = [pool.submit(object_scan, tools, work, job) for job in OBJECT_PLAN]
+        inv_future = pool.submit(scan_gf256_inv_all_sets, tools, work)
         timing_builds = [pool.submit(build_timing_binary, tools, work, shim, s, v, cc)
                          for s, v, cc in timing_specs]
         runs: dict = {}
@@ -1234,6 +1626,7 @@ def measure(tools: dict, work: Path, with_avx2: bool) -> tuple[dict, dict, dict,
             runs.update(future.result())
         objects = {f"{tree}/{set_name}/{compiler}{opt}": future.result()
                    for (tree, set_name, compiler, opt), future in zip(OBJECT_PLAN, scans)}
+        inv_x86, inv_eq_ok, ppc_cross = inv_future.result()
         timing_exes: dict = {}
         nc2_object_pairs: dict = {}
         for future in timing_builds:
@@ -1242,10 +1635,12 @@ def measure(tools: dict, work: Path, with_avx2: bool) -> tuple[dict, dict, dict,
             if mul_pairs is not None:
                 nc2_object_pairs[key[0]] = mul_pairs
 
+    # Detached correctness is checked before timing; no verifier runs in a timed region.
+    correctness = run_correctness_checks(timing_exes, work)
     # Phase 2: run all 16 timing measurements strictly sequentially on one pinned CPU
     # after Phase 1 finishes completely (zero build/Valgrind/sibling-core noise).
     timing_runs = run_timing_measurements(timing_exes, work, tools["pin_cpu"])
-    return objects, runs, timing_runs, nc2_object_pairs
+    return objects, runs, timing_runs, nc2_object_pairs, inv_x86, inv_eq_ok, ppc_cross, correctness
 
 
 # --------------------------------------------------------------------------
@@ -1270,7 +1665,7 @@ def emit(result: dict, output: Path | None) -> int:
     sys.stdout.write(rendered)
     sys.stdout.flush()
     print(f"{result['status']} {CANDIDATE}", file=sys.stderr)
-    return {"PASS": 0, "SKIP": 77}.get(result["status"], 1)
+    return {"PASS": 0, "PASS_WITH_SKIP": 0, "SKIP": 77}.get(result["status"], 1)
 
 
 def main() -> int:
@@ -1311,7 +1706,9 @@ def main() -> int:
             "machine": platform.machine(),
         }
         try:
-            objects, runs, timing_runs, nc2_object_pairs = measure(tools, work, with_avx2)
+            objects, runs, timing_runs, nc2_object_pairs, inv_x86, inv_eq_ok, ppc_cross, correctness = measure(
+                tools, work, with_avx2
+            )
         except Skip as reason:
             result["status"] = "SKIP"
             result["skip_reason"] = str(reason)
@@ -1337,6 +1734,31 @@ def main() -> int:
     summary["avx2_tree_control"] = (
         "run" if with_avx2 else "not run: the host CPU does not report avx2 and aes")
     summary["object_code_blas_matrix_ref_c"] = objects
+    summary["gf256_inv_branch_census_x86_64_gcc_O3"] = inv_x86
+    summary["powerpc64le_gcc_cross"] = ppc_cross
+    summary["powerpc64le_external_report"] = {
+        "source": "Bhabani Sankar Das (@007bsd), ngcc-dev/ngcc-harness#538 (2026-12-30)",
+        "compiler": "powerpc64le-linux-gnu-gcc 15.2 -O3",
+        "objdump_gf256_inv_cond_branches_Ip": {
+            "gf16.h:129": 1,
+            "gf16.h:139": 1,
+            "gf16.h:140": 12,
+            "gf16.h:144": 1,
+        },
+        "qemu_block_trace_distinct_sequences_of_4": {
+            "ppc64le_gcc_O3_Ip": "4/4 (18401 blocks each)",
+            "ppc64le_gcc_O3_III": "4/4 (50749 blocks each)",
+            "ppc64le_gcc_O3_Is_gf16_control": "1/4 (36236 blocks each)",
+            "x86_64_gcc_O3_Ip_control": "1/4 (20025 blocks each)",
+            "external_pr70_reported_cells_not_independently_authenticated": "1/4; V and -O2 not demonstrated",
+        },
+        "limits": [
+            "External static witness is Ip only; QEMU differential covers Ip and III, not V.",
+            "No ppc64le -O2 or hardware timing result is established by the supplied evidence.",
+            "The local barrier is a hand-written PR #70-style analogue, not the authenticated upstream patch.",
+            "Is is outside the gf256_inv defect; this is not a universal unaffected claim for every compiler.",
+        ],
+    }
     summary["taint_runs"] = runs
     summary["signing_timing"] = {
         "execution": "sequential_single_cpu",
@@ -1344,8 +1766,12 @@ def main() -> int:
         "calls_per_run": TIMING_CALLS,
         "seeds": list(TIMING_SEEDS),
         "t_threshold": TIMING_T_THRESHOLD,
+        "direct_contrast_margin": TIMING_CONTRAST_MARGIN,
+        "minimum_class_count": TIMING_MIN_CLASS,
         "positive_control_k": TIMING_PC_K,
-        "nc2_value_barrier_gf16_pairs_in_blas_matrix_ref": nc2_object_pairs,
+        "nc2_local_pr70_style_barrier_gf16_pairs_in_blas_matrix_ref": nc2_object_pairs,
+        "detached_correctness": correctness,
+        "shake_backend": "local fips202.c SHAKE shim, not the default OpenSSL backend",
         "runs": timing_runs,
     }
     summary["review_values"] = {
@@ -1392,6 +1818,26 @@ def main() -> int:
         for name in ("Ip", "Is") for build_name in ("gcc-O2", "gcc-O3", "clang-O1"))
     c["control_object_gcc_O2_O3_and_clang_O1_have_no_single_bit_pair_at_all_Ip"] = all(
         objects[f"ref/Ip/{build_name}"]["pairs"] == 0 for build_name in ("gcc-O2", "gcc-O3", "clang-O1"))
+    c["control_gf256_inv_local_pr70_style_barrier_exact_on_all_256_elements"] = inv_eq_ok
+    c["control_x86_64_gcc_O3_zero_branches_in_gf256_inv_117_148_all_18_gf256_dirs"] = (
+        all(
+            inv_x86[f"{tree}/{sname}"]["cond_branches_inv_range"] == 0
+            for tree in ("ref", "amd64")
+            for sname in GF256_SETS
+        )
+        and inv_x86["ref/Is_gf16_control"]["cond_branches_inv_range"] == 0
+        and inv_x86["ref/Ip_local_pr70_style_barrier"]["cond_branches_mask_body"] == 0
+    )
+    if isinstance(ppc_cross, dict):
+        ppc_cells = ppc_cross["cells"]
+        c["cross_ppc64le_gcc_O3_gf256_inv_emits_secret_branches_eliminated_by_local_pr70_style_barrier"] = (
+            all(
+                ppc_cells[label]["cond_branches_mask_body"] > 0
+                for label in ("ref/Ip", "ref/III", "ref/V", "amd64/Ip")
+            )
+            and ppc_cells["ref/Is_gf16_control"]["cond_branches_inv_range"] == 0
+            and ppc_cells["ref/Ip_local_pr70_style_barrier"]["cond_branches_mask_body"] == 0
+        )
 
     # Taint tracking, stated behaviour.
     c["taint_clang_O3_jumps_in_field_multiplication_on_secret_multiplier_Ip"] = (
@@ -1431,26 +1877,46 @@ def main() -> int:
         and attempts("amd64/Ip/gcc-O2/sign") == attempts("amd64/Ip/clang-O3/sign"))
 
     # Measured one-attempt signing timing (AUX1, excluding UOV-1 retries).
-    def aux1_abs_t(set_name: str, variant: str, seed: str) -> float:
-        return abs(timing_runs[f"{set_name}/{variant}/{seed}"]["aux1"]["t_crop95"])
+    def aux1_t(set_name: str, variant: str, seed: str) -> float:
+        return float(timing_runs[f"{set_name}/{variant}/{seed}"]["aux1"]["t_crop95"])
+
+    def direct_contrast(set_name: str, variant: str, seed: str) -> float:
+        control = max(abs(aux1_t(set_name, "NC1", seed)), abs(aux1_t(set_name, "NC2", seed)))
+        return abs(aux1_t(set_name, variant, seed)) - control
+
+    def strong_contrast(set_name: str, variant: str, seed: str) -> bool:
+        return (abs(aux1_t(set_name, variant, seed)) > TIMING_T_THRESHOLD
+                and direct_contrast(set_name, variant, seed) > TIMING_CONTRAST_MARGIN)
 
     c["timing_clang_O3_one_attempt_signing_channel_Ip_both_seeds"] = all(
-        aux1_abs_t("Ip", "T", seed) > TIMING_T_THRESHOLD for seed in TIMING_SEEDS)
+        strong_contrast("Ip", "T", seed) for seed in TIMING_SEEDS)
     c["timing_clang_O3_one_attempt_signing_channel_Is_both_seeds"] = all(
-        aux1_abs_t("Is", "T", seed) > TIMING_T_THRESHOLD for seed in TIMING_SEEDS)
+        strong_contrast("Is", "T", seed) for seed in TIMING_SEEDS)
     c["control_timing_gcc_O3_clean_Ip_and_Is"] = all(
-        aux1_abs_t(set_name, "NC1", seed) < TIMING_T_THRESHOLD
+        abs(aux1_t(set_name, "NC1", seed)) < TIMING_T_THRESHOLD
         for set_name in ("Ip", "Is") for seed in TIMING_SEEDS)
-    c["control_timing_clang_O3_value_barriers_clean_and_zero_gf16_jumps_Ip_and_Is"] = (
+    c["control_timing_clang_O3_local_barriers_clean_and_zero_gf16_jumps_Ip_and_Is"] = (
         all(nc2_object_pairs.get(set_name, -1) == 0 for set_name in ("Ip", "Is"))
-        and all(aux1_abs_t(set_name, "NC2", seed) < TIMING_T_THRESHOLD
+        and all(abs(aux1_t(set_name, "NC2", seed)) < TIMING_T_THRESHOLD
                 for set_name in ("Ip", "Is") for seed in TIMING_SEEDS)
     )
-    c["control_timing_positive_control_detected_Ip_and_Is"] = all(
-        aux1_abs_t(set_name, "PC", seed) > TIMING_T_THRESHOLD
+    c["control_timing_positive_control_direct_contrast_Ip_and_Is"] = all(
+        strong_contrast(set_name, "PC", seed)
         for set_name in ("Ip", "Is") for seed in TIMING_SEEDS)
+    c["detached_correctness_matches_across_T_NC1_NC2_and_rejects_tamper"] = all(
+        correctness[f"{set_name}/cross_variant_sha256_match"] is True
+        and all(correctness[f"{set_name}/{variant}"]["tamper_rc"] != 0 for variant in ("T", "NC1", "NC2"))
+        for set_name in ("Ip", "Is")
+    )
 
-    result["status"] = "PASS" if all(c.values()) and not problems else "FAIL"
+    skips = []
+    if not isinstance(ppc_cross, dict):
+        skips.append("local ppc64le cross-compile unavailable; ppc64le evidence is external/source-derived only")
+    if not with_avx2:
+        skips.append("optional AVX2 taint control unavailable on this host")
+    result["skips"] = skips
+    ok = all(c.values()) and not problems
+    result["status"] = ("PASS_WITH_SKIP" if skips else "PASS") if ok else "FAIL"
     # The run time goes to stderr so that the JSON is identical on every run.
     print(f"elapsed {time.monotonic() - started:.1f} s", file=sys.stderr)
     return emit(result, args.output)

@@ -35,34 +35,37 @@ message to be signed under that pre-signature is chosen, enabling an offline
 birthday forgery from a **single** honest `FinalizeSign` call (with zero
 pre-signature reuse):
 
-1. **Offline birthday search:** reading only the `2 lambda`-bit `presig_id`
-   from untrusted storage, the attacker evaluates candidate messages `M`:
-   - `msg_hash = Hash_3(M)` (`1` hash call),
-   - `sig_id = Hash_4(presig_id, msg_hash)` (`1` hash call),
-   - `(i^*, nonce) = SampleChallenge(sig_id)` (`1` `XOF_5` call, expected
-     `2^w / s` AES grinding calls, and expected `1 / s` `XOF_6` calls, where
-     `s = 1` in CT and `s = p_adm` is the admissible-opening share in OT).
+**1. Offline birthday search:** reading only the `2 lambda`-bit `presig_id`
+from untrusted storage, the attacker evaluates candidate messages `M`:
 
-   The attacker repeats until finding two distinct messages `M_1 != M_2` that
-   map to the **identical** hidden-leaf index vector `i^*` in `[N]^tau` (their
-   digests `sig_id_1 != sig_id_2` and grinding counters `nonce_1 != nonce_2`
-   need not match). Standard cycle-finding or parallel collision search
-   (distinguished points) performs this search with negligible memory.
-2. **Single honest finalization:** the attacker requests **one** honest
-   `FinalizeSign(sk, presig, M_1)` call on that pre-signature (which consumes
-   and wipes `presig`), receiving
-   `sig_1 = (sig_id_1, salt, nonce_1, opening_{i^*})`.
-3. **Forgery on `M_2`:** the attacker outputs
-   `sig_2 = (sig_id_2, salt, nonce_2, opening_{i^*})`, replacing only the
-   `2 lambda`-bit `sig_id` and 4-byte `nonce`. In every MQOM verifier
-   (`Verify_default`, `sign.c:219-355`,
-   `Verify_memopt`, `StreamedVerify`, and `Reference_Implementation_Python`),
-   `DeriveChallenge(sig_id_2, nonce_2)` validates the grinding check and
-   outputs the exact same `i^*`; `BLC_Eval`, `RecomputePAlpha`, `Hash_1`, and
-   `Hash_2` depend solely on `(pk, salt, i^*, opening_{i^*})` and therefore
-   reconstruct the identical `(com_1, com_2, presig_id)`; and
-   `Hash_4(presig_id, Hash_3(M_2))` equals `sig_id_2`, so verification succeeds
-   on the never-signed message `M_2`.
+- `msg_hash = Hash_3(M)` (`1` hash call),
+- `sig_id = Hash_4(presig_id, msg_hash)` (`1` hash call),
+- `(i^*, nonce) = SampleChallenge(sig_id)` (`1` `XOF_5` call, expected
+  `2^w / s` AES grinding calls, and expected `1 / s` `XOF_6` calls, where
+  `s = 1` in CT and `s = p_adm` is the admissible-opening share in OT).
+
+The attacker repeats until finding two distinct messages `M_1 != M_2` that
+map to the **identical** hidden-leaf index vector `i^*` in `[N]^tau` (their
+digests `sig_id_1 != sig_id_2` and grinding counters `nonce_1 != nonce_2`
+need not match). Standard cycle-finding or parallel collision search
+(distinguished points) performs this search with negligible memory.
+
+**2. Single honest finalization:** the attacker requests **one** honest
+`FinalizeSign(sk, presig, M_1)` call on that pre-signature (which consumes
+and wipes `presig`), receiving
+`sig_1 = (sig_id_1, salt, nonce_1, opening_{i^*})`.
+
+**3. Forgery on `M_2`:** the attacker outputs
+`sig_2 = (sig_id_2, salt, nonce_2, opening_{i^*})`, replacing only the
+`2 lambda`-bit `sig_id` and 4-byte `nonce`. In every MQOM verifier
+(`Verify_default`, `sign.c:219-355`,
+`Verify_memopt`, `StreamedVerify`, and `Reference_Implementation_Python`),
+`DeriveChallenge(sig_id_2, nonce_2)` validates the grinding check and
+outputs the exact same `i^*`; `BLC_Eval`, `RecomputePAlpha`, `Hash_1`, and
+`Hash_2` depend solely on `(pk, salt, i^*, opening_{i^*})` and therefore
+reconstruct the identical `(com_1, com_2, presig_id)`; and
+`Hash_4(presig_id, Hash_3(M_2))` equals `sig_id_2`, so verification succeeds
+on the never-signed message `M_2`.
 
 **Scope qualification (shipped implementation is safe):** Algorithm 44
 (physical p.68 / printed p.64) masks the full serialized payload
@@ -200,11 +203,14 @@ reuse whenever an attacker reads stored pre-signatures from untrusted memory
 before choosing the message to finalize. The rating is `Medium` rather than
 `Critical` or `High` because Algorithm 44 and all 36 shipped C directories mask
 `presig_id` by default and are unaffected, and no full-scale `2^74`–`2^152`
-search was executed (parallel to [SDitH-2](/nist/reports/SDitH-2.html), which is rated
-`Medium` for a specification-only forgery defect leaving shipped C code intact,
-and below [SNOVA-1](/nist/reports/SNOVA-1.html)'s `High` rating for full-scale key
-recovery against shipped alternative code). A `Low` rating would understate a
-broken explicit security claim in the specification.
+search was executed (and below [SNOVA-1](/nist/reports/SNOVA-1.html)'s `High` rating
+for full-scale key recovery against shipped alternative code). Unlike
+[SDitH-2](/nist/reports/SDitH-2.html), whose numbered finding is Low for the pinned
+interoperability mismatch, whose external vectors target a verifier-only
+omission variant, and whose omitted-both interoperability hypothesis is separate
+analysis, MQOM-15 concerns an explicit specification claim that
+mseed-only masking "is sufficient." A `Low` rating would understate that
+broken explicit security claim.
 
 ## Remediation
 
