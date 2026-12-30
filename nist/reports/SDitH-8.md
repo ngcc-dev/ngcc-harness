@@ -3,25 +3,25 @@
 Severity: Informational
 Status: Confirmed
 Layer: Side-channel
-Affected: On-Ramp Round 3 Reference_Implementation and Optimized_Implementation signing across all 24 directories (byte-identical prover_cst_vole_packed_secret_input_ct_ref in src/piop_circuit.c:10-41; Category I physically measured on an isolated Cortex-M4 loop, Categories III and V analyzed algebraically)
+Affected: Reference and Optimized signing across all 12 parameter sets under physical power side-channel access
 Discovery: Non-trivial
-Exploitation: Published single-trace profiled Cortex-M4 power attack on the isolated witness-embedding loop (100/100 witnesses at -Os with 4,000 profiling traces, 91/100 at -O3 with 16,000 profiling traces); local reproduction verifies the 24-directory unmasked C target and runs the quotient-syndrome meet-in-the-middle decoder to recover 616-bit cat1_fast witnesses from noisy mux-digit rankings and forge fresh signatures
+Exploitation: Published single-trace Cortex-M4 power witness recovery on the isolated embedding loop; local decoder recovers 8/8 cat1_fast keys from simulated rankings (unclaimed physical model)
 Remediation: Moderate
 Credit: Profiled power attack and quotient-syndrome decoder by Jaeyeon Lee, Jaeho Jeon, and Young-Sik Kim (ePrint 2026/2760); Round-3 24-directory source verification and local quotient-syndrome recovery and forgery reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-12
 
 ## Target operation in the Round-3 C package
 
-Across all 12 `Reference_Implementation` and all 12 `Optimized_Implementation`
-directories in the pinned On-Ramp Round 3 package, `src/piop_circuit.c` is
-byte-identical (SHA-256
-`7c3ede763f8556b7c9eedb1ea7908867945227a1fb1c2ad1a00c61468009c729`). During
-every signature, `sdith_signature.c:403-409` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L403`)
+During every signature,
+`sdith_signature.c:403-409`
 calls `prover_cst_vole_packed_secret_input_ct_ref` directly on the long-term
-serialized witness `sk.skey_encoded_solution`; `Optimized_Implementation` has
-no `piop_circuit_avx2.c` and no AVX2 dispatch override for this routine.
+serialized witness `sk.skey_encoded_solution`. Across all 12
+`Reference_Implementation` and all 12 `Optimized_Implementation` directories in
+the pinned On-Ramp Round 3 package, `src/piop_circuit.c` is byte-identical, and
+`Optimized_Implementation` has no `piop_circuit_avx2.c` and no AVX2 dispatch
+override for this routine.
 
-Inside `piop_circuit.c:35-40` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/piop_circuit.c#L35`),
+Inside `piop_circuit.c:35-40`,
 after `memset(out_f, 0, 2 * num_inputs * lambda_bytes)`, the prover embeds each
 serialized witness bit in the clear as the constant term of its degree-1 VOLE
 polynomial `P_i(X) = wit_i + v_i X`:
@@ -63,9 +63,9 @@ several true block positions fall outside small per-block candidate lists:
    (`2 <= j <= 8`), leaving a margin of `g = R - 7w = 40` parity equations
    (`g_8 = 81` with `K_lin = 9` at Category III; `g_8 = 72` with `K_lin = 8` at
    Category V). (In the submitted C package,
-   `rsd.c:69-90` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/rsd.c#L69`)
+   `rsd.c:69-90`
    places the identity block on the left, `H = [I_R | H']`, and
-   `rsd.c:269` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/rsd.c#L269`)
+   `rsd.c:269`
    omits coordinate `0` of each one-hot mux digit; `ePrint 2026/2760` §2.2–2.3
    follows the specification prose `[H' | I_R]` and omitted last coordinate,
    while its Table 2 records the C code's `H = [I_R | H']`.)

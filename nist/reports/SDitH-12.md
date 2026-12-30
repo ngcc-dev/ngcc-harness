@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: Key generation, signing, and verification wrappers in generator/sign.c (byte-identical across all 24 Reference_Implementation and Optimized_Implementation directories covering all 12 parameter sets) when linked against a fallible external int randombytes provider or under allocation failure; bundled NIST KAT builds (generator/rng.c always returning RNG_SUCCESS) are unaffected
+Affected: Reference and Optimized NIST API wrappers under fallible external RNG or allocation failure, all 12 parameter sets
 Discovery: Trivial
-Exploitation: External-RNG fault hazard: when linked against a fallible int randombytes provider returning -1, unmodified crypto_sign_keypair and crypto_sign ignore the status and return 0 with all-zero sk_seed and root_seed (plus 8 bytes of heap/tcache residue in public salt or pk_seed on recycled glibc chunks under non-writing failure); all five unchecked malloc sites in generator/sign.c fail closed with SIGSEGV on NULL
+Exploitation: External-RNG fault hazard only: under a custom fallible randombytes returning -1, keygen and signing silently succeed with zero/heap-residue seeds; NULL mallocs fail closed with SIGSEGV
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd); independent verification of ignored randombytes status, heap-residue leakage, and unchecked malloc crashes with clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
@@ -13,9 +13,10 @@ Date: 2026-12-14
 ## Defect
 
 The NIST API wrapper
-`generator/sign.c` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/generator/sign.c`)
+`generator/sign.c`
 — byte-identical across all 24 `Reference_Implementation` and
-`Optimized_Implementation` directories — discards the `int` return value of
+`Optimized_Implementation` directories covering all 12 parameter sets — discards
+the `int` return value of
 `randombytes` in both `crypto_sign_keypair` and `crypto_sign`, and omits `NULL`
 checks on all five `malloc` calls
 ([ngcc-harness#260](https://github.com/ngcc-dev/ngcc-harness/issues/260)):
@@ -36,20 +37,20 @@ return 0;
 ```
 
 The identical pattern appears in `crypto_sign`
-(`generator/sign.c:38-51` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/generator/sign.c#L38`)),
+(`generator/sign.c:38-51`),
 and `crypto_sign_open` leaves its `malloc(tmp_bytes)` unchecked at
-`generator/sign.c:58` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/generator/sign.c#L58`).
+`generator/sign.c:58`.
 Meanwhile,
-`generator/rng.h:28,55` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/generator/rng.h#L28`)
+`generator/rng.h:28,55`
 declares `#define RNG_SUCCESS 0` and
 `int randombytes(unsigned char* x, unsigned long long xlen);`.
 
 1. **Ignored `randombytes` failure (`crypto_sign_keypair` and `crypto_sign`):**
    SDitH partitions the `2 * lambda`-bit `entropy` buffer into
    `(pk_seed || sk_seed)` for key generation
-   (`sdith_signature.c:273-274` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L273`))
+   (`sdith_signature.c:273-274`)
    and `(global_salt || root_seed)` for signing
-   (`sdith_signature.c:349-350` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L349`)).
+   (`sdith_signature.c:349-350`).
    If an integrator replaces the bundled KAT `rng.c` with a fallible
    `int randombytes` provider (for example wrapping `getrandom`,
    `BCryptGenRandom`, or an HSM/DRBG health check) and `randombytes` returns
@@ -129,7 +130,7 @@ Informational / Confirmed / Implementation under
   [SNOVA-19](/nist/reports/SNOVA-19.html) (and [SQIsign-11](/nist/reports/SQIsign-11.html)):
   NIST's SUPERCOP-derived API notes write `void randombytes(...)`, and SDitH
   bundles only NIST's infallible KAT DRBG
-  (`generator/rng.c:186` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/generator/rng.c#L186`),
+  (`generator/rng.c:186`,
   which unconditionally returns `RNG_SUCCESS`), not a fallible OS CSPRNG
   (unlike [FAEST-5](/nist/reports/FAEST-5.html)). Reaching a non-zero `randombytes`
   return requires an integrator to supply an external fallible `int randombytes`

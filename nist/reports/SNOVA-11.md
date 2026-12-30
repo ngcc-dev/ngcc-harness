@@ -3,7 +3,7 @@
 Severity: Low
 Status: Lead
 Layer: Design
-Affected: Two On-Ramp Round 3 Table 6 l=2 alternative parameter sets (q16-III-l2 and q16-V-l2); q16-I-l2 stays above target and the nine recommended l=4, 5 sets are unaffected
+Affected: Two Table 6 l = 2 alternative parameter sets, q16-III-l2 and q16-V-l2 (q16-I-l2 and recommended sets unaffected)
 Discovery: Hard
 Exploitation: Conditional public-key key-recovery cost/model estimate in a free-memory RAM model; no SNOVA experiments or memory-aware category comparison
 Remediation: Moderate

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""MAYO-9: Four verified Informational implementation and documentation defects
-across all five submitted C trees, Additional_Implementations/sage/mayo.sage,
-and MAYO-spec.pdf (zero NIST-API exploitability):
+"""MAYO-9: Five verified Informational implementation, build-configuration, and
+documentation defects across all five submitted C trees,
+Additional_Implementations/sage/mayo.sage, and MAYO-spec.pdf (zero NIST-API
+exploitability):
 
   1. Internal sample_solution 1-byte over-access beyond src/arithmetic.c:38's
      documented ko-byte contract on r and x:
@@ -41,6 +42,14 @@ and MAYO-spec.pdf (zero NIST-API exploitability):
      sig || msg (causing AssertionError in verify at line 434) and verify
      (line 498) returns Python bool (True/False), inverted from Algorithm 8
      (0/-1) and its own docstring (line 430).
+  5. CMake dynamic-parameter vector-backend compile break across all 5 C trees:
+     README.md:53-56 documents ENABLE_PARAMS_DYNAMIC without backend caveats and
+     src/arithmetic.h:98-101 attempts to fall back from gfni_arithmetic.h to
+     shuffle_arithmetic.h, yet src/AVX2/shuffle_arithmetic.h:476-478 (avx2/gfni)
+     and src/neon/shuffle_arithmetic.h:497-499 (neon) expand PARAM_NAME(o) to
+     undeclared MAYO_VARIANT_o (and hardcode V_MAX/O_MAX/K_MAX/M_MAX =
+     142/13/12/142); verified via gcc -std=c99 -fsyntax-only (ref/opt rc=0 vs
+     avx2/gfni compile failure) and 5-tree source pins.
 
 Exit status: 0 PASS, 1 FAIL, 77 SKIP (missing GCC with AddressSanitizer,
 --wrap linker support, or pdftotext).
@@ -79,16 +88,42 @@ PINNED_SPEC_SHA256 = (
 )
 PINNED_C_FILES = {
     "src/arithmetic.c": "5823524f2d75d2f7dc29b403547748f2b27d03dc503a9a76d1d1acba716f07b7",
+    "src/arithmetic.h": "a2e83b3ac3f271bd00766c43a2a9f4c723035cf19a77c348ffa511226b4ab135",
+    "include/mayo.h": "bd98575ab86a90a874d4e794772b85e37f3ff7d50f6b528620136ff1b2d95902",
+    "include/mayo_constants.h": "489f2d2f07287b27719332b311dea454e8d42b57dce5cd9be9222c889b7854fe",
     "src/AVX2/echelon_form.h": "256c129adf8d18946c94a3c4fb4234e2ae3376baaaec9c86fa71984bf4d57090",
+    "src/AVX2/shuffle_arithmetic.h": "317e73cb120725e3e5a2a1c9e66c6854552143e196d5823dd3da528f94cfa60a",
     "src/neon/echelon_form.h": "3bf7a8905b27dcd77fcd1f344f3c41b5b552ae987869c225cfa9a8735cc8930c",
+    "src/neon/shuffle_arithmetic.h": "e4b36589fbc17d1700da1569d8d38f349c60744317f4d262ef425851ce10ce73",
     "src/mayo.c": "d57c77dff3bafad3e063e000544eedb4390197e56762cb8b10d5758cede54645",
     "src/common/aes_ctr.h": "3c61526e24a00427fda4f6e6762042815e3f77adfd63dec4932c735b07a442da",
     "src/common/aes_neon.c": "f9ef4fb7677b52a78c6aa5d310e3ac2cbb8972c8ea3264462f040b544150eee7",
     "src/common/aes128ctr.c": "64d8a8c90873a019c8bae682a387cb6624394704d03a9ec0f506a13c41f003a7",
-    "src/common/aes_c.c": "2603e648f531fe9540e5418dfdb3de97fe5d6f324de04da161adc7a220557f78",
+    "src/common/aes_c.c": "2603e648f531fe9540e540e5418dfdb3de97fe5d6f324de04da161adc7a220557f78",
     "src/common/fips202.c": "0aaf71e66f40b7220b2092ee8e918e3592614b008df8964e240136169cc9fd46",
     "test/test_kat.c": "2b8903710af7db1fb5f8fbf614fb03c61b485679c5841e2ad56ae7a74a2aca9b",
 }
+PINNED_C_FILES["src/common/aes_c.c"] = (
+    "2603e648f531fe9540e5418dfdb3de97fe5d6f324de04da161adc7a220557f78"
+)
+
+PINNED_PER_TREE_FILES = {
+    "README.md": {
+        "Reference_Implementation": "4f872c68b58fafeba6f8c0e0a69727d09761e3663d118a4a42810a6c6192ec5a",
+        "Optimized_Implementation": "31ab93125de4fd8bdf675909561154b5498112386da24d944b30819de1711e46",
+        "Additional_Implementations/AVX2": "cb150c9f55ed58502a1e49dd489505c914585f16976da8f7af21de382809e5b9",
+        "Additional_Implementations/GFNI": "6eba68cb8f58a04f52143e040fc5c83c6e64a7c304a5154c89d0cc7cf16c42c2",
+        "Additional_Implementations/NEON": "333471450236102313a3e97b007e53d45187cdd37313707b372978db55d6886d",
+    },
+    ".cmake/target.cmake": {
+        "Reference_Implementation": "e4616092977cfb0e5cbd68579708e31fb0df988b188f4a2057d18d691aee4ed3",
+        "Optimized_Implementation": "4ba53ae7770bea9e18ed9590e3d1ffb3cf3c6a2f663188b67674dd5dbaa3ada4",
+        "Additional_Implementations/AVX2": "c33ac821630c3b4e321efaa096806c5620bdaa802c06f57a76f34ce7e6131db5",
+        "Additional_Implementations/GFNI": "8e3c6e237e39d792613fc03a201360be5b26fb5248507472fb6e11faf2f1725b",
+        "Additional_Implementations/NEON": "3a2366565e175a15d9b6e4920f6c7f7d2c531b929d4e4a8462722393a8a65518",
+    },
+}
+
 PINNED_SAGE_FILES = {
     "Additional_Implementations/sage/mayo.sage": (
         "6395928c7721bdaeafbd65482381bb87c3175c5727f88a7bc50e9b24acf422b6"
@@ -206,7 +241,6 @@ int main(int argc, char **argv) {
 }
 """
 
-
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -251,6 +285,7 @@ def probe_tool_support(gcc_bin: str, work: Path) -> dict:
             has_aesni = rn.returncode == 0 and subprocess.run([str(nb)], capture_output=True).returncode == 0
 
     return {
+        "arch": arch,
         "asan_ok": asan_ok,
         "wrap_ok": wrap_ok,
         "has_avx2": has_avx2,
@@ -298,14 +333,28 @@ def check_pins_and_sources(pdftotext_bin: str) -> dict:
                 all_match = False
         tree_hashes_ok[rel] = all_match
 
+    per_tree_hashes_ok = {}
+    for rel, tree_map in PINNED_PER_TREE_FILES.items():
+        ok = True
+        for tree, expected in tree_map.items():
+            p = PKG / tree / rel
+            if not p.is_file() or sha256_file(p) != expected:
+                ok = False
+        per_tree_hashes_ok[rel] = ok
+
     sage_hashes_ok = {}
     for rel, expected in PINNED_SAGE_FILES.items():
         p = PKG / rel
         sage_hashes_ok[rel] = p.is_file() and sha256_file(p) == expected
 
     arith_lines = (REF_TREE / "src/arithmetic.c").read_text().splitlines()
+    arith_h_lines = (REF_TREE / "src/arithmetic.h").read_text().splitlines()
+    mayo_h_lines = (REF_TREE / "include/mayo.h").read_text().splitlines()
+    mayo_const_lines = (REF_TREE / "include/mayo_constants.h").read_text().splitlines()
     avx2_lines = (REF_TREE / "src/AVX2/echelon_form.h").read_text().splitlines()
+    avx2_shuf_lines = (REF_TREE / "src/AVX2/shuffle_arithmetic.h").read_text().splitlines()
     neon_lines = (REF_TREE / "src/neon/echelon_form.h").read_text().splitlines()
+    neon_shuf_lines = (REF_TREE / "src/neon/shuffle_arithmetic.h").read_text().splitlines()
     mayo_lines = (REF_TREE / "src/mayo.c").read_text().splitlines()
     aes_ctr_lines = (REF_TREE / "src/common/aes_ctr.h").read_text().splitlines()
     aes_neon_text = (REF_TREE / "src/common/aes_neon.c").read_text()
@@ -316,6 +365,26 @@ def check_pins_and_sources(pdftotext_bin: str) -> dict:
     fips_text = (REF_TREE / "src/common/fips202.c").read_text()
     fips_lines = fips_text.splitlines()
     test_kat_lines = (REF_TREE / "test/test_kat.c").read_text().splitlines()
+
+    readme_dynamic_all_5 = True
+    target_cmake_all_5 = True
+    expected_defaults = {
+        "Reference_Implementation": "set(MAYO_BUILD_TYPE ref)",
+        "Optimized_Implementation": "set(MAYO_BUILD_TYPE opt)",
+        "Additional_Implementations/AVX2": "set(MAYO_BUILD_TYPE avx2)",
+        "Additional_Implementations/GFNI": "set(MAYO_BUILD_TYPE gfni)",
+        "Additional_Implementations/NEON": "set(MAYO_BUILD_TYPE neon)",
+    }
+    for tree in C_TREES:
+        rm_lines = (PKG / tree / "README.md").read_text().splitlines()
+        tc_text = (PKG / tree / ".cmake/target.cmake").read_text()
+        if not (
+            "### ENABLE_PARAMS_DYNAMIC" in rm_lines[56]
+            and "single library dynamically supporting all mayo parameter sets" in rm_lines[58]
+        ):
+            readme_dynamic_all_5 = False
+        if expected_defaults[tree] not in tc_text:
+            target_cmake_all_5 = False
 
     source_anchors = {
         # Item 1: sample_solution 1-byte OOB vs mayo.c oversizing
@@ -385,19 +454,47 @@ def check_pins_and_sources(pdftotext_bin: str) -> dict:
             "pk[PARAM_cpk_bytes(p)], sk[PARAM_csk_bytes(p)];" in test_kat_lines[63]
             and "pk_rsp[PARAM_cpk_bytes(p)], sk_rsp[PARAM_csk_bytes(p)];" in test_kat_lines[68]
         ),
+        # Item 5: ENABLE_PARAMS_DYNAMIC vector-backend compile break
+        "readme_dynamic_option_all_5_trees": readme_dynamic_all_5,
+        "target_cmake_defaults_all_5_trees": target_cmake_all_5,
+        "arithmetic_h_gfni_shuffle_fallback_line_98_101": (
+            "#if defined(MAYO_GFNI) && !defined(ENABLE_PARAMS_DYNAMIC) && (M_MAX >= 64)" in arith_h_lines[97]
+            and "#elif defined(MAYO_AVX) || defined(MAYO_NEON)" in arith_h_lines[99]
+            and "#include <shuffle_arithmetic.h>" in arith_h_lines[100]
+        ),
+        "avx2_shuffle_param_name_line_476_478": (
+            "const int o = PARAM_NAME(o);" in avx2_shuf_lines[475]
+            and "const int v = PARAM_NAME(v);" in avx2_shuf_lines[476]
+            and "const int k = PARAM_NAME(k);" in avx2_shuf_lines[477]
+        ),
+        "neon_shuffle_param_name_line_497_499": (
+            "const int o = PARAM_NAME(o);" in neon_shuf_lines[496]
+            and "const int v = PARAM_NAME(v);" in neon_shuf_lines[497]
+            and "const int k = PARAM_NAME(k);" in neon_shuf_lines[498]
+        ),
+        "mayo_constants_dynamic_hybrid_max_dims": (
+            "#define M_MAX 142" in mayo_const_lines[268]
+            and "#define O_MAX 13" in mayo_const_lines[269]
+            and "#define K_MAX 12" in mayo_const_lines[270]
+            and "#define V_MAX 142" in mayo_const_lines[276]
+        ),
     }
 
     return {
         "spec_sha256": spec_sha,
         "spec_anchors": spec_anchors,
         "c_trees_checked": len(C_TREES),
-        "all_5_trees_match_pinned_files": all(tree_hashes_ok.values()),
+        "all_5_trees_match_pinned_files": (
+            all(tree_hashes_ok.values()) and all(per_tree_hashes_ok.values())
+        ),
         "pinned_c_files": tree_hashes_ok,
+        "pinned_per_tree_files": per_tree_hashes_ok,
         "pinned_sage_files": sage_hashes_ok,
         "source_anchors": source_anchors,
         "all_ok": (
             all(spec_anchors.values())
             and all(tree_hashes_ok.values())
+            and all(per_tree_hashes_ok.values())
             and all(sage_hashes_ok.values())
             and all(source_anchors.values())
         ),
@@ -762,6 +859,71 @@ def run_item4_table22_and_sage(pdftotext_bin: str) -> dict:
     }
 
 
+def run_item5_dynamic_params_syntax(gcc_bin: str, arch: str) -> dict:
+    incs = [
+        f"-I{REF_TREE}/include",
+        f"-I{REF_TREE}/src",
+        f"-I{REF_TREE}/src/common",
+    ]
+    syntax_cases = [
+        ("ref", ["-DMAYO_BUILD_TYPE_REF", f"-I{REF_TREE}/src/generic"], True),
+        ("opt", ["-DMAYO_BUILD_TYPE_OPT", f"-I{REF_TREE}/src/generic"], True),
+    ]
+    if arch in ("x86_64", "amd64"):
+        syntax_cases.extend([
+            (
+                "avx2",
+                ["-DMAYO_BUILD_TYPE_AVX2", "-DMAYO_AVX", "-mavx2", f"-I{REF_TREE}/src/AVX2", f"-I{REF_TREE}/src/generic"],
+                False,
+            ),
+            (
+                "gfni",
+                [
+                    "-DMAYO_BUILD_TYPE_GFNI", "-DMAYO_AVX", "-DMAYO_GFNI",
+                    "-mgfni", "-mavx512f", "-mavx512bw", "-mavx512dq", "-mavx512vl",
+                    f"-I{REF_TREE}/src/AVX2", f"-I{REF_TREE}/src/generic",
+                ],
+                False,
+            ),
+        ])
+    elif arch in ("aarch64", "arm64"):
+        syntax_cases.append((
+            "neon",
+            ["-DMAYO_BUILD_TYPE_NEON", "-DMAYO_NEON", f"-I{REF_TREE}/src/neon", f"-I{REF_TREE}/src/generic"],
+            False,
+        ))
+
+    syntax_res = {}
+    syntax_ok = True
+    for name, bflags, expect_pass in syntax_cases:
+        p = subprocess.run(
+            [gcc_bin, "-std=c99", "-DENABLE_PARAMS_DYNAMIC", "-fsyntax-only", *incs, *bflags, str(REF_TREE / "src/mayo.c")],
+            capture_output=True,
+            text=True,
+        )
+        if expect_pass:
+            case_ok = p.returncode == 0
+        else:
+            case_ok = (
+                p.returncode != 0
+                and "MAYO_VARIANT_o" in p.stderr
+                and "undeclared" in p.stderr
+                and "shuffle_arithmetic.h" in p.stderr
+            )
+        syntax_ok = syntax_ok and case_ok
+        syntax_res[name] = {
+            "returncode": p.returncode,
+            "expect_pass": expect_pass,
+            "ok": case_ok,
+            "diagnostic_excerpt": " | ".join(p.stderr.splitlines()[:4]) if p.stderr else "",
+        }
+
+    return {
+        "backends_checked": syntax_res,
+        "ok": syntax_ok,
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Reproduce MAYO-9 implementation and specification discrepancies")
     ap.add_argument("--json", action="store_true", help="Print JSON summary")
@@ -797,17 +959,26 @@ def main() -> int:
             return 77
 
         pins = check_pins_and_sources(pdftotext_bin)
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=5) as pool:
             f1 = pool.submit(run_item1_asan, gcc_bin, work, caps["has_avx2"])
             f2 = pool.submit(run_item2_neon_proto, gcc_bin, work)
             f3 = pool.submit(run_item3_oom_and_vla, gcc_bin, work, caps["has_aesni"])
             f4 = pool.submit(run_item4_table22_and_sage, pdftotext_bin)
+            f5 = pool.submit(run_item5_dynamic_params_syntax, gcc_bin, caps["arch"])
             item1 = f1.result()
             item2 = f2.result()
             item3 = f3.result()
             item4 = f4.result()
+            item5 = f5.result()
 
-    all_ok = pins["all_ok"] and item1["ok"] and item2["ok"] and item3["ok"] and item4["ok"]
+    all_ok = (
+        pins["all_ok"]
+        and item1["ok"]
+        and item2["ok"]
+        and item3["ok"]
+        and item4["ok"]
+        and item5["ok"]
+    )
     summary = {
         "candidate": CANDIDATE,
         "status": "PASS" if all_ok else "FAIL",
@@ -818,6 +989,7 @@ def main() -> int:
         "item2_aes_128_ctr_neon_proto_mismatch": item2,
         "item3_sec3_malloc_oom_and_vla": item3,
         "item4_table22_and_mayo_sage": item4,
+        "item5_dynamic_params_vector_compile_break": item5,
     }
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -827,12 +999,17 @@ def main() -> int:
     else:
         bks = "+".join(item1["backends"].keys())
         aesni_rc = item3["opt_aesni_oom"].get("expand_pk_aes128ctr_ni_oom_rc", "skipped")
+        dyn_bks = ",".join(
+            f"{k}:rc={v['returncode']}"
+            for k, v in item5["backends_checked"].items()
+        )
         print(
-            f"{summary['status']} {CANDIDATE}: 5/5 C trees (10 files) + mayo.sage + spec pinned; "
+            f"{summary['status']} {CANDIDATE}: 5/5 C trees (17 files) + mayo.sage + spec pinned; "
             f"(1) ASan OOB r[ko]&x[ko] confirmed ({bks}) with clean NIST API control; "
             f"(2) AES_128_CTR_NEON 3-vs-4-arg conflict confirmed; "
             f"(3) --wrap=malloc OOM REF=exit(111) OPT/AES-NI={aesni_rc} + test_kat.c:64,69 VLAs rejected; "
-            f"(4) Table 2.2 3/34 esk 1-KiB undercounts + mayo.sage sign/verify AST discrepancies confirmed "
+            f"(4) Table 2.2 3/34 esk 1-KiB undercounts + mayo.sage sign/verify AST discrepancies confirmed; "
+            f"(5) ENABLE_PARAMS_DYNAMIC ({dyn_bks}) confirmed "
             f"({summary['elapsed_seconds']}s)"
         )
     return 0 if all_ok else 1

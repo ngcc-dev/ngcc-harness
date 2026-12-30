@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Design
-Affected: Specification Section 3.4.3 Algorithm 3.11 (physical p. 21) and Algorithm 4.94 output declaration (physical p. 59) for eh > 0 across p324_3, p500_27, and p664_17; Algorithm 4.94 body, Algorithm 3.24 call sites, and all C implementations are correct
+Affected: Specification Algorithms 3.11 and 4.94 interface and prose for eh > 0 across p324_3, p500_27, and p664_17
 Discovery: Moderate
-Exploitation: None shown: interface and prose typo only; Algorithm 4.94's body and Algorithm 3.24's explicit decode-order call sites are correct, so an implementer following the algorithms still interoperates with no security consequence
+Exploitation: None shown: specification interface/prose typo only; Algorithm 4.94's body and Algorithm 3.24's call sites use the right hint order, preserving interoperability and security
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd), with AI assistance (upstream SQISign/the-sqisign#38); independent verification by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-19
@@ -50,16 +50,16 @@ decode the hint at order $2^{e_h}$ as $([2^{e-e_h}]P, [2^{e-e_h}]Q)$:
   `TorsionBasisFromHint(E_aux, e_rsp + 2, hint_aux)` and
   `TorsionBasisFromHint(E'_chl, e_rsp + 2, hint_chl)`.
 - **Submitted C code (byte-identical across Reference, broadwell, and arm64):**
-  `ec.h:344-345` (`SQIsign/submission/SQIsign/Reference_Implementation/src/ec/ref/include/ec.h#L344`)
+  `ec.h:344-345`
   documents `e` as matching `ec_curve_to_basis_2f_from_hint(&B, E, e)`,
-  `basis.c:299-300` (`SQIsign/submission/SQIsign/Reference_Implementation/src/ec/ref/lvlx/basis.c#L299`)
-  doubles `f - e` times, `sign.c:146` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/sign.c#L146`)
+  `basis.c:299-300`
+  doubles `f - e` times, `sign.c:146`
   passes `f = RESPONSE_BITS + HD_EXTRA_TORSION`, and
-  `verify.c:102` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/verify.c#L102`),
+  `verify.c:102`,
   `:105` decode at `RESPONSE_BITS + HD_EXTRA_TORSION`.
 
 At $e_h = 0$ (KeyGen Algorithm 3.22 line 5,
-`keygen.c:45` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/keygen.c#L45`)),
+`keygen.c:45`),
 $e - e_h = e$, so the printed type `Hint_{e-eh}` coincides with `Hint_e`.
 
 ## Evidence
@@ -71,9 +71,9 @@ runs the unmodified `p324_3` hint encoder and decoder on 32 deterministic
 honest public-key curves ($e = 324$, $e_h = e_{\mathrm{rsp}} + 2 = 198$,
 $e - e_h = 126$):
 
-- **Caller / Algorithm 4.94 body reading** (`decode(order 2^198) == 2^126 (`SQIsign/P, Q, P-Q`)`):
+- **Caller / Algorithm 4.94 body reading** (`decode(order 2^198) == [2^126](P, Q, P-Q)`):
   **32/32** curves match.
-- **Literal Algorithm 3.11 prose reading** (`decode(order 2^126) == 2^198 (`SQIsign/P, Q, P-Q`)`):
+- **Literal Algorithm 3.11 prose reading** (`decode(order 2^126) == [2^198](P, Q, P-Q)`):
   only **9/32** curves match (matching only when the deterministic sign choice
   at order $2^{126}$ happens to coincide with the adaptation performed at
   order $2^{198}$; the reporter similarly observed 44/100 on the Level-I KAT
@@ -95,9 +95,9 @@ a text defect shown to have no effect stays Informational:
   algorithms produces an interoperable signer and verifier without hitting the
   interface typo.
 - The misprinted order $2^{e - e_h}$ ($2^{126}$, $2^{196}$, $2^{262}$ at
-  Levels I, III, V) is strictly smaller than the required $(2^{e_{\mathrm{rsp}}},
-  2^{e_{\mathrm{rsp}}})$ isogeny order, so no silent acceptance or security
-  weakening can arise.
+  Levels I, III, V, i.e., `p324_3`, `p500_27`, and `p664_17`) is strictly
+  smaller than the required $(2^{e_{\mathrm{rsp}}}, 2^{e_{\mathrm{rsp}}})$
+  isogeny order, so no silent acceptance or security weakening can arise.
 - This is distinct from [SQIsign-15](/nist/reports/SQIsign-15.html) (Informational), which
   covers the $h \ge 128$ fallback byte encoding in Algorithms 4.94/4.95.
 

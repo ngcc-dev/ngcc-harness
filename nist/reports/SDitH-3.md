@@ -3,7 +3,7 @@
 Severity: Informational
 Status: Confirmed
 Layer: Design
-Affected: All 12 On-Ramp Round 3 parameter sets when two signatures on different messages reuse the root seed and the salt bits retained by TweakSalt; runtime witness uses cat1_fast
+Affected: All 12 parameter sets under signing root-seed and retained-salt reuse
 Discovery: Non-trivial
 Exploitation: End-to-end key reconstruction and fresh-message forgery under one repeated signing-RNG output
 Remediation: Local
@@ -11,8 +11,9 @@ Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assi
 Date: 2026-10-18
 
 SDitH signing draws `salt` and `rseed` directly from fresh randomness, without
-deriving or hedging them with the secret key and message. If two signatures
-reuse the root seed and the salt bits that Algorithm 5's `TweakSalt` retains,
+deriving or hedging them with the secret key and message. If two signatures on
+different messages reuse the root seed and the salt bits that Algorithm 5's
+`TweakSalt` retains,
 they use the same GGM trees and VOLE values. At category I, `TweakSalt` clears
 24 low bits and overwrites one high domain bit, so equality of the other 103
 salt bits is sufficient; a complete RNG-output repeat is a simple way to meet

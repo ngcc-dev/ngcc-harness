@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: Key-generation seed expansion across all four On-Ramp Round 3 UOV parameter sets (Is, Ip, III, and V across classic, pkc, and pkc_skc in all 60 Reference_Implementation and Optimized_Implementation directories) when a raw 32-byte private seed is shared across UOV parameter sets or across UOV, MAYO3, and recommended q = 16 SNOVA keys
+Affected: All four UOV parameter sets (classic, PKC, and PKC+SKC) when a 32-byte private seed is shared across UOV sets or with MAYO-3 or q = 16 SNOVA
 Discovery: Non-trivial
-Exploitation: Conditional cross-parameter and cross-scheme signing-key transfer under shared raw 32-byte private seeds: UOV-pkc public keys directly expose 128 bits (first 16 bytes) of a same-seed SNOVA key's secret T12 from public keys alone, and disclosing 64 to 230 bytes of original oil material (or any equivalent oil-space basis) from one same-seed UOV, MAYO3, or SNOVA key linearly completes the full original UOV oil graph (Is/Ip/III/V) and transfers fresh-message signing capability across UOV, MAYO3, and all nine recommended SNOVA profiles
+Exploitation: Under a shared 32-byte private seed, UOV-pkc public keys leak 128 bits of SNOVA T12 and partial oil disclosure transfers signing across UOV, MAYO-3, and SNOVA; single-key EUF-CMA intact
 Remediation: Local
 Credit: Freeman Slaughter; 2v - m UOV completion threshold, public-key-only 128-bit SNOVA T12 exposure, arbitrary-basis systematic-form uniqueness, within-UOV cross-parameter transfer, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-12
@@ -29,16 +29,15 @@ systematic reduction.
 
 ## Defect
 
-All 60 submitted UOV directories (`Reference_Implementation` and
-`Optimized_Implementation/{amd64,avx2,gfni,neon}` across `Is`, `Ip`, `III`, and
-`V` in `classic`, `pkc`, and `pkc_skc`) ship byte-identical
-`ov_keypair.c` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov_keypair.c#L30-L43`)
-(`SHA-256` `3dc87864782255a148d60251ea4776c339f66d33772060da40faf8cbb6a4fb46`).
-In `generate_keypair`, `derive_sk_from_seed`, and `generate_keypair_pkc`, every
-parameter set expands a 32-byte `sk_seed = K` through unlabelled `SHAKE256(K)`
-into `pk_seed || O` (`16` bytes followed by `3,072`, `3,330`, `8,712`, or
-`15,648` bytes for `Is`, `Ip`, `III`, and `V`) with no algorithm or
-parameter-set identifier.
+In `generate_keypair`, `derive_sk_from_seed`, and `generate_keypair_pkc`
+(`ov_keypair.c`),
+every parameter set expands a 32-byte `sk_seed = K` through unlabelled
+`SHAKE256(K)` into `pk_seed || O` (`16` bytes followed by `3,072`, `3,330`,
+`8,712`, or `15,648` bytes for `Is`, `Ip`, `III`, and `V`) with no algorithm or
+parameter-set identifier. All 60 submitted UOV directories
+(`Reference_Implementation` and `Optimized_Implementation/{amd64,avx2,gfni,neon}`
+across `Is`, `Ip`, `III`, and `V` in `classic`, `pkc`, and `pkc_skc`) ship
+byte-identical `ov_keypair.c`.
 
 Let `X = SHAKE256(K)` for a shared 32-byte seed `K`:
 

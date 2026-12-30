@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: All 12 parameter sets across all 24 Reference_Implementation and Optimized_Implementation directories (byte-identical src/sdith_signature.c:492 and inclusive-resume grinders in src/sdith_prng.c and src/sdith_prng_avx2.c); the verifier rejects delta0 == 0 consistently
+Affected: Reference and Optimized signing across all 12 parameter sets
 Discovery: Moderate
-Exploitation: Negligible-probability signer hang: sdith_signature.c:492 executes continue without incrementing pow_ctr when delta0 == 0, and every hash/cipher grinder resumes inclusively at `*ctr_in_out`, causing an infinite loop on the same counter; honest probability per passing grinding counter is `2^-(tau * kappa)` ranging from `2^-119` (cat1_fast_cipherpow) to `2^-253` (cat5_short) and is unsteerable because h_piop binds fresh signer randomness
+Exploitation: Negligible-probability signer infinite loop when delta0 == 0 fails to advance pow_ctr (2^-119 to 2^-253 honest probability, unsteerable by attackers); no weak signature or forgery
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd); independent verification, exact 12-set trigger probability calculation, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
@@ -23,7 +23,7 @@ if pi_BAVC = bot or v_pow != 0 or Delta_inv = 0 then
 ```
 
 In the submitted C implementation
-(`src/sdith_signature.c:489-497` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L489`),
+(`src/sdith_signature.c:489-497`,
 byte-identical across all 24 `Reference_Implementation` and
 `Optimized_Implementation` directories), the `topen` rejection advances
 `pow_ctr` at line `496`, but the `delta0 == 0` branch at line `492` executes
@@ -51,7 +51,7 @@ Consequently, retrying with unchanged `pow_ctr` immediately evaluates and
 returns the exact same counter and the exact same all-zero `delta0`, locking
 `sdith_sign` (and `crypto_sign`) in an infinite loop. The verifier already
 rejects `delta0 == 0` at
-`src/sdith_signature.c:635` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L635`),
+`src/sdith_signature.c:635`,
 so both sides agree on rejecting `delta0 == 0`; only the signer's retry path is
 defective.
 

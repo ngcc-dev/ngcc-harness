@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: Key generation and signing wrappers across all 73 directories in all five submitted trees: sign.c:25,48 in Reference_Implementation (18), Optimized_Implementation (18), and Additional_Implementations/generic (1), plus src/snova_core/snova_rect_api.h:8,19 in Additional_Implementations/AVX2 (18) and GFNI (18)
+Affected: All five C implementations across all parameter sets (keygen and signing wrappers linked with a fallible external RNG in non-KAT builds)
 Discovery: Trivial
-Exploitation: External-RNG fault hazard: when linked against a fallible int randombytes provider that returns non-zero on failure, crypto_sign_keypair and crypto_sign ignore the error and return 0, either generating all-zero-seed keys and zero-salt signatures or reading uninitialized stack bytes into pk[0..15], T12, and the public signature salt suffix sm[CRYPTO_BYTES-16..CRYPTO_BYTES-1]
+Exploitation: External-RNG fault hazard: when a custom int randombytes fails, keygen and signing still return 0 using zero or uninitialized stack seeds and salts; unreachable with bundled RNGs
 Remediation: Local
 Credit: Freeman Slaughter; 15 November 2026 review item SE-SNOVA-4, five-tree AVX2/GFNI snova_rect_api.h extension, non-writing uninitialized-stack witness, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-12
@@ -25,23 +25,23 @@ uninitialized stack memory.
 ## Defect
 
 1. **Reference, Optimized, and generic trees (37 directories):**
-   `rng.h:47` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/rng.h#L47`)
+   `rng.h:47`
    declares `int randombytes(unsigned char* x, unsigned long long xlen);` with
    `#define RNG_SUCCESS 0`, while
-   `sign.c:23-33` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/sign.c#L23`)
+   `sign.c:23-33`
    and
-   `sign.c:39-63` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/sign.c#L39`)
+   `sign.c:39-63`
    allocate uninitialized stack buffers `uint8_t seed[48]` and
    `uint8_t salt[16]`, call `randombytes(...)` without inspecting the return
    value, and proceed into `SNOVA_NAMESPACE(genkeys)` and
    `SNOVA_NAMESPACE(sign)`.
 2. **AVX2 and GFNI trees (36 directories):** SNOVA's own header
-   `src/snova_core/drbg.h:22-24` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/drbg.h#L22`)
+   `src/snova_core/drbg.h:22-24`
    declares `int randombytes(uint8_t *x, size_t xlen);` with the explicit
    contract `@return 0 on success`. Yet
-   `snova_crypto_sign_keypair` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect_api.h#L6`)
+   `snova_crypto_sign_keypair` (`snova_rect_api.h:6`)
    and
-   `snova_crypto_sign` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect_api.h#L15`)
+   `snova_crypto_sign` (`snova_rect_api.h:15`)
    discard the return status on uninitialized stack buffers `seed[48]` and
    `salt[16]`:
 
@@ -73,7 +73,7 @@ provider handles its output buffer:
   32 uninitialized stack bytes (`seed[16..47]`); `crypto_sign` returns `0` and
   copies 16 uninitialized stack bytes (`salt[0..15]`) verbatim into the public
   signature suffix `sm[CRYPTO_BYTES - 16 .. CRYPTO_BYTES - 1]`
-  (`snova_ref.c:1136` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L1136`)).
+  (`snova_ref.c:1136`).
 
 ## Evidence
 

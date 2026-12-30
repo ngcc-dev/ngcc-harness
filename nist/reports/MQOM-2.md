@@ -3,7 +3,7 @@
 Severity: Informational
 Status: Confirmed
 Layer: Design
-Affected: All 18 On-Ramp Round 3 CT and OT parameter sets when two different messages reuse the same mseed and the salt prefix retained by TweakSalt; retained runtime witnesses use MQOM3-L1-gf16-fast-ct and MQOM3-L1-gf16-fast-ot
+Affected: All 18 CT and OT parameter sets under signing randomness reuse
 Discovery: Non-trivial
 Exploitation: End-to-end key recovery under a repeated signer-RNG output outside EUF-CMA
 Remediation: Local
@@ -20,7 +20,7 @@ leaves. In a repetition where the two hidden leaves differ, the union of both
 openings reveals every leaf; summing their expanded secret shares and the
 public correction recovers the full secret vector `x`.
 
-Run the retained witness against the submitted Python reference implementation:
+The mechanism applies across all 18 CT and OT parameter sets; run the retained witnesses (`MQOM3-L1-gf16-fast-ct` by default and `MQOM3-L1-gf16-fast-ot`) against the submitted Python reference implementation:
 
 ```sh
 python3 MQOM/reproduce_mqom_2.py

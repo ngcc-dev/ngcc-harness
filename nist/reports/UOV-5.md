@@ -3,7 +3,7 @@
 Severity: Low
 Status: Proof gap
 Layer: Design
-Affected: All four recommended parameter sets and all three key formats
+Affected: All four parameter sets (Is, Ip, III, and V) in classic, PKC, and PKC+SKC formats
 Discovery: Moderate
 Exploitation: Confirmed proof-scope and bound gap; no key recovery or forgery
 Remediation: Moderate

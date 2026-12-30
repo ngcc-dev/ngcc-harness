@@ -3,7 +3,7 @@
 Severity: Low
 Status: Proof gap
 Layer: Design
-Affected: Theorem 8.1.7 for p324_3, p500_27 and p664_17
+Affected: Theorem 8.1.7 for p324_3, p500_27, and p664_17
 Discovery: Non-trivial
 Exploitation: False proof premise under a degree model, with a boundary of 2^13 to 2^16 hints; no forgery
 Remediation: Local

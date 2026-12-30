@@ -3,7 +3,7 @@
 Severity: Low
 Status: Proof gap
 Layer: Design
-Affected: Theorem 1 (via Lemma 2) for MAYO1, MAYO2, MAYO3 and MAYO5; shown on a reduced toy instance
+Affected: Theorem 1 (Lemma 2) for MAYO-1, MAYO-2, MAYO-3, and MAYO-5
 Discovery: Non-trivial
 Exploitation: Invalid proof step shown by exact enumeration on a toy instance; the final inequality was not shown to fail and no attack follows
 Remediation: Moderate
@@ -12,9 +12,9 @@ Date: 2026-11-15
 
 ## Proof step
 
-Lemma 2, step 6 (physical p.30) says that Game 5, "conditioned on Good v
+In the proof of Theorem 1 for MAYO1, MAYO2, MAYO3, and MAYO5, Lemma 2, step 6 (physical p.30) says that Game 5, "conditioned on Good v
 happening, is identical to Game 4", and concludes
-`Pr[Game5] >= Pr[Game4] Pr[Good v] >= PrGame4 (`MAYO/1 − Qs B`)`. Here `B` comes
+`Pr[Game5] >= Pr[Game4] Pr[Good v] >= Pr[Game4](1 − Qs B)`. Here `B` comes
 from Lemma 1 (physical p.28), which bounds the probability that
 `P*(v + ·) + L(Lambda, ·)` lacks full rank **on average** over the oil space,
 the public map and the vinegar.

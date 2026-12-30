@@ -3,29 +3,26 @@
 Severity: Informational
 Status: Confirmed
 Layer: Design
-Affected: Specification Section 4.1–4.2 alternative descriptions (MQOM-spec.pdf Algorithms 37, 38, 40, 42, and 43, physical pp. 61–66 / printed pp. 57–62) across all 18 On-Ramp Round 3 parameter sets (all 12 GF(16) sets for Algorithms 37–38, all 9 One-Tree sets for Algorithms 42–43, and all 9 Correlated-Tree sets for Algorithm 40); the primary normative Section 2.5 algorithms (Algorithms 11, 12, 22, 28, 29, and OT.LeafPosition) are complete, and all 36 shipped C directories and Reference_Implementation_Python implement the intended formulas and are unaffected
+Affected: Specification Sections 4.1–4.2 alternative pseudocode, all 18 parameter sets (12 GF(16), 9 OT, 9 CT; Section 2.5 and shipped code unaffected)
 Discovery: Moderate
-Exploitation: No interoperability failure against the primary Section 2.5 specification (Algorithms 11, 12, 22, 28, 29, and OT.LeafPosition are complete, and Section 4.1–4.2 explicitly present Algorithms 38–43 as alternative low-memory/incremental descriptions): if implemented literally from Section 4.1, Algorithms 37–38 omit the log2|F| factor and truncate all 12 GF(16) sets to 1/4 width (96/144/192 vs 384/576/768 bits) while Section 4.1 p. 61's invariant prints `sum_{k=0}^i` (failing 255/255 non-trivial steps); in Section 4.2, Algorithms 42–43 call OT.FromLeafPosition(k) without defining the inverse formula (uniquely determined as the inverse of Section 2.5.4's OT.LeafPosition, verified bijective across all 376,576/376,576 OT leaves in C and Python) and Algorithm 42's Output omits `hidden_leaves`; as a clarity note, Algorithm 40 line 8's (log2(N) - j)-th bit test is correct under Section 2.5.7's 1-indexed LSB-first `Bits_l` convention (matching 100% of challenges, though misreading it as 0-based as in Section 3.1's integer decomposition would mismatch 255/256, 2,047/2,048, and 4,095/4,096 challenges, and line 15 writes `path` instead of `path[e]`); shipped C and Python implementations use the intended formulas and are unaffected
+Exploitation: Pseudocode omissions in Section 4.1-4.2 alternative algorithms (1/4-width GF(16) folding types and undefined OT.FromLeafPosition); normative Section 2.5 and shipped code unaffected
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
 
 ## Defect
 
-The primary normative BLC and GGM-tree algorithms in Section 2.5 of
-[`MQOM-spec.pdf`](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/MQOM_specifications.pdf) (v3.0, August 31, 2026; SHA-256
-`489942de99a8001b77f8abc46bf93524aeb4719c46f23f8f6cb139d9eaeaac45`) —
-including Algorithms 11 and 12 (`BLC.ConvertToLine` /
-`BLC.ConvertToLineEvaluation`), Algorithm 22 (`CT.SmallGGMTree.Open`),
-Algorithms 28 and 29 (`OT.BigGGMTree.Open` / `PartiallyExpand`), and
-`OT.LeafPosition` (§2.5.4) — are complete. Section 4 explicitly introduces
-optimized Gray-code folding (§4.1, Algorithms 37–38, physical pp. 61–62 /
-printed pp. 57–58; *"Algorithm 38 presents an alternative description of
-`BLC.ConvertToLine`"*) and low-memory GGM-tree routines (§4.2, Algorithms
-39–43, physical pp. 63–66 / printed pp. 59–62; *"alternative description"* for
-Algorithms 39/40 and 41/42, *"memory-efficient description"* for Algorithm 43).
-Three pseudocode defects and clarity issues affect these Section 4.1–4.2
-alternative descriptions across all 18 parameter sets:
+Three pseudocode defects and clarity issues affect the alternative Gray-code
+folding (§4.1, Algorithms 37–38, physical pp. 61–62 / printed pp. 57–58) and
+low-memory GGM-tree descriptions (§4.2, Algorithms 39–43, physical pp. 63–66 /
+printed pp. 59–62) in [`MQOM-spec.pdf`](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/MQOM_specifications.pdf) (v3.0, August 31, 2026)
+across all 18 parameter sets. The primary normative Section 2.5 definitions —
+Algorithms 11 and 12 (`BLC.ConvertToLine` / `BLC.ConvertToLineEvaluation`),
+Algorithm 22 (`CT.SmallGGMTree.Open`), Algorithms 28 and 29
+(`OT.BigGGMTree.Open` / `PartiallyExpand`), and `OT.LeafPosition` (§2.5.4) — are
+complete, and Sections 4.1–4.2 explicitly introduce Algorithms 38, 39/40, and
+41/42 as *"alternative descriptions"* (and Algorithm 43 as a *"memory-efficient
+description"*):
 
 1. **Algorithms 37–38 omit the `log2(|F|)` factor (1/4 width truncation on all
    12 `GF(16)` sets if implemented literally from §4.1) and §4.1 prints a
@@ -62,9 +59,9 @@ alternative descriptions across all 18 parameter sets:
      inner upper bound `j`: `sum_{j=0}^i (omega_j - omega_{j+1}) * sum_{k=0}^j
      raw_k`.
    - Shipped C
-     (`blc/blc_convert.h:14,103-104,260-261` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/blc/blc_convert.h#L103-L104`),
+     (`blc/blc_convert.h:14,103-104,260-261`,
      byte-identical across all 36 directories) and Python
-     (`mqom/blc.py:61` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/blc.py#L61`))
+     (`mqom/blc.py:61`)
      allocate and fold the full `|x|_8 + |u|_8` byte strings and are unaffected.
 
 2. **Algorithms 42 and 43 invoke `OT.FromLeafPosition(k)` without an explicit
@@ -86,9 +83,9 @@ alternative descriptions across all 18 parameter sets:
      `tau * N .. 2^{h_B} - 1`, as `tau` is never a power of two in any of the
      nine OT sets: `tau in {10, 12, 17, 19, 22, 25, 26, 36}`), its mathematical
      inverse `OT.FromLeafPosition(k)` is uniquely determined. Shipped C
-     (`ggm_tree/ggm_tree_large.h:32-37` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ot/ggm_tree/ggm_tree_large.h#L32-L37`),
+     (`ggm_tree/ggm_tree_large.h:32-37`,
      byte-identical across all 36 directories) and Python
-     (`mqom/ggm.py:117-123` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/ggm.py#L117-L123`))
+     (`mqom/ggm.py:117-123`)
      implement this exact piecewise inverse:
 
      ```text
@@ -113,7 +110,7 @@ alternative descriptions across all 18 parameter sets:
      **1-indexed, LSB-first** (bit `r` has weight `2^{r-1}`) — **Algorithm 40
      line 8 is correct**: bit `log2(N) - j` has weight `2^{log2(N) - 1 - j}`,
      matching Algorithm 22 (`CT.SmallGGMTree.Open`, physical p. 36) and C
-     `ggm_tree/ggm_tree_small.c:242` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/ggm_tree/ggm_tree_small.c#L242`)
+     `ggm_tree/ggm_tree_small.c:242`
      (`(num_leaf >> (MQOM3_PARAM_NB_EVALS_LOG - 1 - j)) & 0x01`) for `100%` of
      challenges, while making line 1's `N +` sentinel bit at weight
      `2^{log2(N)}` unused.

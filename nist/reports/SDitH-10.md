@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: All 12 parameter sets across all 24 Reference_Implementation and Optimized_Implementation directories (byte-identical rsd.c, sdith_prng.h, sdith_prng_private.h, sdith_signature.h, and generator/sign.c); both the portable and AVX2 key-generation PRG backends leave keygen_rng_ctx sk_rng unwiped on the dead stack
+Affected: Reference and Optimized key generation (plus direct signing API scratch buffer) across all 12 parameter sets
 Discovery: Moderate
-Exploitation: Unwiped stack residue after crypto_sign_keypair exposes the complete sk_seed, the full AES-128 (176 B) or Rijndael-256 (480 B) round-key schedule, and 4 CTR keystream blocks to a local stack-memory reader; blind recovery of sk_seed from the dead stack plus the public key reconstructs the exact full secret key and produces fresh signatures accepted by unmodified crypto_sign_open
+Exploitation: Local post-keygen dead-stack read recovers unwiped sk_seed and cipher round keys after crypto_sign_keypair, reconstructing the full secret key from pk (outside black-box EUF-CMA)
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd); independent multi-category stack-residue recovery, fresh-message verification, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
@@ -17,18 +17,19 @@ ephemeral secret key-generation state before returning
 ([ngcc-harness#257](https://github.com/ngcc-dev/ngcc-harness/issues/257)):
 `generator/sign.c:10-13,28-30` defines a `volatile`-pointer `secure_zeroize`
 helper and wipes both `tmp_space` and `entropy` before `free()`, and comments
-at `rsd.c:20-23` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/rsd.c#L20`),
-`sdith_signature.c:293-295` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L293`),
-and `sdith_signature.h:64-65` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.h#L64`)
+at `rsd.c:20-23`,
+`sdith_signature.c:293-295`,
+and `sdith_signature.h:64-65`
 instruct callers to scrub `tmp_space` after `sdith_keygen` because it retains
 the raw RSD solution.
 
 However, `rsd_generate_random_instance_ref`
-(`rsd.c:48-91` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/rsd.c#L48`))
+(`rsd.c:48-91`)
 — which is byte-identical across all 24 `Reference_Implementation` and
-`Optimized_Implementation` directories — allocates a 1,024-byte
+`Optimized_Implementation` directories covering all 12 parameter sets —
+allocates a 1,024-byte
 `keygen_rng_ctx sk_rng` structure on the stack
-(`sdith_prng.h:535-537` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_prng.h#L535`))
+(`sdith_prng.h:535-537`)
 and never clears it before returning:
 
 ```c
@@ -46,7 +47,7 @@ and never clears it before returning:
 } /* sk_rng is never wiped before returning */
 ```
 
-Per `sdith_prng_private.h:248-264` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_prng_private.h#L248`),
+Per `sdith_prng_private.h:248-264`,
 `sk_rng` holds the complete secret key-generation PRG state in plain stack
 memory for both the portable and AVX2 backends:
 
@@ -68,10 +69,10 @@ directly from the intact round-key schedule, re-run key generation on
 arbitrary fresh messages.
 
 As a secondary library-API observation, `sdith_sign`
-(`sdith_signature.c:319,350` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L319`))
+(`sdith_signature.c:319,350`)
 retains `root_seed` and signing VOLE/GGM intermediates in the caller-supplied
 `tmp_space` on return; while `generator/sign.c:47-48` scrubs `tmp_space` after
-signing, `sdith_signature.h:100` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.h#L100`)
+signing, `sdith_signature.h:100`
 documents caller scrubbing only on `sdith_keygen` (`lines 64-65`), not on
 `sdith_sign`. The reporter also noted that the same `rsd.c` key-generation code
 is integrated in `liboqs 0.17.0` (`SDitH3-L{1,3,5}-gf2-*`).

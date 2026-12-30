@@ -39,7 +39,14 @@ REPORT_ID = re.compile(r"(?:FAEST|HAWK|MAYO|MQOM|QR-UOV|SDitH|SNOVA|SQIsign|UOV)
 # Optional list in the analysis checkout: registered report IDs that are not
 # yet cleared for publication (one per line, `#` comments allowed).
 WITHHELD_LIST = "security/unpublished.txt"
-MARKDOWN_LINK = re.compile(r"(\[[^\]]*\]\()((?:[^()\n]|\([^()\n]*\))+)(\))")
+FENCED_CODE = re.compile(r"(?m)(^[ \t]*`{3,}[^\n]*\n[\s\S]*?^[ \t]*`{3,}[ \t]*$)")
+INLINE_CODE_OR_LINK = re.compile(
+    r"(`+[^`\n]+`+)|(\[(?:`+[^`\n]+`+|[^\[\]`])+\]\()((?:[^()\s]|\([^()\s]*\))+)(\))"
+)
+NIST_API_NOTES_URL = (
+    "https://csrc.nist.gov/CSRC/media/Projects/Post-Quantum-Cryptography/"
+    "documents/example-files/api-notes.pdf"
+)
 CANDIDATE_FIELDS = (
     "order", "family", "scheme", "candidate_status", "package_round", "candidate_page",
     "spec_label", "spec_url", "spec_sha256", "archive_label", "archive_url",
@@ -163,6 +170,17 @@ PREREQUISITES = {
     "QR-UOV-10": "Python 3; GCC with POSIX pthread; OpenSSL development files; pdftotext; optional x86-64 CPU with AVX2, BMI2, and AES-NI",
     "SQIsign-23": "Python 3; pdftotext",
     "MAYO-9": "Python 3; GCC with AddressSanitizer; linker with --wrap; pdftotext; optional x86-64 CPU with AVX2 and AES-NI",
+    "FAEST-16": "Python 3; GCC; OpenSSL development files; 64-bit Linux LP64 host with 32-bit unsigned int and ~4.1 GiB PROT_READ anonymous MAP_NORESERVE virtual address space",
+    "FAEST-17": "Python 3; GCC and G++ (C++23) with POSIX pthread; OpenSSL development files; 64-bit Linux x86-64 with AVX, AVX2, BMI1, BMI2, FMA, MOVBE, ABM, POPCNT, F16C, RDRAND, FSGSBASE, AES-NI, and PCLMULQDQ",
+    "FAEST-18": "Python 3; GCC and G++ (C++23); OpenSSL development files; linker with --wrap; UBSan (-fsanitize=alignment,nonnull-attribute); pdftotext; 64-bit Linux x86-64 with AVX, AVX2, BMI1, BMI2, FMA, MOVBE, ABM, POPCNT, F16C, RDRAND, FSGSBASE, AES-NI, and PCLMULQDQ",
+    "MAYO-10": "Python 3; pdftotext; host GCC and objdump; RISC-V GCC cross-compiler and matching objdump (riscv64-* for the full default-RV64 plus explicit-RV32 matrix; riscv32-* gives a reduced target set)",
+    "MAYO-11": "Python 3; GCC (C99); pdftotext",
+    "MAYO-12": "Python 3 on a little-endian host (SKIP otherwise); GCC with POSIX pthread and mmap/mprotect; pdftotext; optional GCC ThreadSanitizer (-fsanitize=thread)",
+    "MQOM-18": "Python 3; GCC; make; 64-bit Linux LP64 host with 32-bit unsigned int and ~4.1 GiB PROT_READ MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE virtual address space",
+    "MQOM-19": "Python 3; GCC with POSIX pthread; make; objdump",
+    "MQOM-20": "Python 3; x86-64 GCC with AVX2; OpenSSL development files; make; ar; optional CPU with AVX-512F and AVX-512VL for the additional avx2->avx512 check",
+    "MQOM-21": "Python 3; GCC",
+    "SDitH-18": "Python 3; cmake; GCC; make (Unix Makefiles); 64-bit LP64 host with 32-bit unsigned int and ~4.1 GiB MAP_NORESERVE anonymous mmap; optional x86-64 CPU with AVX2, AES-NI, PCLMULQDQ, and SSE2 for Optimized runtime witnesses",
     "MQOM-16": "Python 3; GCC; linker with --wrap",
     "MQOM-17": "Python 3; pdftotext",
     "SNOVA-21": "Python 3; C compiler; SageMath",
@@ -496,36 +514,79 @@ def normalize_report(
     text = "\n".join(line.rstrip() for line in text.splitlines()) + "\n"
     text = public_wording(text)
 
-    def replace(match: re.Match[str]) -> str:
-        target = match.group(2)
-        if target.startswith(("https://", "http://", "mailto:", "#")):
-            if re.search(r"https?://[^\s)]*" + re.escape(PRIVATE_PROJECT_NAME), target, re.IGNORECASE):
-                return match.group(1).removesuffix("(") + match.group(3).removeprefix(")")
-            return match.group(0)
-        path = unquote(target.split("#", 1)[0])
-        if REPORT_ID.fullmatch(Path(path).stem) and Path(path).suffix == ".md":
-            return match.group(1) + f"/nist/reports/{Path(path).stem}.html" + match.group(3)
-        if Path(path).name == f"{scheme}-spec.pdf":
-            return match.group(1) + spec_url + match.group(3)
-        repository_path = source_path_for_link(scheme, target)
-        plain_path, separator, fragment = repository_path.partition("#")
-        if unquote(plain_path) == "security/methodology.md":
-            label = match.group(1)[1:-2]
-            if label == "`security/methodology.md`":
-                label = "`classification.md`"
-            elif label == "security/methodology.md":
-                label = "the classification policy"
-            return f"[{label}]({PUBLIC_REPOSITORY}/blob/main/nist/classification.md)"
-        if unquote(plain_path) in published:
-            return (
-                match.group(1) + f"{PUBLIC_REPOSITORY}/blob/main/nist/{repository_path}"
-                + match.group(3)
-            )
-        label = match.group(1)[1:-2]
-        display = unquote(plain_path) + (f"#{fragment}" if separator else "")
-        return f"{label} (`{display}`)"
+    def format_line_fragment(fragment: str) -> str:
+        line_match = re.fullmatch(r"L(\d+)(?:-L?(\d+))?", fragment)
+        if line_match:
+            start, end = line_match.groups()
+            return f":{start}-{end}" if end else f":{start}"
+        return f"#{fragment}" if fragment else ""
 
-    normalized = MARKDOWN_LINK.sub(replace, text)
+    def rewrite_chunk(chunk: str) -> str:
+        def replace(match: re.Match[str]) -> str:
+            if match.group(1) is not None:
+                return match.group(0)
+            open_part, target, close_part = match.group(2), match.group(3), match.group(4)
+            label = open_part[1:-2]
+            if target.startswith(("https://", "http://", "mailto:", "#")):
+                if re.search(
+                    r"https?://[^\s)]*" + re.escape(PRIVATE_PROJECT_NAME),
+                    target,
+                    re.IGNORECASE,
+                ):
+                    return label
+                return match.group(0)
+            raw_path, has_frag, raw_frag = target.partition("#")
+            path = unquote(raw_path)
+            frag_suffix = f"#{raw_frag}" if has_frag else ""
+            if REPORT_ID.fullmatch(Path(path).stem) and Path(path).suffix == ".md":
+                return f"[{label}](/nist/reports/{Path(path).stem}.html{frag_suffix})"
+            if Path(path).name == f"{scheme}-spec.pdf":
+                return open_part + spec_url + frag_suffix + close_part
+            repository_path = source_path_for_link(scheme, target)
+            plain_path, _, fragment = repository_path.partition("#")
+            unquoted_plain = unquote(plain_path)
+            if unquoted_plain == "security/methodology.md":
+                clean_label = label
+                if clean_label == "`security/methodology.md`":
+                    clean_label = "`classification.md`"
+                elif clean_label == "security/methodology.md":
+                    clean_label = "the classification policy"
+                return f"[{clean_label}]({PUBLIC_REPOSITORY}/blob/main/nist/classification.md{frag_suffix})"
+            if unquoted_plain == "doc/NIST-API-notes.pdf":
+                clean_label = "`NIST api-notes.pdf`" if "doc/" in label else label
+                return f"[{clean_label}]({NIST_API_NOTES_URL}{frag_suffix})"
+            if unquoted_plain in published:
+                return (
+                    open_part + f"{PUBLIC_REPOSITORY}/blob/main/nist/{repository_path}"
+                    + close_part
+                )
+            line_suffix = format_line_fragment(fragment)
+            if "/submission/" in unquoted_plain:
+                basename = Path(unquoted_plain).name
+                if (
+                    basename in label
+                    or re.search(r"\.[a-zA-Z0-9]{1,6}(?::|`|$)", label)
+                    or label.strip("`").startswith(":")
+                ):
+                    if label.startswith("`"):
+                        return label
+                    return f"`{label}{line_suffix}`"
+                short_ref = f"{basename}{line_suffix}"
+                if match.start() > 0 and chunk[match.start() - 1] == "(":
+                    return f"{label}, `{short_ref}`"
+                return f"{label} (`{short_ref}`)"
+            display = unquoted_plain + line_suffix
+            if label.strip("`") in {unquoted_plain, Path(unquoted_plain).name}:
+                return f"`{display}`"
+            return f"{label} (`{display}`)"
+
+        return INLINE_CODE_OR_LINK.sub(replace, chunk)
+
+    parts = FENCED_CODE.split(text)
+    normalized = "".join(
+        part if index % 2 == 1 else rewrite_chunk(part)
+        for index, part in enumerate(parts)
+    )
     if has_reproducer:
         harness_note = (
             "\n## Harness reproduction\n\n"

@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: Verification in the reference, broadwell, and arm64 trees for p324_3, p500_27, and p664_17 (shared basis.c and verify.c; reference build run)
+Affected: Reference, Broadwell, and ARM64 verification for p324_3, p500_27, and p664_17
 Discovery: Non-trivial
-Exploitation: Denial of service through the submitted API: one crafted signature under an honest public key, or one crafted public key, makes crypto_sign_open run without end on one CPU core; no forgery, memory corruption, or key disclosure
+Exploitation: Denial of service via crypto_sign_open: one crafted signature under an honest public key (or crafted public key) loops without end on one CPU core; no forgery or memory corruption
 Remediation: Local
 Credit: Freeman Slaughter; independent reproduction and runtime witness by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-11
@@ -19,10 +19,10 @@ were added here.
 The verifier rebuilds three torsion bases from one-byte hints. A hint is
 `2h + hA`: `hA` says whether the Montgomery coefficient `A` is a square, and
 `h` is a search index. When `h = 0` the decoder
-`ec_curve_to_basis_2f_from_hint` (`SQIsign/submission/SQIsign/Reference_Implementation/src/ec/ref/lvlx/basis.c#L336`)
+`ec_curve_to_basis_2f_from_hint` (`basis.c:336`)
 does not use a direct formula. It runs the generation search from index 128,
 and for `hA = 1` that search is
-`find_nqr_factor` (`SQIsign/submission/SQIsign/Reference_Implementation/src/ec/ref/lvlx/basis.c#L89`):
+`find_nqr_factor` (`basis.c:89`):
 
 ```c
 do {
@@ -35,7 +35,7 @@ do {
 
 The tested value is `(b^2 - b*Im(A^2) - 1) + i*b*(Re(A^2) - 2)`. If the real
 part of `A^2` is 2, it lies in Fp for every `b`.
-`fp2_is_square` (`SQIsign/submission/SQIsign/Reference_Implementation/src/gf/ref/lvlx/fp2.c#L154`)
+`fp2_is_square` (`fp2.c:154`)
 tests the norm, which for an element of Fp is its square, and the base-field
 test also returns true for zero. No iteration can succeed. The counter `n` is
 a `uint16_t` that wraps, and the loop has no exhaustion check.
@@ -45,9 +45,9 @@ Nothing stops such an input from reaching the search:
 - The decoder takes `hA` from the hint byte and does not compare it with the
   curve.
 - The curve check
-  `ec_curve_verify_A` (`SQIsign/submission/SQIsign/Reference_Implementation/src/ec/ref/lvlx/ec.c#L175`)
+  `ec_curve_verify_A` (`ec.c:175`)
   excludes only `A = 2` and `A = -2`.
-- `protocols_verify` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/verify.c#L169`)
+- `protocols_verify` (`verify.c:169`)
   decodes the public-key hint and then the two signature hints before the
   two-dimensional isogeny and the challenge-hash comparison.
 

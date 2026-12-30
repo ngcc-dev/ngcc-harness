@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: All twelve parameter sets of the AVX2 tree (faest_128f executed for stack and heap; identical source across all 12 dirs) and the AArch64 tree (identical api.hpp, faest.inc, faest_keys.hpp, faest_keys.inc, vole_commit.hpp, vole_commit.inc, and vector_com.inc across all 12 dirs, checked in source); Reference_Implementation wipes stack unpacked_sk with faest_explicit_bzero (Reference heap and stack round-key residue is tracked in FAEST-10)
+Affected: AVX2 and AArch64 implementations across all 12 parameter sets
 Discovery: Moderate
-Exploitation: Stack and heap residue witness: after crypto_sign returns, both the dead stack (holding secret_key<P> with the OWF secret key, AES round keys, and extended witness, plus per-signature seeds) and reclaimed heap chunks freed by ~vole_commit_data() (holding the VOLE mask u_, XORed with public sig.d to recover the extended witness and invert AES-128 to the signing key) enable full signing-key recovery and fresh-message forgery; exploitation requires an in-process memory-disclosure primitive
+Exploitation: Post-signing memory-residue witness: unwiped dead-stack secret_key<P> and freed heap VOLE mask u_ enable full signing-key recovery; requires in-process memory disclosure
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-16
@@ -16,10 +16,10 @@ In `Reference_Implementation`, `faest_*_sign_with_randomness` unpacks the caller
 secret key into a local `unpacked_sk` structure and wipes it before returning on
 both error and success paths via `faest_*_clear_unpacked_private_key` ->
 `faest_explicit_bzero`
-(`faest_128f.c:94-103,153-155` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_128f.c#L94`);
+(`faest_128f.c:94-103,153-155`;
 reference heap buffers remain unwiped and are tracked in [FAEST-10](/nist/reports/FAEST-10.html),
-and `faest_impl.c:376` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_impl.c#L376`)
-and `faest_128f.c:111` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_128f.c#L111`)
+and `faest_impl.c:376`
+and `faest_128f.c:111`
 still leave the stack `rootkey` and `rho` arrays unwiped).
 
 By contrast, `Additional_Implementations/avx2` and
@@ -27,21 +27,21 @@ By contrast, `Additional_Implementations/avx2` and
 anywhere in their source trees, leaving both stack and heap secrets unwiped:
 
 - **Stack secrets:** `faest_sign`
-  (`faest.inc:33-35` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/faest.inc#L33`))
+  (`faest.inc:33-35`)
   allocates `secret_key<P> sk;`
-  (`faest_keys.hpp:230-243` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/faest_keys.hpp#L230`),
+  (`faest_keys.hpp:230-243`,
   containing the `lambda`-bit OWF secret key `sk`, all expanded AES
   `round_keys`, and the `WITNESS_BLOCKS` extended `witness`) and the
   per-signature VOLE root seed `seed` / `seed_iv_pre`
-  (`faest.inc:54-57` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/faest.inc#L54`))
+  (`faest.inc:54-57`)
   on the stack without clearing them before return; `crypto_sign`
-  (`api.hpp:58-61` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/api.hpp#L58`))
+  (`api.hpp:58-61`)
   leaves `random_seed` (`rho`) on the stack, and `faest_pubkey`
-  (`faest_keys.inc:418-435` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/faest_keys.inc#L418`))
+  (`faest_keys.inc:418-435`)
   leaves `aes_key`/`em_key` and `round_keys` on the stack.
 - **Heap secrets:** `vole_commit_data<P, VERIFIER>::alloc()` and
   `~vole_commit_data()`
-  (`vole_commit.hpp:117-166` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/vole_commit.hpp#L117`),
+  (`vole_commit.hpp:117-166`,
   plus move-assignment at lines 183–189) allocate and `std::free` seven
   `aligned_alloc` buffers — `forest_`, `hashed_leaves_`, `u_` (the VOLE mask
   XORed with `sk.witness` to form public `sig.d` at `faest.inc:148`),

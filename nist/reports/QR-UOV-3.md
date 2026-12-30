@@ -3,7 +3,7 @@
 Severity: Informational
 Status: Confirmed
 Layer: Design
-Affected: All On-Ramp Round 3 parameter sets by the common construction; runtime forgeries use 1q127L3-shake and 3q127L3-shake
+Affected: All 15 parameter sets when external signing randomness repeats across two distinct messages
 Discovery: Non-trivial
 Exploitation: End-to-end fresh-message forgery after one exact signing-RNG repetition
 Remediation: Local
@@ -28,7 +28,8 @@ the respective 54- and 78-dimensional oil spaces over the base field.
 The retained witness resets the shared harness DRBG before two different-message
 signatures, obtains one oil vector, recovers the common polar kernel, solves the
 standard known-oil linear system for a fresh message, and checks the forgery
-with both an independent public model and the submitted library. A pair made
+with both an independent public model and the submitted library (`1q127L3-shake`
+by default, or `3q127L3-shake`). A pair made
 with distinct RNG seeds is the negative control:
 
 ```sh

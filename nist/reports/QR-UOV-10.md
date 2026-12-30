@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: Exported core signing API `qruov_sign` (`qruov.h:81`) across `Reference_Implementation/ref`, `Optimized_Implementation/opt`, and `Optimized_Implementation/avx2` and all 15 parameter sets (6 main `q = 127` sets and 9 Appendix B `q = 31` / `q = 7` sets, both AES and SHAKE options); the NIST wrapper `crypto_sign` (`sign.c:30`) and `QR-UOV-spec.pdf` Algorithm 2 (p. 18) are unaffected
+Affected: Reference, Optimized, and AVX2 lower-level signing API across all 15 parameter sets (NIST signing API unaffected)
 Discovery: Moderate
-Exploitation: End-to-end key recovery and fresh-message forgery demonstrated on `1q127L3-shake` against unmodified `Optimized_Implementation/avx2` via 14,040 fresh-randomness calls to `qruov_sign` across 26 attacker-chosen `seed_pk'` values (zero randomness reuse), recovering 100% of `S'` (`2,808 / 2,808` bytes) and forging a fresh message accepted (`rc == 0`) by unmodified `crypto_sign_open`; requires direct caller access to the lower-level `qruov_sign` C API with attacker-controlled `seed_pk` and is not reachable through NIST `crypto_sign`
+Exploitation: End-to-end S' recovery and fresh-message forgery under fresh randomness via 14,040 lower-level qruov_sign calls with chosen seed_pk' on 1q127L3; unreachable via NIST crypto_sign
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance (cross-candidate audit inspired by the mismatched-public-key FAEST analysis in Anthropic crypto-notes 000006-faest)
 Date: 2026-12-22
@@ -15,7 +15,7 @@ Date: 2026-12-22
 Across all three submitted Round 3 C trees (`Reference_Implementation/ref`,
 `Optimized_Implementation/opt`, and `Optimized_Implementation/avx2`) and all 15
 parameter sets, the public header
-`qruov.h:81` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/qruov.h#L81`)
+`qruov.h:81`
 (byte-identical across all three trees) exports the core signing function with
 `seed_pk` and `seed_sk` as separate arguments:
 
@@ -27,19 +27,21 @@ int qruov_sign(const SEED_PK seed_pk, const SEED_SK seed_sk,
 ```
 
 In both signing implementations —
-`qruov_common.c:137-163` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/qruov_common.c#L137`)
+`qruov_common.c:137-163`
 (`qruov_common_sign_scalar`, invoked by `ref/qruov.c:79` and `opt/qruov.c:182`)
 and
-`avx2/qruov.c:216-238` (`QR-UOV/submission/QR_UOV - Round3/Optimized_Implementation/avx2/qruov.c#L216`)
+`avx2/qruov.c:216-238`
 (`avx2` `qruov_sign`) — the function expands `S'` from `seed_sk` via
 `prepare_sd_from_seed(sd, seed_sk)` and passes the caller-supplied `seed_pk`
 directly into `sign_build_system` and `qruov_common_sign_solve_oil` without
-ever verifying that `seed_pk == prepare_seed_pk_from_seed(seed_sk)`.
+ever verifying that `seed_pk == prepare_seed_pk_from_seed(seed_sk)`. Because
+these files are shared across both `PRG_pk` builds, all 30 parameter-set and
+AES/SHAKE variants expose the same unchecked interface.
 
 By contrast, `QR-UOV-spec.pdf` Algorithm 2 (`Sign(M, sk)`, p. 18, lines 1–2)
 takes only `(M, sk)` and derives `(S', seed_pk) <- Expand_sk(seed_sk)`
 internally, and the NIST API wrapper `crypto_sign` in
-`sign.c:21-47` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/sign.c#L21`)
+`sign.c:21-47`
 (byte-identical across `ref`, `opt`, and `avx2`) always calls
 `prepare_seed_pk_from_seed(seed_pk, seed_sk)` at line 30 before invoking
 `qruov_sign`. Neither the specification nor NIST `crypto_sign` is affected.

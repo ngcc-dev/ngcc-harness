@@ -3,7 +3,7 @@
 Severity: Low
 Status: Confirmed
 Layer: Side-channel
-Affected: All 18 submitted On-Ramp Round 3 q=16 reference API variants (nine sets times SHAKE/AES); the harness builds these reference implementations
+Affected: Reference implementation across all nine recommended q = 16 parameter sets (18 SHAKE/AES variants)
 Discovery: Moderate
 Exploitation: Unproven; source-level address/control-flow leakage with no timing measurement, secret recovery, or forgery
 Remediation: Local
@@ -18,22 +18,21 @@ the signing secret and per-signature state.
 In the representative `SNOVA_I_K` source, `gf_mult`, `gf_inv`, `gf_add`, and
 `gf_set_add` index `gf_multtab`, `gf_invtab`, and `gf_addtab` with their operands
 at
-`snova_ref.c:26` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L26`).
+`snova_ref.c:26`.
 The signer expands the secret `T12` at
-`snova_ref.c:784` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L784`),
+`snova_ref.c:784`,
 uses it in field operations beginning at
-`snova_ref.c:799` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L799`),
+`snova_ref.c:799`,
 and constructs the signing system from secret-derived vinegar and central-map
 values at
-`snova_ref.c:973` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L973`).
+`snova_ref.c:973`.
 Its elimination then branches on zero pivots and row entries, stops its row
 search at the first usable pivot, and retries singular systems at
-`snova_ref.c:1078` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L1078`).
+`snova_ref.c:1078`.
 The resulting trace exposes table indices, pivot positions, conditional row
 work, and the retry count.
 
-The 18 reference copies are byte-identical (SHA-256
-`ef5dc33896f799c19631f888dd8c9192565e219df54e7932849188ae2e7e117c`),
+The 18 reference copies are byte-identical,
 apart from their separate parameter headers, so the same source finding applies
 to every reference library catalogued in `libraries.json`. All are recommended
 q=16 sets. The odd-q builds use the same source; they were not separately
@@ -44,9 +43,9 @@ that the **optimized implementation** is constant time and identifies rejection
 sampling in its Valgrind discussion. It does not make that claim for the
 reference implementation. The submitted optimized signer uses masked pivot
 selection and fixed row traversal at
-`snova_opt_16.c:1185` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_I_K/snova_opt_16.c#L1185`).
+`snova_opt_16.c:1185`.
 The separate AVX2 path likewise declassifies only the aggregate retry flag at
-`rct_sign_gfni.h:103` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/platforms/x86_avx2/rct_sign_gfni.h#L103`).
+`rct_sign_gfni.h:103`.
 These submitted alternatives justify the Local rating, but this review does not
 certify either complete optimized implementation as constant time.
 

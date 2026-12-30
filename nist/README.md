@@ -70,20 +70,19 @@ a purported portable binary hash; their trust boundary is the pinned source,
 build recipe, and local compiler environment.
 
 Maintainers refresh the publication snapshot from the private analysis tree
-with an explicit local path. By default, the importer refuses staged,
-unstaged, or untracked source changes and checks that the Git state remains
-unchanged while inputs are read. It performs no network requests and publishes
-neither the local path nor any repository URL or revision:
+with an explicit local path. By default, the importer reads the worktree as it
+stands, including uncommitted changes and new files, and checks that the Git
+state remains unchanged while inputs are read. It performs no network requests
+and publishes neither the local path nor any repository URL or revision:
 
 ```sh
 make -C nist sync PRIVATE_SOURCE=/path/to/analysis-checkout
 make -C nist check-sync PRIVATE_SOURCE=/path/to/analysis-checkout
 ```
 
-The sync reads the worktree as it stands, including uncommitted changes and
-new files. The snapshot pins the complete imported input tree by content and
-makes no claim that it matches the source checkout's `HEAD`. To refuse a
-worktree with uncommitted changes, add `REQUIRE_CLEAN=1`:
+The snapshot pins the complete imported input tree by content and makes no
+claim that it matches the source checkout's `HEAD`. To refuse a worktree with
+uncommitted changes, add `REQUIRE_CLEAN=1`:
 
 ```sh
 make -C nist sync PRIVATE_SOURCE=/path/to/analysis-checkout REQUIRE_CLEAN=1

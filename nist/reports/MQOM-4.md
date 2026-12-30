@@ -3,7 +3,7 @@
 Severity: Low
 Status: Confirmed
 Layer: Side-channel
-Affected: All 18 parameter sets when built with -DUSE_GF256_TABLE_MULT or -DUSE_GF256_TABLE_LOG_EXP (FIELDS_REF only); neither option is a default or used by the KAT builds
+Affected: Reference and Optimized C non-default GF(256) table builds on reference field backend, all 18 parameter sets
 Discovery: Trivial
 Exploitation: Taint-tracking witness of secret-indexed loads in key generation and signing; no timing or cache measurement and no key recovery
 Remediation: Local
@@ -14,12 +14,11 @@ Date: 2026-11-15
 
 Two optional GF(256) multipliers in the reference field backend use the
 operands as table indices: a 65 kB product table indexed by `(y << 8) | x`
-(`fields_ref.h:140-142` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_short_ct/fields/fields_ref.h#L140`)) and log/exp tables
-(`fields_ref.h:229-233` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_short_ct/fields/fields_ref.h#L229`)). The source labels
+(`fields_ref.h:140-142`) and log/exp tables
+(`fields_ref.h:229-233`). The source labels
 the first "NON constant time" and the second constant time only "on embedded
 platforms without cache to SRAM"
-(`fields.h:105-112` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_short_ct/fields.h#L105`)). Neither option is set by the
-sources or by any of the 36 submitted Makefiles. [MQOM-1](/nist/reports/MQOM-1.html) is the
+(`fields.h:105-112`). Both options reside in the reference field backend (`FIELDS_REF`), shared byte-identically across all 18 parameter sets in all 36 `Reference_Implementation` and `Optimized_Implementation` directories; neither option is enabled by default, by any of the 36 submitted Makefiles, or by the KAT builds. [MQOM-1](/nist/reports/MQOM-1.html) is the
 separate table-Rijndael finding.
 
 ## Evidence

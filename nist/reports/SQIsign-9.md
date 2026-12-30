@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: Specification Section 3.1.1, Algorithm 3.24, and Chapter 6 against encode_public.c and encode_secret.c; signature verification interoperability for p500_27 (NIST-III) and secret-key matrix encoding for p324_3, p500_27, and p664_17
+Affected: Specification signature encoding for p500_27 and secret-key encoding for p324_3, p500_27, and p664_17
 Discovery: Moderate
-Exploitation: Literal-specification interoperability failure: a verifier decoding M_chl as Chapter 6's 38-byte two's-complement integers rejects about 7/8 of honest p500_27 signatures at Algorithm 3.24 Step 3, and M_sk overflows CHALLENGE_BYTES-byte two's complement for about 7/8 of keys at all three levels; no forgery or key recovery
+Exploitation: Literal-specification interoperability failure: Chapter 6 two's-complement decoding rejects ~7/8 of honest p500_27 signatures and overflows ~7/8 of M_sk keys; no forgery or key recovery
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-11
@@ -24,15 +24,15 @@ Section 3.1.2 defines `Matrix` as a $2 \times 2$ matrix of `Int` entries, and
 - Each entry of the signature matrix `M_chl` is encoded as an integer of
   `RESPONSE_BYTES` bytes (`25`, `38`, `51` at NIST Levels I, III, V), and
   Algorithm 3.24 Step 3 (`SQIsign.Verify`, physical page 24) checks that all
-  four entries of `M_chl` lie in $0 \mathinner{..} 2^{e_{\text{rsp}} + 2}[$.
+  four entries of `M_chl` lie in $[0 \mathinner{..} 2^{e_{\text{rsp}} + 2}[$.
 - Each entry of the secret-key matrix `M_sk` is encoded in `CHALLENGE_BYTES`
   bytes (`16`, `24`, `32` at Levels I, III, V), with entries in
   $[0 \mathinner{..} 2^\lambda[$.
 
 The submitted C code instead encodes and decodes every wire integer (`M_chl`,
 `M_sk`, `I_sk = (N, x, y)`, and `chl`) as an **unsigned** little-endian integer
-([`encode_public.c:137-174` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/encode_public.c#L137`),
-`encode_secret.c:47-85` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/encode_secret.c#L47`)).
+(`encode_public.c:137-174`,
+`encode_secret.c:47-85`).
 
 At **NIST Level III (`p500_27`)**, $e_{\text{rsp}} = 302$, so
 $e_{\text{rsp}} + 2 = 304 = 8 \times \text{RESPONSE\_BYTES}$ (`38` bytes),

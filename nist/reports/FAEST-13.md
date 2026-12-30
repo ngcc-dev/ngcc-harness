@@ -3,9 +3,9 @@
 Severity: Low
 Status: Proof gap
 Layer: Design
-Affected: Section 10 ROM and QROM security proofs in `FAEST-spec.pdf` across all twelve On-Ramp Round 3 FAEST and FAEST-EM parameter sets (distinct from `FAEST-2`, which covers the `Q_sig = 2^64` hybrid and QROM square-root losses `I7`–`I8`); live witnesses executed on unmodified `Reference_Implementation/faest_128f` and `Reference_Implementation/faest_em_128f`
+Affected: Specification Section 10 ROM and QROM security proofs across all 12 parameter sets (single-signature ROM cap on the 6 FAEST-EM sets)
 Discovery: Non-trivial
-Exploitation: Invalid proof steps in Section 10 ROM/QROM reductions (`I1`–`I4`), single-signature `Q_sig = 1` FAEST-EM classical ROM shortfall (`t <= 2^84.3 / 2^127.0 / 2^169.7`, `I9`), and vacuous naive PRF-to-PRG reduction for the restricted key space (`I10`); live `G_8`-vs-`G_9` distinguisher witness on unmodified C signatures and `sd = 0` leaf-hash invariance witness; no forgery or key-recovery attack
+Exploitation: Invalid Section 10 proof steps (I1–I4), Q_sig=1 FAEST-EM ROM cap (I9), and restricted-keyspace PRG gap (I10) with live G_8/G_9 and leaf-hash witnesses; no forgery or key recovery
 Remediation: Moderate
 Credit: Cloudflare Research (vole-mole PRs #56 and #57 for I1 G_8->G_9); Anthropic crypto-notes (000006-faest for full I1–I4, I9, I10, and I14 analysis and repairs); independent verification against the pinned Round 3 specification and reference implementation by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-22
@@ -117,8 +117,8 @@ and `uhash = H_0(iv)`:
   missing term to Lemma 10.49 contributes `~10 * Q^3 / (tau * 2^128)`, which
   reaches `1` around `Q = 2^42.7`–`2^43.2` across all twelve parameter sets.
 - For `H_0` (Case 2), Figure 5.3 (p. 27) and
-  `bavc.c:46-66` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/bavc.c#L46`) /
-  `universal_hashing.c:503-548` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/universal_hashing.c#L503`)
+  `bavc.c:46-66` /
+  `universal_hashing.c:503-548`
   compute `com = sd * uhash + x_1` in `F_{2^(3*lambda)}`. Any leaf with
   `sd = 0^lambda` produces `com = x_1` independently of `uhash = H_0(iv)`, so a
   tree whose opened leaves have `sd = 0` is valid under *every* `uhash` and

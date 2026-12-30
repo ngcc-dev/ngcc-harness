@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: quat_qlapoty_initialize_bounds in src/quaternion/ref/lvlx/qlapoty.c:267-271 (and sole caller dim2id2iso_ideal_to_isogeny_qlapoty in dim2id2iso.c:34-41), byte-identical across Reference_Implementation, broadwell, and arm64 for p324_3, p500_27, and p664_17
+Affected: Reference, Broadwell, and ARM64 internal Qlapoty helper in key generation and signing for p324_3, p500_27, and p664_17
 Discovery: Moderate
-Exploitation: None against adversarial verifier or chosen-message inputs: direct calls to unmodified `quat_qlapoty` on constructed valid ~152-bit odd inert `O_0`-ideals with `v_5(gcd(s_0, t_0)) = h` compute `(2 +/- i)^(2^(h-1))` instead of `(2 +/- i)^h` — still passing `3/3` at `h in {4, 5, 6}` with inflated norms (`5^8`, `5^16`, `5^32`) and failing `4/4` (`ret = 0`) at the exact threshold `h >= 7` (`h in {7, 8, 9, 10}`, triggering fail-closed `abort()` at `dim2id2iso.c:40`); unreachable from verification, and on honest KeyGen/Sign ideals (~2 calls per signature: commitment and `sign.c:327`) hitting `h >= 7` is an unsteerable random event with heuristic probability `O(5^-2h)` (`~2^-32.5` per call at `h = 7`, unknown constant), with no forgery or key recovery
+Exploitation: Fail-closed KeyGen/Sign abort() in quat_qlapoty when 5-valuation h >= 7; unreachable from Verify and unsteerable by chosen messages (~2^-32.5 heuristic per call), with no forgery
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
@@ -20,9 +20,9 @@ has a common factor $5^h \mid \gcd(s_0, t_0)$ with $5^h < \log_2(N)^4$. Lines
 $(2 + i)^h$ or $(2 - i)^h$ (Gaussian norm $5^h$) so the adjusted vector retains
 norm $\lambda_1 / 5^h$.
 
-In `qlapoty.c:267-271` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/qlapoty.c#L267-L271`)
+In `qlapoty.c:267-271`
 (byte-identical across `Reference_Implementation`, `broadwell`, and `arm64`,
-shared by all three security levels), `quat_qlapoty_initialize_bounds` sets
+shared by all three security levels: `p324_3`, `p500_27`, and `p664_17`), `quat_qlapoty_initialize_bounds` sets
 `fivevec` to $2 \pm i$ and then executes:
 
 ```c
@@ -46,7 +46,7 @@ of norm $5^h$:
   `quat_qlapoty` still succeeds because $r = \mathrm{nrd}(\alpha_0)/N$ remains
   below $2^e$ (`e = 322` for `p324_3`).
 - For $h \ge 7$ (well below the loop cutoff in
-  `qlapoty.c:247-252` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/qlapoty.c#L247-L252`),
+  `qlapoty.c:247-252`,
   which checks `fivef < log_2(N)^4` ($\approx 5.34 \times 10^8$ at ~152-bit `N`
   for `p324_3`, between $5^{12}$ and $5^{13}$) *before* multiplying `fivef` by
   `5` and incrementing `f_and_big_interval[0]`, matching Algorithm 4.147 line 2
@@ -56,7 +56,7 @@ of norm $5^h$:
   `quat_qlapoty_loop_two`, `bound = floor(sqrt(2^e / r))` becomes `0`, the loop
   exits with `found = 0`, `quat_qlapoty` returns `0`, and its sole caller
   `dim2id2iso_ideal_to_isogeny_qlapoty` calls `abort()` at
-  `dim2id2iso.c:40` (`SQIsign/submission/SQIsign/Reference_Implementation/src/id2iso/ref/lvlx/dim2id2iso.c#L38-L41`).
+  `dim2id2iso.c:40`.
 
 ## Evidence
 
@@ -94,11 +94,11 @@ inert ideals ($h \ge 7$), retained at **Informational** rather than Low for the
 following reasons:
 
 - `quat_qlapoty` is never invoked during verification (`crypto_sign_open`);
-  only KeyGen (`keygen.c:37` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/keygen.c#L37`))
+  only KeyGen (`keygen.c:37`)
   and Sign (~2 calls per signature: commitment via
-  `sign.c:25` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/sign.c#L25`)
+  `sign.c:25`
   and auxiliary response ideal at
-  `sign.c:327` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/sign.c#L327`))
+  `sign.c:327`)
   call `dim2id2iso_ideal_to_isogeny_qlapoty`.
 - For an internally sampled reduced ideal of norm $N$, reaching the failure
   threshold $h \ge 7$ requires both $5^h \mid N$ and the shortest vector of

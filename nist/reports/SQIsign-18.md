@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: Specification Section 4.5 (Algorithms 4.118, 4.119 lines 14–21, 4.131 line 35, and 4.128 lines 8–9), Section 4.6 (Algorithm 4.150 lines 2–7, 13 and Appendix A.1.2 Eq. 28), and Section 3.4 (Algorithms 3.20, 3.21 line 12, and 3.24 line 12) for p324_3, p500_27, and p664_17; submitted C implementations and KATs use internally consistent formulas
+Affected: Specification Sections 3.4, 4.5, 4.6, and Appendix A.1.2 two-dimensional isogeny algorithms for p324_3, p500_27, and p664_17
 Discovery: Moderate
-Exploitation: Literal-specification interoperability failure: implementing any one of the four printed Section 4.5 errata (E1–E4) causes a verifier to reject 100% of honest signatures across all three parameter sets (and by specification reading E1–E3 also affect KeyGen and Sign via shared `DimTwoKaniIsogeny`); under printed Alg. 4.128, Alg. 4.150 (KeyGen) and Alg. 3.21 (Sign) agree and only Alg. 3.24 (Verify) fails, whereas switching Alg. 4.128 alone to C's `splitting.c` order breaks literal Alg. 4.150 and Alg. 3.21 on 100% of hybrid KeyGen/Sign runs (`0/8`, `0/4`, `0/2`) because the two `c_2`-omitting callers conflict with Alg. 3.20's `E_3`-first contract; no false acceptance, forgery, or key recovery
+Exploitation: Literal-specification interoperability failure: printed Section 4.5 errata (E1–E4) reject 100% of honest signatures and inconsistent callers block an Alg. 4.128-only fix; no forgery
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd), with AI assistance (four Section 4.5 verification errata, upstream SQISign/the-sqisign#36); independent verification and three-caller DimTwoKaniIsogeny / c_2 inconsistency analysis and all-level hybrid KeyGen/Sign witnesses by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
@@ -33,10 +33,10 @@ by the `Reference_Implementation`, `broadwell`, and `arm64` trees):
 
 | Erratum | Specification (physical page) | Printed text | Submitted C implementation |
 |---|---|---|---|
-| **E1** | Alg. 4.118 `CoSymElem`, all 6 cases (p. 73) | Defines $t_2 \leftarrow i \cdot s_2 = i(x^2 + z^2)$ and $n_2 \leftarrow i \cdot m_2 = i \cdot 2xz$, then puts $\pm t_2$ on the diagonal and $\pm n_2$ off-diagonal in the $i$-scaled matrix | Exposes $r_1 = x^2 + z^2$, $r_2 = 2xz$, and places $\pm i r_2$ on the diagonal (`g3.s00`) and $\pm i r_1$ off-diagonal (`g3.s01`, `g3.s10`) at `gluing.c:280` (`SQIsign/submission/SQIsign/Reference_Implementation/src/hd/ref/lvlx/gluing.c#L280`) |
-| **E2** | Alg. 4.119 `ThetaChangeOfCoordinates`, lines 14–21 (p. 74) | Builds rows 2 and 3 of $M$ (`M_{2,j}`, `M_{3,j}`) using $G^2$ (the second matrix returned by `CoSymElem(K'_{1,1}, K'_{2,1})`) | Builds the third and fourth rows (`M->m[2]`, `M->m[3]`) using `Basis_1.g1` ($G^1$) at `gluing.c:353` (`SQIsign/submission/SQIsign/Reference_Implementation/src/hd/ref/lvlx/gluing.c#L353`) |
-| **E3** | Alg. 4.131 `FirstIsogeny`, line 35 (p. 80) | Places `orders[k] <- orders[k] - 1` inside the `for m from 1 up to k` loop, decrementing only `orders[k]` $k$ times and leaving `orders[0..k-1]` unchanged | Decrements each entry once (`--todo[0]` and `--todo[j]` for $j = 1 \dots \text{current}-1$) at `gluing.c:697` (`SQIsign/submission/SQIsign/Reference_Implementation/src/hd/ref/lvlx/gluing.c#L697`) and `gluing.c:713` (`SQIsign/submission/SQIsign/Reference_Implementation/src/hd/ref/lvlx/gluing.c#L713`), matching Alg. 4.132 line 23 (p. 81) |
-| **E4** | Alg. 4.128 `Dim2StructToECCurves`, lines 8–9 (p. 78), with Alg. 3.24 line 12 (p. 24) | Returns `E1 <- ThetaToMontgomery(a', b')` and `E2 <- ThetaToMontgomery(a', c')`, and Alg. 3.24 line 12 binds the first output curve to $E'_{\mathrm{com}}$ for challenge hashing | Maps $(x : z) = (a' : c')$ to `P1` (`codomain.E1`) and $(x : y) = (a' : b')$ to `P2` (`codomain.E2`) at `splitting.c:35` (`SQIsign/submission/SQIsign/Reference_Implementation/src/hd/ref/lvlx/splitting.c#L35`), then copies `codomain.E1` to `E_com` at `verify.c:163` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/verify.c#L163`) |
+| **E1** | Alg. 4.118 `CoSymElem`, all 6 cases (p. 73) | Defines $t_2 \leftarrow i \cdot s_2 = i(x^2 + z^2)$ and $n_2 \leftarrow i \cdot m_2 = i \cdot 2xz$, then puts $\pm t_2$ on the diagonal and $\pm n_2$ off-diagonal in the $i$-scaled matrix | Exposes $r_1 = x^2 + z^2$, $r_2 = 2xz$, and places $\pm i r_2$ on the diagonal (`g3.s00`) and $\pm i r_1$ off-diagonal (`g3.s01`, `g3.s10`) at `gluing.c:280` |
+| **E2** | Alg. 4.119 `ThetaChangeOfCoordinates`, lines 14–21 (p. 74) | Builds rows 2 and 3 of $M$ (`M_{2,j}`, `M_{3,j}`) using $G^2$ (the second matrix returned by `CoSymElem(K'_{1,1}, K'_{2,1})`) | Builds the third and fourth rows (`M->m[2]`, `M->m[3]`) using `Basis_1.g1` ($G^1$) at `gluing.c:353` |
+| **E3** | Alg. 4.131 `FirstIsogeny`, line 35 (p. 80) | Places `orders[k] <- orders[k] - 1` inside the `for m from 1 up to k` loop, decrementing only `orders[k]` $k$ times and leaving `orders[0..k-1]` unchanged | Decrements each entry once (`--todo[0]` and `--todo[j]` for $j = 1 \dots \text{current}-1$) at `gluing.c:697` and `gluing.c:713`, matching Alg. 4.132 line 23 (p. 81) |
+| **E4** | Alg. 4.128 `Dim2StructToECCurves`, lines 8–9 (p. 78), with Alg. 3.24 line 12 (p. 24) | Returns `E1 <- ThetaToMontgomery(a', b')` and `E2 <- ThetaToMontgomery(a', c')`, and Alg. 3.24 line 12 binds the first output curve to $E'_{\mathrm{com}}$ for challenge hashing | Maps $(x : z) = (a' : c')$ to `P1` (`codomain.E1`) and $(x : y) = (a' : b')$ to `P2` (`codomain.E2`) at `splitting.c:35`, then copies `codomain.E1` to `E_com` at `verify.c:163` |
 
 Erratum **E1** is algebraically inconsistent on its own terms, independent of
 any SQIsign code: in case 1 ($x_P = z_P$), the product of the translations for
@@ -105,18 +105,18 @@ would make literal KeyGen, Sign, and Verify agree without modifying Algorithm
 The submitted C implementation (byte-identical across `Reference_Implementation`,
 `broadwell`, and `arm64`) avoids the inconsistency by deviating from the printed
 pseudocode at all three call sites:
-1. `qlapoty.c:825` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/qlapoty.c#L825`)
+1. `qlapoty.c:825`
    conjugates $\theta$, and
-   `dim2id2iso.c:50-98` (`SQIsign/submission/SQIsign/Reference_Implementation/src/id2iso/ref/lvlx/dim2id2iso.c#L50-L98`)
+   `dim2id2iso.c:50-98`
    omits $c_2$, swaps the two domain legs (`(&ker, &basis_temp, &BASIS_EVEN)`),
    and reads `theta_codomain.E2` ($(a':b')$).
-2. `sign.c:70-118` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/sign.c#L70-L118`)
+2. `sign.c:70-118`
    omits $c_2$ and swaps the outputs (`codomain->E1 = codomain_product.E2` for
    $E_{\mathrm{aux}}$, `codomain->E2 = codomain_product.E1` for
    $E_{\mathrm{chl}}$).
-3. `splitting.c:35-39` (`SQIsign/submission/SQIsign/Reference_Implementation/src/hd/ref/lvlx/splitting.c#L35-L39`)
+3. `splitting.c:35-39`
    and
-   `verify.c:163` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/verify.c#L163`)
+   `verify.c:163`
    map $(a':c')$ to `E1` and extract `E_com` from `codomain.E1`.
 
 ## Evidence

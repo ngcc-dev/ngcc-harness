@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: Algorithms 4 and 14 across all five submitted trees (Reference_Implementation, Optimized_Implementation, Additional_Implementations/generic, AVX2, and GFNI), covering all nine recommended q = 16 parameter sets (18 SHAKE/AES API variants) and the Table 6 odd-characteristic alternatives when two keys share s_secret and sign the same message with the same salt
+Affected: All nine recommended q = 16 sets (18 SHAKE/AES variants) and Table 6 alternatives under shared-seed matched-salt signing or seed sharing with UOV and MAYO-3
 Discovery: Non-trivial
-Exploitation: Related-key and matched-salt key-transform recovery: one matched-salt signature pair across two keys sharing s_secret (cross-profile, SHAKE/AES, or distinct-s_public same-profile, including all three r < o _S sets via polar oil-space completion and odd-q GF(19) A/D) linearly recovers T12 and signs arbitrary fresh messages without s_secret
+Exploitation: One same-message, matched-salt signature pair across two keys sharing s_secret linearly recovers T12 and signs fresh messages without s_secret; outside single-key EUF-CMA
 Remediation: Local
 Credit: Freeman Slaughter; polar oil-space single-pair _S completion, all-category and odd-q extension, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-12
@@ -32,9 +32,9 @@ In the [SNOVA specification](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-s
 `s_secret` with no domain tag, parameter-set identifier, `s_public`, or `pkd`:
 
 1. **`T12` expansion (Algorithm 4, printed p. 18):**
-   `expand_T12` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L547`)
+   `expand_T12` (`snova_ref.c:547`)
    (and
-   `snova_rect.h:652-685` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect.h#L652`)
+   `snova_rect.h:652-685`
    in `AVX2`/`GFNI`) absorbs `s_secret` alone into `SHAKE256(s_secret)`,
    extracts `v * o * l` elements `Q = T12coef` of `F_q` (by nibble unpacking for
    `q = 16`, or byte rejection below `floor(256 / q) * q` modulo `q` for odd
@@ -43,24 +43,24 @@ In the [SNOVA specification](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-s
    Any two keys with the same `s_secret` and field size `q` therefore read
    prefixes of the identical `Q` stream.
 2. **Vinegar expansion (Algorithm 14, printed p. 23):**
-   `SNOVA_NAMESPACE(sign)` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L880`)
+   `SNOVA_NAMESPACE(sign)` (`snova_ref.c:880`)
    (and
-   `snova_rect_sign.h:300-308` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect_sign.h#L300`)
+   `snova_rect_sign.h:300-308`
    in `AVX2`/`GFNI`) derives the `v * l * r` vinegar coordinates `V` on attempt
    `num_sign` from
    `SHAKE256(s_secret || digest[0..63] || salt[0..15] || uint8(num_sign))`.
    Meanwhile `pkd` enters only the target hash
    `Hash(pkd || digest || salt)`
-   (`snova_ref.c:492-505,853` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L492`)).
+   (`snova_ref.c:492-505,853`).
 
 Section 1.5.3 (printed p. 12, physical p. 13) remarks: *"While there is no
 immediate security risk if salts are used more than once, each signature
 generated should use a different random value of salt."* In addition, all five
 implementation trees export deterministic caller-salted signing functions
 (`SNOVA_NAMESPACE(sign)` in
-`snova.h:231` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova.h#L231`)
+`snova.h:231`
 and `snova_sign_digest_skx` in
-`snova_rect_api.h:56` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect_api.h#L56`)).
+`snova_rect_api.h:56`).
 
 Suppose two distinct keys `(pk_1, sk_1)` and `(pk_2, sk_2)` share `s_secret` and
 field `q` — either across two parameter profiles (`K`/`B`/`S`, SHAKE vs. `_AES`,

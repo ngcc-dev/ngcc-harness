@@ -5,7 +5,7 @@ Status: Lead
 Layer: Design
 Affected: On-Ramp Round 3 p324_3, p500_27, and p664_17 quantum key-recovery security claims
 Discovery: Hard
-Exploitation: Unreviewed AI-generated quantum algorithm and non-rigorous concrete gate-count model (`2^73` to `2^91` gates on `2^42` to `2^58` logical qubits in idealized G-cost; depth-`2^64` DW-cost exceeds AES at Category 1 and depth `2^40` is untreated); no human proof verification, no compiled circuit, and no quantum execution
+Exploitation: Unverified AI-generated quantum algorithm and non-rigorous idealized G-cost model (2^73 to 2^91 gates on 2^42 to 2^58 logical qubits); no human proof verification or compiled circuit
 Remediation: Architectural
 Credit: Subexponential quantum EndRing algorithm, Theorem F, and SQIsign Round 3 concrete estimate by Anthropic (hexagon:2612.05516v1, AI-generated with no human verification at publication); independent review, SQIsign-spec comparison, Estimate B partial recomputation and sensitivity audit, and Theorem F Section 8 quaternion-lattice consistency check by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-22

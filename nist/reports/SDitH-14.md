@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Design
-Affected: On-Ramp Round 3 specification Algorithms 3, 4, 7, 10, 12, and 19 and all 12 parameter sets across all 24 Reference_Implementation and Optimized_Implementation directories (byte-identical src/sdith_signature.c, src/sdith_prng.c, src/rsd.c, src/vole_expansion.c, and src/sdith_signature_parameters.c); fixed-key EUF-CMA and post-gamma Hash_piop key binding remain intact
+Affected: All 12 parameter sets under adaptive-public-key Proof-of-Possession or adaptive-statement use
 Discovery: Moderate
-Exploitation: Adaptive-pk Proof-of-Possession weakness only: because gamma is derived from h_lines before pk enters Hash_piop, a prover can choose pk' = (seed_pk, y XOR e) with H'-independent e in ker(gamma) satisfying wt(e) > 2w (304 / 400 / 544-bit kernel across Categories I / III / V) after gamma and produce accepted signatures on arbitrary fresh messages (3/3 confirmed live under unmodified sdith_verify for both a full-kernel witness with wt(e) = 194 > 112 and an inversion-free 2-limb witness e = (gamma_1, gamma_0, 0, ...) with wt(e) = 118 > 112) using the original x (which is not a witness for pk', `H*x != y'`) without knowing or computing any witness for pk'; under the ideal/uniform matrix-PRG model for systematic H = [I | H'], the exact union bound ((n/w)^w / 2^codim <= 0.123732%) shows >= 99.876268% of such keys have no regular RSD witness at all (no exhaustive check over all (n/w)^w vectors was run), and no fixed-key EUF-CMA forgery or key substitution follows
+Exploitation: Adaptive-public-key Proof-of-Possession failure only: choosing pk' in gamma's kernel after h_lines yields valid signatures without a witness for pk'; fixed-key EUF-CMA is unaffected
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd) and Freeman Slaughter (independent discovery and inversion-free 2-limb kernel construction); independent verification, adaptive-pk Proof-of-Possession witness and union-bound check, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
@@ -20,26 +20,26 @@ enters the Fiat-Shamir transcript **only** at the final hash `Hash_piop`,
 derived ([ngcc-harness#262](https://github.com/ngcc-dev/ngcc-harness/issues/262)):
 
 1. `h_com = Hash_bavc(salt, ...)` — Algorithm 7 line 9 (printed p.22 / PDF p.24),
-   `vole_expansion.c:236-238` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/vole_expansion.c#L236`); omits `pk`.
+   `vole_expansion.c:236-238`; omits `pk`.
 2. `h_aux = Hash_aux(h_com, aux)` — Algorithm 10 line 14 (printed p.28 / PDF p.30),
-   `sdith_signature.c:371-374` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L371`)
+   `sdith_signature.c:371-374`
    (verifier `lines 689-692`); omits `pk`.
 3. `h_lines = Hash_lines(h_aux, alpha'_plain, alpha'_base, Delta_wit)` — Algorithm 10
    line 24 (printed p.28 / PDF p.30),
-   `sdith_signature.c:412-417` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L412`)
+   `sdith_signature.c:412-417`
    (verifier `lines 700-705`); omits `pk`.
 4. `(gamma, gamma') = ExpandBatchingChallenge(h_lines)` — Algorithm 19 line 2
    (printed p.36 / PDF p.38),
-   `sdith_signature.c:425-427` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L425`)
+   `sdith_signature.c:425-427`
    (verifier `lines 735-738`); depends solely on `h_lines`, so `gamma` is
    completely independent of `pk` and `msg`.
 5. `h_piop = Hash_piop(pk, h_lines, alpha_1..alpha_d, msg)` — Algorithm 3 line 7
    and Algorithm 4 line 10 (printed pp.13–14 / PDF pp.15–16),
-   `sdith_signature.c:471-477` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L471`)
+   `sdith_signature.c:471-477`
    (verifier `lines 785-791`); first and only absorption of `pk`.
 
 Because `rsd_public_key_times_challenge_ref`
-(`src/rsd.c:186-189` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/rsd.c#L186`))
+(`src/rsd.c:186-189`)
 compresses the `rsd_codim`-bit syndrome `y` (`432 / 592 / 800` bits for
 Categories I / III / V) to a single `GF(2^lambda)` element
 `chall_a_y = <y, gamma>` (`128 / 192 / 256` bits) over `4` field limbs, the

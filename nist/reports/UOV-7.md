@@ -3,7 +3,7 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: crypto_sign_open in all 60 reference and optimized directories (identical sign.c; reference uov-Ip run)
+Affected: Reference and Optimized 64-bit builds (amd64, avx2, gfni, and neon) across all 12 parameter-set variants (NIST open API)
 Discovery: Trivial
 Exploitation: Denial of service through the submitted API: a rejected input of 2^32 bytes, or a valid signed message of 2^32 message bytes, makes the call run without end; no memory corruption
 Remediation: Local
@@ -14,7 +14,7 @@ Date: 2026-11-15
 
 `crypto_sign_open` copies and clears the message with loops whose index is a
 32-bit `unsigned`, compared against the 64-bit lengths `mlen` and `smlen`
-(`sign.c:137` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/sign.c#L137`), with the loops at lines 147 and 157). When a
+(`sign.c:137`, with the loops at lines 147 and 157). When a
 length reaches `2^32` the index wraps to 0 before the comparison fails, so
 the loop never ends. The same `sign.c` is in all 60 reference and optimized
 directories.

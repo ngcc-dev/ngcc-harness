@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Design
-Affected: Specification Figures 8.2–8.3 (pp. 65, 67) and all twelve parameter sets across Reference_Implementation (`faest_impl.c`) and Additional_Implementations/{avx2,aarch64} (`vector_com.inc`, `faest.inc`); live end-to-end key-recovery witnesses executed on `faest_128f` and `faest_em_128f`
+Affected: All 12 FAEST and FAEST-EM parameter sets under deterministic or repeated-rho signing if a non-minimal grinding counter is emitted
 Discovery: Moderate
-Exploitation: Signer-side second-counter witness on `faest_128f` and `faest_em_128f`: emitting a second deterministic signature (`rho = 0`) with the second admissible grinding counter `ctr_2 > ctr_1` yields two distinct valid signatures accepted by unmodified `faest_<set>_verify` and `crypto_sign_open` with identical `iv_pre` and commitment prefix, enabling public key recovery (`17 / 17` repetitions) and fresh-message forgery with zero `sk` access; a fresh nonzero `rho_2` control yields distinct `iv_pre`, `0` compatible openings, `0` recovered keys, and no forgery; honest sequential signers always emit `ctr_1`
+Exploitation: Simulated second-counter witness: two deterministic (rho = 0) signatures with distinct grinding counters expose the signing key; honest sequential signers always emit the least counter
 Remediation: Local
 Credit: Anthropic crypto-notes (000006-faest); independent verification and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-22
@@ -21,21 +21,21 @@ succeeds within `T_open` tree nodes. All shipped signers follow this ascending
 scan and return the **least** admissible counter `ctr_1`:
 
 - **Reference implementation (all 12 parameter sets):** `faest_sign`
-  (`faest_impl.c:463-486` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_impl.c#L463`))
+  (`faest_impl.c:463-486`)
   increments `ctr` from `0` and breaks on the first counter passing
   `check_challenge_3`, `decode_all_chall_3`, and `bavc_open`.
 - **AVX2 and AArch64 implementations (all 24 directories):** the vectorized
   grinding loop in
-  `vector_com.inc:1008-1063` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/vector_com.inc#L1008`)
+  `vector_com.inc:1008-1063`
   evaluates counters in ascending batches of four (`1012-1026`), scans lanes
   `i = 0..3` in ascending order (`1028-1062`), and returns the first admissible
   counter `*counter_out = counter - 4 + i`.
 
 However, the normative verification algorithm `FAEST.Verify` (Figure 8.3,
 p. 67) and both shipped C/C++ verifiers
-(`faest_impl.c:496-577` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_impl.c#L496`)
+(`faest_impl.c:496-577`
 and
-`faest.inc:234-404` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/faest.inc#L234`))
+`faest.inc:234-404`)
 accept **any** admissible counter `ctr`. They hash the counter supplied in the
 signature once and check `chall'_3 == chall_3`, without verifying that no
 smaller counter `ctr' < ctr` was admissible (enforcing minimality would force

@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: Author-written `src/snova_core/drbg.c` across all 36 directories in `Additional_Implementations/AVX2` (18) and `Additional_Implementations/GFNI` (18), where `makefile` compiles `src/snova_core/drbg.c` into `SNOVA_CORE_SRC` for ordinary targets and `src/snova_core/snova_rect_api.h` calls `randombytes` directly; stock NIST KAT `rng.c` in `Reference_Implementation`, `Optimized_Implementation`, and `Additional_Implementations/generic` is out of scope
+Affected: AVX2 and GFNI implementations in ordinary targets across all 18 parameter sets when called before core DRBG initialization
 Discovery: Trivial
-Exploitation: Integration hazard in the AVX2/GFNI core library: because `makefile` compiles author-written `src/snova_core/drbg.c` into `SNOVA_CORE_SRC` for ordinary builds and `snova_rect_api.h` calls `randombytes` directly, calling `crypto_sign_keypair` without `randombytes_init` succeeds (`0`) from zero-initialized static AES-256-CTR state (`S.reseed_counter == 0`) and emits the identical deterministic keypair across processes
+Exploitation: Integration hazard: calling AVX2/GFNI crypto_sign_keypair before randombytes_init returns 0 from zero-initialized core DRBG state and emits a fixed keypair; seeded calls unaffected
 Remediation: Local
 Credit: Freeman Slaughter; AVX2/GFNI `src/snova_core/drbg.c` core-library audit and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-15
@@ -19,21 +19,21 @@ deterministic DRBG directly inside the core library:
 
 1. **Compiled into ordinary core library targets:** all 36 byte-identical
    makefiles
-   (`makefile:218-221,249,443` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/makefile#L218`))
+   (`makefile:218-221,249,443`)
    compile `src/snova_core/drbg.c` directly into `SNOVA_CORE_SRC` and
    `ALL_SRC` for ordinary build targets rather than confining it to KAT
    generation binaries.
 2. **Called directly by the signing API:**
-   `src/snova_core/snova_rect_api.h:6-20` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect_api.h#L6`)
+   `src/snova_core/snova_rect_api.h:6-20`
    invokes `randombytes` directly inside `snova_crypto_sign_keypair` (line 8)
    and `snova_crypto_sign` (line 19).
 3. **No initialization guard in `src/snova_core/drbg.c`:**
-   `src/snova_core/drbg.c:9-13` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/drbg.c#L9`)
+   `src/snova_core/drbg.c:9-13`
    declares zero-initialized file-scope
    `static struct { uint8_t Key[32]; uint8_t V[16]; int reseed_counter; } S;`.
    Even though `drbg.c` is custom-written with `SNOVA_CLEAR_OBJ` zeroization
-   (`drbg.c:39-40,54,72-73` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/drbg.c#L39`)),
-   `randombytes` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/drbg.c#L57`)
+   (`drbg.c:39-40,54,72-73`),
+   `randombytes` (`drbg.c:57`)
    omits any `S.reseed_counter == 0` guard (and has no synchronization on `S`).
 
 Calling `crypto_sign_keypair` before `randombytes_init` therefore runs

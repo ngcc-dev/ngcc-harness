@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: Key generation in the reference, broadwell, and arm64 trees for p324_3, p500_27, and p664_17 when built with the operating-system randomness path (shared sqisign.c, keygen.c, prng.c, and encode_public.c; reference builds run)
+Affected: Reference, Broadwell, and ARM64 OS-randomness key-generation builds for p324_3, p500_27, and p664_17
 Discovery: Trivial
-Exploitation: Environment-fault witness: when OS randomness fails, Release and RelWithDebInfo builds still return -1 after zeroing pk and sk, while assertion-enabled builds (Debug or unset CMAKE_BUILD_TYPE) abort on assert(!fp2_is_zero(z)) instead of returning -1
+Exploitation: Environment-fault witness: on OS-RNG failure, crypto_sign_keypair aborts in non-NDEBUG builds instead of returning -1 and zeroes pk/sk before returning -1 in Release builds
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-11
@@ -13,7 +13,7 @@ Date: 2026-12-11
 ## Defect
 
 In `sqisign_keypair`
-(`sqisign.c:12-24` (`SQIsign/submission/SQIsign/Reference_Implementation/src/sqisign.c#L12`)),
+(`sqisign.c:12-24`),
 `public_key_t pkt = { 0 };` leaves the projective denominator `pkt.curve.C`
 equal to zero, while `secret_key_init(&skt)` initializes `skt` to zeroed
 integers and the base curve $E_0$:
@@ -32,12 +32,12 @@ return ret;
 ```
 
 When the operating-system entropy source (`getrandom` / `/dev/urandom` in
-`randombytes_system.c:56-98` (`SQIsign/submission/SQIsign/Reference_Implementation/src/common/generic/randombytes_system.c#L56`))
+`randombytes_system.c:56-98`)
 returns an error, `prng_seed` returns nonzero and `protocols_keygen`
-(`keygen.c:25-26` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/keygen.c#L25`))
+(`keygen.c:25-26`)
 immediately returns `0` without populating `pkt` or `skt`. Unlike
 `sqisign_sign`
-(`sqisign.c:66-69` (`SQIsign/submission/SQIsign/Reference_Implementation/src/sqisign.c#L66`)),
+(`sqisign.c:66-69`),
 which checks `if (ret) return ret;` before writing output buffers,
 `sqisign_keypair` unconditionally calls `secret_key_to_bytes` and
 `public_key_to_bytes` on the failed state:
@@ -45,9 +45,9 @@ which checks `if (ret) return ret;` before writing output buffers,
 - In builds without `-DNDEBUG` (the submission's CMake configuration when
   `CMAKE_BUILD_TYPE` is unset or `Debug`; `Release` and `RelWithDebInfo` both
   define `NDEBUG`, as noted in
-  `CMakeLists.txt:17-22` (`SQIsign/submission/SQIsign/Reference_Implementation/CMakeLists.txt#L17`)),
+  `CMakeLists.txt:17-22`),
   `proj_to_bytes`
-  (`encode_public.c:64` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/encode_public.c#L64`))
+  (`encode_public.c:64`)
   aborts the process on `assert(!fp2_is_zero(z))` instead of returning `-1`.
 - In `-DNDEBUG` builds (`Release` and `RelWithDebInfo`), `fp2_inv` inverts zero
   to zero and `sqisign_keypair` overwrites the caller's `pk` and `sk` buffers

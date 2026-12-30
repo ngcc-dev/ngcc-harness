@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: Specification text (`QR-UOV-spec.pdf` §2 p. 10, §4.4 pp. 20–21, §4.8 p. 28, Algorithm 2 line 14, Algorithm 3 line 13, Algorithm 9 line 1, and Appendix B pp. 68–69 / Table 16 p. 68) across all 15 parameter sets and both `PRG_pk` options; the three submitted C trees (`ref`, `opt`, `avx2`) and official KATs agree with one another
+Affected: Specification pseudocode, encoding rules, and parameter tables across all 15 parameter sets (AES and SHAKE variants)
 Discovery: Moderate
-Exploitation: Literal-specification interoperability failure in both directions (keygen/sign output and verify input: `0/30` SHAKE matches and `0%` bidirectional verification acceptance), plus encoding-canonicality rules omitted or stated as optional in the text while required for byte-level SUF-CMA; no forgery or key recovery against the submitted code, whose verifier enforces every missing rule
+Exploitation: Bidirectional literal-specification interoperability failure and permissive-text byte malleability; submitted C verifiers enforce strict canonicality, with no forgery or key recovery
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd), with AI assistance; independent verification by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-19
@@ -24,8 +24,8 @@ canonicality underdetermined, and omit algebraic parameters for Appendix B:
    `seed_pk || BytesToBits(M)`, and `BytesToBits(mu) || rho`). Because
    FIPS 202 Appendix B.1 maps bytes to bits **LSB-first**, a literal reading
    absorbs bit-reversed bytes, whereas the submitted code absorbs plain bytes
-   (`qrop.c:66-105,133-156` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/qrop.c#L66`),
-   `prg.c:15-31` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/prg.c#L15`)).
+   (`qrop.c:66-105,133-156`,
+   `prg.c:15-31`).
    (Unlike FIPS 203/204, which define `IntegerToBits`/`BytesToBits`
    little-endian to match FIPS 202, QR-UOV defines them big-endian; the AES-CTR
    option's `IntegerToBits(i - 1, 64) || IntegerToBits(j - 1, 64)` is
@@ -36,11 +36,11 @@ canonicality underdetermined, and omit algebraic parameters for Appendix B:
    (the symbol does not appear anywhere in the 80-page PDF) or an
    element-to-bit order; the only bit/byte conversions defined in §2 are
    big-endian. All three submitted trees pack **LSB-first** (element `i`
-   occupies bits `k*i, k*i + k)` of a little-endian bitstream in
-   [`ref/fastop.h:56-87` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/fastop.h#L56`),
+   occupies bits `[k*i, k*i + k)` of a little-endian bitstream in
+   `ref/fastop.h:56-87`,
    with matching unrolled/BMI2 implementations in `opt/fastop.h` and
    `avx2/fastop.h`), and the 8-equation `P_3` chunks
-   (`ref/qruov.c:65,71,102` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/qruov.c#L65`))
+   (`ref/qruov.c:65,71,102`)
    are byte-aligned with padding only in the final chunk across all 15 sets.
    Because the upstream Intermediate Values print `P_3` and `s` unpacked and
    the main submission archive ships `PQCgenKAT_sign.c` without packed `.rsp`
@@ -58,9 +58,9 @@ canonicality underdetermined, and omit algebraic parameters for Appendix B:
    accepts `2^pad * 2^z` distinct byte encodings for a single signature (where
    `z` is the number of zero coefficients in `s`, each representable as `q`).
    By contrast, all three submitted C verifiers enforce both rules strictly
-   (`qrop.c:54-59` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/qrop.c#L54`)
+   (`qrop.c:54-59`
    `load_fq_checked` and
-   `qrop.h:36-43` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/qrop.h#L36`)
+   `qrop.h:36-43`
    `check_fq_trailing_bits`).
 4. **Appendix B omits `f` and `W` (pp. 68–69, extending [QR-UOV-6](/nist/reports/QR-UOV-6.html)).**
    Table 16 lists only `(q, v, m, l)` for the nine `q = 31` and `q = 7`
@@ -69,7 +69,7 @@ canonicality underdetermined, and omit algebraic parameters for Appendix B:
    defining polynomial `f` and symmetrizing matrix `W` for Appendix B:
    `(31, 10)`'s `x^10 - 5x^3 - 1` and `(7, 10)`'s `x^10 - 2x - 1` and
    `W = diag(J_1, J_9)` never appear anywhere in `QR-UOV-spec.pdf` and exist
-   only in `qruov_param.h` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/qruov_param.h`)
+   only in `qruov_param.h`
    (and the upstream IV headers).
 
 ## Evidence

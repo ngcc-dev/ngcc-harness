@@ -10,8 +10,8 @@ NGCC findings may supply prior evidence, but their ratings do not transfer
 automatically.
 
 Each numbered report carries a `Credit` attribution and independent
-`Severity`, `Status`, `Layer`, `Discovery`, `Exploitation`, and `Remediation`
-fields. These use the same
+`Severity`, `Status`, `Layer`, `Affected`, `Discovery`, `Exploitation`, and
+`Remediation` fields. These use the same
 classification axes as the NGCC study, but severity is assessed against the
 NIST additional-signature call and the submission's own claims. An earlier
 NGCC rating is evidence, not a rating that automatically transfers here.
@@ -113,6 +113,12 @@ concrete boundary is Informational.
   power, fault, or other execution trace and does not meet the Design rule.
 - **Evaluation:** the issue is confined to KAT, archive, build, provenance, or
   other evaluation material.
+
+`Affected` states succinctly which submitted implementations or backends (or,
+for a `Design` finding, which parameter sets) are affected, together with any
+essential target, compiler, build, backend, or API condition, while excluding
+code snippets, file or line lists, attack summaries, and verification
+matrices.
 
 `Discovery` records the reasoning needed to identify and substantiate the
 mechanism, rather than severity or attack runtime: **Trivial** for direct local

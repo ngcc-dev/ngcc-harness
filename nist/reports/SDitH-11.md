@@ -3,20 +3,20 @@
 Severity: Low
 Status: Proof gap
 Layer: Design
-Affected: Section 4.1 equation (10), Table 3, and Section 5.1 Theorem 5.1 parameter-justification argument for all 12 parameter sets (Categories I, III, and V); direct RSD cryptanalysis remains far above the 143 / 207 / 272 targets
+Affected: Specification Section 4.1, Theorem 5.1, and Section 5.2 SD-to-RSD reduction across all 12 parameter sets
 Discovery: Moderate
-Exploitation: Proof/model gap in the submitted SD-to-RSD reduction argument (omitted theta = 100 and sensitivity to the logarithmic vs constant memory-access cost model); no attack on the RSD instances or signature scheme follows
+Exploitation: Proof/model gap in the submitted SD-to-RSD reduction (unstated theta = 100 and constant-memory ISD shortfall); direct RSD margins remain intact and no attack follows
 Remediation: Moderate
 Credit: Bhabani Sankar Das (@007bsd); independent eq. (10), self-contained ISD memory-model, and direct-RSD verification by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
 
 ## Proof scope
 
-The SDitH v3.0 specification justifies its Table 3 RSD parameters solely through
+The SDitH v3.0 specification justifies its Table 3 RSD parameters (shared across all 12 parameter sets) solely through
 a reduction from standard binary Syndrome Decoding (SD) to Regular Syndrome
 Decoding (RSD), rather than through direct RSD cryptanalysis
 ([ngcc-harness#259](https://github.com/ngcc-dev/ngcc-harness/issues/259)).
-Specifically, §4.1 (printed p.38 / PDF p.40) defines for `theta in 1, inf)`:
+Specifically, §4.1 (printed p.38 / PDF p.40) defines for `theta in [1, inf)`:
 
 - `k_rsd^max := floor(n - w * log2(n / w) - log2(theta))`,
 - `k_sd := floor(n - log2(C(n, w)))`,
@@ -45,7 +45,7 @@ Two proof/model gaps arise in this argument:
 1. **Omitted `theta` parameter in the specification.** Neither §4.1 nor §5.1
    states the numerical value of `theta`. Inspecting
    `compute_rsd_codim`
-   ([`sdith_signature.c:15-23` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L15`),
+   (`sdith_signature.c:15-23`,
    byte-identical across all 24 `Reference_Implementation` and
    `Optimized_Implementation` directories) shows that the code hardcodes
    `LOG2_INV_TARGET_DENSITY = 6.64385618977` (`log2(100)`, `"target density is

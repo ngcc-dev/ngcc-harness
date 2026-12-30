@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: UOV-spec.pdf (§3.2.2 p. 14, Changelog p. 2, §5.1.1 Algorithm 1 p. 30, §5.1.3 p. 31, §5.5 p. 37) across all 12 parameter sets (Ip, Is, III, and V in classic, pkc, and pkc+skc formats) and all 60 submitted C directories (all 60 C directories are internally consistent and unaffected by Algorithm 1's broken loop)
+Affected: Specification pseudocode and key-expansion prose across all four parameter sets and three key formats
 Discovery: Moderate
-Exploitation: Literal-specification interoperability failures: three spec-compatible `Expand_sk`/`Expand_P` choices (`O || seed_pk`, 16-byte-aligned `P2` on `uov-Ip` where `|P1| = 124,875 == 11 mod 16`, and RFC 3686 counter starting at `1`) self-verify cleanly (`5/5`) yet yield `0/3` KAT count-0 hash matches and `0/5` interoperability against unmodified `Reference_Implementation` (separately, opt-in `-D_4ROUND_AES_` — commented out in all 60 `params.h` files — omits final-round `MixColumns` following FIPS 197, matching `4/4` blocks without vs. `0/4` blocks with round-4 `MixColumns`); implementing §5.1.1 Algorithm 1 literally (Figure 2 line 10 is unaffected) solves `0/45` invertible `uov-Is` and `0/49` invertible `uov-Ip` systems and produces `0/20` valid signatures against unmodified `Reference_Implementation/{Ip,Is}` verifiers (vs. `45/45`, `49/49`, and `20/20` repaired); no forgery or key recovery against the internally consistent submitted C implementations
+Exploitation: Literal-specification interoperability failure: ambiguous Expand_sk/Expand_P choices break C/KAT compatibility and literal Algorithm 1 emits 0% valid signatures; no forgery or key recovery
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
@@ -26,23 +26,20 @@ zeroes its own row multiplier at `k = i` before eliminating columns
 
 ### 1. `Expand_P` and `Expand_sk` underspecification and Changelog p. 2 prose drift
 
-All 60 submitted C directories (`Reference_Implementation` and
-`Optimized_Implementation/{amd64,avx2,gfni,neon}` across `Ip`, `Is`, `III`, and
-`V` in `classic`, `pkc`, and `pkc_skc`) ship byte-identical
-`ov_keypair.c` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov_keypair.c#L30-L55`)
-(`SHA-256` `3dc87864782255a148d60251ea4776c339f66d33772060da40faf8cbb6a4fb46`),
-`utils_prng.c` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/utils_prng.c#L204-L315`)
-(`SHA-256` `05cbee9e7c6393a56bd5a0fe2109223d2e14844fabe746c4986cc9e9478f6e01`),
+[UOV-spec.pdf](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/UOV_Specification_R3.pdf) omits key normative byte-stream choices required
+for wire interoperability and KAT reproduction, whereas the submitted C trees
+share a single fixed convention across byte-identical
+`ov_keypair.c`,
+`utils_prng.c`,
 and
-`aes128_4r_ffs.c` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/aes128_4r_ffs.c#L708-L726`)
-(`SHA-256` `e44abb0dee66afb9c2510f4951d6c2fd08b41d40f774365df7b3b2c46f7c6a8a`),
-together with byte-identical
-`x86aesni.c` (`UOV/submission/UOV-R3/Optimized_Implementation/avx2/Ip/x86aesni.c#L222-L245`)
-across all 24 `avx2`/`gfni` directories and byte-identical
-`aes_neonaes.c` (`UOV/submission/UOV-R3/Optimized_Implementation/neon/Ip/aes_neonaes.c#L91-L130`)
-across all 12 `neon` directories. Key normative byte-stream choices required
-for wire interoperability and KAT reproduction are omitted in
-[UOV-spec.pdf](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/UOV_Specification_R3.pdf):
+`aes128_4r_ffs.c`
+in all 60 C directories (`Reference_Implementation` and
+`Optimized_Implementation/{amd64,avx2,gfni,neon}` across `Ip`, `Is`, `III`, and
+`V` in `classic`, `pkc`, and `pkc_skc`), plus byte-identical
+`x86aesni.c`
+in all 24 `avx2`/`gfni` directories and byte-identical
+`aes_neonaes.c`
+in all 12 `neon` directories:
 
 - **`Expand_P` AES-128-CTR counter-block layout, endianness, and initial value
   (§3.2.2, p. 14).** Section 3.2.2 specifies `Expand_P` only as *"instantiated
@@ -118,9 +115,8 @@ issue as the matrix is discarded if it is not invertible"* (see also
 `m` rows without early return.
 
 All 60 submitted C directories are unaffected:
-`blas_matrix_ref.c` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/blas_matrix_ref.c#L88-L112`)
-(`SHA-256` `9c7dda6195a6b290396a9897e52821f893502e0b269e2610016ecfb560bfbcf1`;
-lines `88–112` for `GF(16)` and `208–234` for `GF(256)`), `blas_matrix_avx2.c`,
+`blas_matrix_ref.c`
+(lines `88–112` for `GF(16)` and `208–234` for `GF(256)`), `blas_matrix_avx2.c`,
 `blas_matrix_avx2_gfni.c`, and `blas_matrix_neon.c` all evaluate or pre-extract
 the multiplier (`gf16v_get_ele(aj, idx)`, `aj[idx]`, or `pivots[j]`) by value
 before mutating row `j`, and accumulate `r8 &= gf*_is_nonzero(pivot)` through
@@ -128,9 +124,8 @@ all `m` rows with no early return.
 
 ## Evidence
 
-`UOV/reproduce_uov_13.py` pins `UOV-spec.pdf` (`SHA-256`
-`ce9044adf1b4e407467968438fa66794882bcaa6411d3509bed72ff54380181a`) and its
-`pdftotext` anchors on physical pages 2, 14, 19–20, 30, 31, and 37; pins
+`UOV/reproduce_uov_13.py` pins `UOV-spec.pdf` and its `pdftotext` anchors on
+physical pages 2, 14, 19–20, 30, 31, and 37; pins
 `ov_keypair.c`, `utils_prng.c`, `blas_matrix_ref.c`, and `aes128_4r_ffs.c`
 across all 60 directories plus `x86aesni.c`, `aes_neonaes.c`, and SIMD GE
 sources; compiles unmodified `Reference_Implementation/{Ip,Is,Ip_pkc,Is_pkc}`

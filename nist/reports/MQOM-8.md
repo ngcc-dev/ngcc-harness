@@ -3,27 +3,27 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: Pre-signature API (sign_pre.c and sign_pre.h, byte-identical across all 36 Reference_Implementation and Optimized_Implementation directories) for all 18 parameter sets: all 18 sets return 0 with an identical key-wide salt on consumed or all-zero buffers, and the 9 correlated-tree (-ct) sets expose the lambda-bit DeriveDelta(x) (128/192/256 bits across Categories 1, 3, and 5) from two independent-message consumed calls with probability 1 - 2^-tau (runtime witnesses run on Category 1 sets mqom3_cat1_gf16_fast_ct, mqom3_cat1_gf2_shorter_ct, and mqom3_cat1_gf16_fast_ot)
+Affected: Reference and Optimized C pre-signature finalization API across all 18 parameter sets (secret delta exposure on nine CT sets)
 Discovery: Moderate
-Exploitation: Caller-misuse API witness contradicting sign_pre.h's documented one-use wipe guard (no RNG failure needed): re-calling crypto_sign_finalize on a consumed (zeroed) or never-prepared zero pre-signature returns 0 with a non-verifying signature under one permanent key-wide commitment, and XORing top tree nodes from two independent-message consumed pre-signatures recovers the exact lambda-bit DeriveDelta(x) (128/192/256 bits across Categories 1, 3, and 5; live witness covers Category 1) on correlated-tree sets with probability 1 - 2^-tau
+Exploitation: Caller-misuse API witness: finalizing two consumed or zeroed pre-signatures emits invalid signatures that leak lambda-bit DeriveDelta(x) on CT sets; single-use callers unaffected
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd); independent verification, live Category 1 128-bit DeriveDelta(x) recovery across consumed presignatures, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
 
 ## Defect
 
-In MQOM v3's pre-signature API (`sign_pre.h` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.h`),
-`sign_pre.c` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.c`),
+In MQOM v3's pre-signature API (`sign_pre.h`,
+`sign_pre.c`,
 byte-identical across all 36 `Reference_Implementation` and
 `Optimized_Implementation` directories; reported in
 [ngcc-harness#251](https://github.com/ngcc-dev/ngcc-harness/issues/251) and
 [mqom-v3#6](https://github.com/mqom/mqom-v3/issues/6)),
 `crypto_sign_finalize()` wipes `presig` to all zeros after use
-(`sign_pre.c:409,422` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.c#L409-L422`)).
+(`sign_pre.c:409,422`).
 The API documentation at
-`sign_pre.h:128-137` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.h#L128-L137`)
+`sign_pre.h:128-137`
 and the inline comment at
-`sign_pre.c:421` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.c#L421`)
+`sign_pre.c:421`
 (`/* NOTE: cleanse the presig to enforce one-use only */`) describe this wipe as
 defense-in-depth against accidentally re-finalizing a consumed buffer so that a
 second call `"processes zeroed-out data instead of silently reopening the
@@ -32,20 +32,20 @@ commitment"`.
 However, neither `crypto_sign_finalize()` nor `Sign_Finalize()` rejects an
 all-zero pre-signature buffer:
 
-1. `Sign_Finalize()` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.c#L260-L274`)
+1. `Sign_Finalize()` (`sign_pre.c:260-274`)
    demasks the zero payload with `mask = XOF(sk || 0^256)`, deterministically
    producing one permanent, key-wide `(presig_id, salt, alpha1, mseed, ckey)`
    for every consumed buffer (and every never-prepared zero buffer, including
    buffers zeroed on a failed `Sign_Prepare` at
-   `sign_pre.c:241-243` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.c#L241-L243`)).
+   `sign_pre.c:241-243`).
 2. For all nine correlated-tree (`-ct`) parameter sets, `parse_ckey()`
-   (`sign_pre.c:75-82` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.c#L75-L82`))
+   (`sign_pre.c:75-82`)
    recomputes the genuine secret offset `delta = DeriveDelta(x)` (the first
    `lambda` bits of the witness `x`,
-   `blc_ct_common.h:17-25` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/blc/blc_ct_common.h#L17-L25`))
+   `blc_ct_common.h:17-25`)
    directly from `sk`.
 3. `SmallGGMTree_ExpandPath()`
-   (`ggm_tree_small.c:60,222,240` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/ggm_tree/ggm_tree_small.c#L206-L245`))
+   (`ggm_tree_small.c:60,222,240`)
    expands the correlated tree for that fixed `(salt, mseed)` and genuine
    `delta`, whose two level-0 children satisfy `node[3] = node[2] XOR delta`,
    and places the level-0 sibling of `i*[e]` in `path[log2(N) - 1]`.
@@ -66,7 +66,7 @@ i.e., `128 / 192 / 256` bits across Categories 1 / 3 / 5). For
 Category 1 32-bit Boolean residual in `0.1s` on one CPU core, `2^37`
 operations; `2^60` on Category 1 GF(16)). For the nine one-tree (`-ot`)
 parameter sets, `parse_ckey()`
-(`sign_pre.c:85-90` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.c#L85-L90`))
+(`sign_pre.c:85-90`)
 does not read `sk`, so no key material is exposed, though
 `crypto_sign_finalize()` still returns `0` with a fixed key-wide salt and an
 invalid signature.

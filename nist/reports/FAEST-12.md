@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: Specification Figure 8.2 (p. 65, `FAEST.Sign(msg, sk, pk)`) and all twelve Reference_Implementation parameter sets (`faest_<set>_unpacked_sign` and `faest_<set>_unpacked_sign_with_randomness`, whose `owf_output` field is explicitly `faest_declassify`-ed public data; live witnesses executed on `faest_128f` and `faest_em_128f`); the NIST `crypto_sign` entry points recompute `owf_output` via `faest_<set>_unpack_private_key` and are unaffected, and `Additional_Implementations/{avx2,aarch64}` expose no unpacked-key API (upstream faest-sign/faest-ref#40 fixed unpacked-struct validation upstream, while the pinned Round 3 specification and reference submission remain affected)
+Affected: Specification Figure 8.2 and Reference unpacked-key signing API across all 12 parameter sets
 Discovery: Non-trivial
-Exploitation: Live process-isolated mismatched-`owf_output` (`y`) full key recovery and fresh-message forgery with fresh random `rho` on every call against unmodified Round 3 Reference_Implementation: exact 16-byte `k` recovered and forged (`verify == 0`, `crypto_sign_open == 0`) in 32 fresh-`rho` calls on `faest_128f` (`2,189` offline `H_2^3` hashes, `<= 127` per call) and in 5 fresh-`rho` calls on `faest_em_128f` (`7,100,146` offline `H_2^3` hashes and `16,777,216` AES-128-ECB candidate keys, `1.54 s`); plus caller-constructed inconsistent-struct witnesses on `faest_128f` (zeroed/swapped `owf_key` valid signatures bound to mismatched `H_3` key, corrupted `witness` and cleared-struct `rc = 0` non-verifying signatures); repaired consistency-check controls reject mutated `owf_output` and all inconsistent structs (`-1`)
+Exploitation: End-to-end fresh-rho key recovery and forgery via mismatched owf_output on Reference unpacked-key signing (32 faest_128f or 5 faest_em_128f queries); packed crypto_sign unaffected
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd), with AI assistance (upstream faest-sign/faest-ref#40); Figure 8.2 analysis and mismatched-y fresh-rho key-recovery attack by Anthropic crypto-notes (000006-faest); independent verification and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-22
@@ -31,26 +31,26 @@ vanish:
    sets):** Every parameter-set header exposes `faest_<set>_unpacked_private_key_t`
    with four public fields — `owf_input`, `owf_key`, `owf_output`, and
    `witness`
-   (`faest_128f.h:35-40` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_128f.h#L35`),
-   `faest_em_128f.h:35-40` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_em_128f/faest_em_128f.h#L35`))
+   (`faest_128f.h:35-40`,
+   `faest_em_128f.h:35-40`)
    — where `owf_output` (`y`) is explicitly marked public via
    `faest_declassify(unpacked_sk->owf_output, sizeof(unpacked_sk->owf_output))`
-   (`faest_128f.c:65` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_128f.c#L65`),
-   `faest_em_128f.c:65` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_em_128f/faest_em_128f.c#L65`)).
+   (`faest_128f.c:65`,
+   `faest_em_128f.c:65`).
    `faest_<set>_unpacked_sign` and `faest_<set>_unpacked_sign_with_randomness`
-   (`faest_128f.c:116-138` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_128f.c#L116`))
+   (`faest_128f.c:116-138`)
    check only pointer/length bounds, forward all four fields directly to
    `void faest_sign(...)`
-   (`faest_impl.c:358-494` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_impl.c#L358`)),
+   (`faest_impl.c:358-494`),
    and unconditionally return `0`.
 3. **Why mismatched `y` leaks the signing key even with fresh random `rho`
    ([Anthropic crypto-notes, `000006-faest`](https://github.com/anthropics/crypto-notes)):**
    In the last two-round encryption chunk of `aes_SSS_enc_constraints_prover`
-   (`faest_aes_128.c:1070-1091` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_aes_128.c#L1070`)),
+   (`faest_aes_128.c:1070-1091`),
    the prover builds the 8-coefficient degree-7 constraint vector `tmp[0..7]`
    against `owf_out` and calls `zk_hash_SSS_7_update(hasher, tmp)`. Inside
    `zk_hash_128_7_update`
-   (`universal_hashing.c:218-226` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/universal_hashing.c#L218`)),
+   (`universal_hashing.c:218-226`),
    only indices `deg_idx = 0..6` are hashed; the degree-7 constant residual
    `tmp[7]` is silently dropped on the assumption that `y = E_k(x)` makes it
    identically zero. When byte `i` of `y` (`owf_output`) is perturbed by
@@ -87,9 +87,9 @@ vanish:
 4. **Inconsistent `owf_key`, corrupted `witness`, and cleared structs
    ([`faest-sign/faest-ref#40`](https://github.com/faest-sign/faest-ref/issues/40)):**
    Inside `faest_sign`, `owf_key` is consumed solely by `hash_r_iv`
-   (`faest_impl.c:172-188` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_impl.c#L172`)),
+   (`faest_impl.c:172-188`),
    which derives `(root_key, iv_pre) = H_3(owf_key || mu || rho)`
-   (`random_oracle.c:107-115` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/random_oracle.c#L107`)).
+   (`random_oracle.c:107-115`).
    Zeroing or swapping `owf_key` while leaving `witness`, `owf_input`, and
    `owf_output` intact returns `0` with a **valid** signature whose `(r, iv_pre)`
    is bound to the mismatched `owf_key` (publicly computable from `(pk, msg)`

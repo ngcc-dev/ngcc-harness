@@ -3,7 +3,7 @@
 Severity: Informational
 Status: Confirmed
 Layer: Design
-Affected: Withdrawn SNOVA portion of the 2026/298 analysis; no current-version vulnerability asserted
+Affected: Round 2 l = 2 parameter sets (withdrawn complexity claim; no Round 3 vulnerability asserted)
 Discovery: Non-trivial
 Exploitation: None; the authors withdrew the SNOVA complexity evaluation
 Remediation: None

@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: Non-default `-DSYMMETRIC` builds (with Round 3 default `FIXED_ABQ=1`) of `Additional_Implementations/generic/{snova.h,snova_ref.c,snova_opt_q_r.c,snova_opt_q_s.c}` (`snova_opt_q_{r,s}.c:400-402`) across all six odd-`q` Table 6 alternatives where §1.6 permits symmetric mode, and of `Reference_Implementation/*/snova_ref.c:483-485` and `snova.h:153` (all 18 `q = 16` directories, byte-identical; `-DSYMMETRIC` is unsupported for even `q` under §1.6 but still compiles and overflows); default asymmetric builds (all recommended Table 5 and Table 6 parameter sets), `Optimized_Implementation/` (`q=16` only), and `Additional_Implementations/{AVX2,GFNI}` are unaffected
+Affected: Generic and Reference implementations in non-default symmetric fixed-ABQ builds across 21 of 22 Table 5/6 parameter sets (all except q16-V-l2)
 Discovery: Trivial
-Exploitation: Deterministic AddressSanitizer `stack-buffer-overflow` (out-of-bounds read past `pk_gf[NUM_GEN_PUB_GF]`) in `expand_public` during key generation, secret-key expansion, and verification whenever compiled with non-default `-DSYMMETRIC` and default `FIXED_ABQ=1` (`4/4` on odd-`q` Alt-A and Alt-B in both `REF` and `OPT`, plus `Reference_Implementation/SNOVA_I_K`, where `q = 16` `-DSYMMETRIC` is unsupported under §1.6 yet compiles and overflows); unreachable in any default or recommended asymmetric build
+Exploitation: Deterministic ASan stack-buffer over-read in expand_public under non-default -DSYMMETRIC with FIXED_ABQ=1 (no stack disclosure into outputs); unreachable in all default asymmetric builds
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
@@ -18,12 +18,12 @@ are not recommended pending additional cryptanalysis; §1.9.1–§1.9.2 (pp.
 28–30) specify asymmetric public matrices for all Table 5 and Table 6 sets,
 `-DSYMMETRIC` is not enabled by any shipped Makefile target, and `FIXED_ABQ`
 defaults to `1`
-(`snova.h:38` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova.h#L38`)).
+(`snova.h:38`).
 Accordingly, `-DSYMMETRIC` on `Reference_Implementation` (`q = 16` only) is an
 unsupported build flag under §1.6, although it still compiles without error and
 triggers the identical over-read under AddressSanitizer. When `-DSYMMETRIC` is
 supplied alongside default `FIXED_ABQ=1`,
-`snova.h:151-159` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova.h#L151`)
+`snova.h:151-159`
 rightly omits the ABQ segment from `NUM_GEN_PUB_GF`:
 
 ```c
@@ -42,12 +42,12 @@ advances `curval` through the symmetric `P11` and `P12` entries, and then
 **unconditionally** copies the full ABQ region past the end of `pk_gf` without
 a `#if !FIXED_ABQ` guard in three byte-pinned source locations:
 
-- `Reference_Implementation/*/snova_ref.c:483-485` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L483`)
+- `Reference_Implementation/*/snova_ref.c:483-485`
   (byte-identical across all 18 `Reference_Implementation` directories and
   `Additional_Implementations/generic/snova_ref.c`),
-- `Additional_Implementations/generic/snova_opt_q_r.c:400-402` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_opt_q_r.c#L400`)
+- `Additional_Implementations/generic/snova_opt_q_r.c:400-402`
   (odd-`q` `r != l` optimized path, e.g., Alternatives A, C, D, E, F), and
-- `Additional_Implementations/generic/snova_opt_q_s.c:400-402` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_opt_q_s.c#L400`)
+- `Additional_Implementations/generic/snova_opt_q_s.c:400-402`
   (odd-`q` `r == l` optimized path, e.g., Alternative B):
 
 ```c
@@ -57,9 +57,9 @@ for (int idx = 0; idx < SNOVA_o * SNOVA_alpha * (SNOVA_r2 + SNOVA_lr + 2 * SNOVA
 ```
 
 By direct contrast, the symmetric branch of `pk_expand` in
-`snova_opt_q_r.c:1266-1271` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_opt_q_r.c#L1266`)
+`snova_opt_q_r.c:1266-1271`
 and
-`snova_opt_q_s.c:1377-1382` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_opt_q_s.c#L1377`)
+`snova_opt_q_s.c:1377-1382`
 already wraps the identical copy loop in `#if !FIXED_ABQ ... #endif`, showing
 that the omission in `expand_public` is a straightforward oversight.
 

@@ -3,7 +3,7 @@
 **Severity:** Medium
 **Status:** Confirmed
 **Layer:** Side-channel
-**Affected:** On-Ramp Round 3 portable `RIJNDAEL_TABLE` backend; all 18 parameter sets on non-constant-time table hardware (microbenchmark measured on `mqom3_cat1_gf16_fast_ct`)
+**Affected:** Reference and Optimized C non-default portable Rijndael table backend on non-constant-time table targets, all 18 parameter sets
 **Discovery:** Trivial
 **Exploitation:** Measured sub-cycle primitive microbenchmark timing shift in RIJNDAEL_TABLE enc_encrypt_x2_x2 vs RIJNDAEL_BITSLICE (significant after 5% outlier crop); end-to-end signing unmeasured and no key recovery
 **Remediation:** Local
@@ -24,13 +24,13 @@ fine-grained local cache or memory-access trace during signing (key generation
 runs Rijndael only on public seeds). The report does not claim a remote timing attack.
 
 In the representative category-1 source,
-`seed_commit_impl.h` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/blc/seed_commit_impl.h#L101`)
+`seed_commit_impl.h`
 passes the secret tree seed as both plaintexts to `sc_encrypt_x2_x2` at line
-105. `rijndael_table.c` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/rijndael/rijndael_table.c#L471`)
+105. `rijndael_table.c`
 indexes `Te0` through `Te3` with cipher-state bytes at lines 475–493 and the
 S-box with state bytes at lines 498–519. Those addresses therefore depend on
 the secret seed even though MQOM's cipher keys are public tweaked salts. The
-same files are byte-identical across all 18 submitted reference directories.
+same files are byte-identical across all 18 submitted reference directories (and all 18 optimized directories).
 
 The specification explicitly characterizes the table implementation as
 constant time only on platforms with constant-time table lookup, giving a

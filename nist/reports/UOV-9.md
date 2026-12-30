@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: All 60 directories across Reference_Implementation and Optimized_Implementation in their default _UTILS_OPENSSL_ configuration (config.h, utils_hash.c, utils_randombytes.c, ov.c, and ov_keypair.c)
+Affected: Reference and Optimized implementations (amd64, avx2, gfni, and neon) in default OpenSSL builds across all 12 parameter-set variants
 Discovery: Trivial
-Exploitation: Environment-fault witness: EVP_MD_CTX_new returning NULL terminates key generation, signing, or verification with SIGSEGV, while an ignored EVP_DigestInit_ex, EVP_MD_CTX_copy, or RAND_bytes failure makes key generation or signing return 0 using uninitialized stack or caller buffers
+Exploitation: Environment-fault witness: injected OpenSSL XOF/RNG failures crash keygen, sign, or verify with SIGSEGV, or make keygen and sign return 0 using uninitialized stack buffers
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-11
@@ -14,8 +14,9 @@ Date: 2026-12-11
 
 Unlike optional OpenSSL integrations such as `-DUSE_OPENSSL` in SNOVA, UOV
 enables `#define _UTILS_OPENSSL_` **by default** in all 60 implementation
-directories
-(`config.h:50-56` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/config.h#L50-L56`),
+directories (`Reference_Implementation` and
+`Optimized_Implementation/{amd64,avx2,gfni,neon}`,
+`config.h:50-56`,
 or lines 51–57 in the 12 `gfni` directories). In that default configuration,
 neither the SHAKE256 XOF callers nor the `RAND_bytes` wrapper propagate or act
 on OpenSSL failure statuses (`utils_hash.c`, `utils_randombytes.c`, `ov.c`, and
@@ -23,12 +24,12 @@ on OpenSSL failure statuses (`utils_hash.c`, `utils_randombytes.c`, `ov.c`, and
 
 1. **Unchecked `hash_*` return values lead to `NULL` dereference (`SIGSEGV`) or
    silent use of unwritten stack buffers.**
-   In `utils_hash.c:15-48` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/utils_hash.c#L15-L48`),
+   In `utils_hash.c:15-48`,
    `hash_init`, `hash_update`, `hash_ctx_copy`, and `hash_final_digest` return
    `0` on success and `-1` on failure. Every caller in
-   `ov_keypair.c:40-42,123-125,180-182` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov_keypair.c#L40-L42`)
+   `ov_keypair.c:40-42,123-125,180-182`
    and
-   `ov.c:115-130,170,203-206` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov.c#L115-L130`)
+   `ov.c:115-130,170,203-206`
    discards those return values:
    - When `EVP_MD_CTX_new()` returns `NULL` in `hash_init` or `hash_ctx_copy`,
      `ctx->x` is left `NULL` and the next `hash_update` or `hash_final_digest`
@@ -48,17 +49,17 @@ on OpenSSL failure statuses (`utils_hash.c`, `utils_randombytes.c`, `ov.c`, and
      rejects), and `crypto_sign` returns `0` with a non-verifying signature
      computed from unwritten stack `y` and `vinegar`.
    - When `EVP_MD_CTX_copy` returns `0` in `ov_sign_core`
-     (`ov.c:118,128` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov.c#L118`)),
+     (`ov.c:118,128`),
      `vinegar` is left unwritten on the stack while `ov_sign_core` solves the
      linear system and returns `0` using uninitialized stack vinegar bytes.
 
 2. **Discarded `RAND_bytes` failure status.**
-   In `utils_randombytes.c:29-31` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/utils_randombytes.c#L29-L31`),
+   In `utils_randombytes.c:29-31`,
    `randombytes` calls `RAND_bytes(x, xlen);` and discards its `int` return
    value (`<= 0` on error). When `RAND_bytes` fails, `crypto_sign_keypair`
-   (`sign.c:28-29` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/sign.c#L28-L29`))
+   (`sign.c:28-29`)
    returns `0` with keys derived from uninitialized stack `sk_seed[32]`, and
-   `crypto_sign` (`ov.c:100-101` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov.c#L100-L101`))
+   `crypto_sign` (`ov.c:100-101`)
    returns `0` using uninitialized stack `salt[16]`.
 
 ## Evidence

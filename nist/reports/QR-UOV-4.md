@@ -3,7 +3,7 @@
 Severity: Low
 Status: Lead
 Layer: Design
-Affected: On-Ramp Round 3 1q127L10 and 5q127L10 (and 3q127L3 with target-quotient preprocessing), with either public-expansion backend, under the submission's omega=2.37 free-memory PXL convention
+Affected: 1q127L10 and 5q127L10 (and 3q127L3 with target-quotient preprocessing) under the omega = 2.37 free-memory PXL model
 Discovery: Hard
 Exploitation: Conditional public-key direct-forgery cost/model path; structured toy forgeries (direct and target-quotient with canonical sign selection) but no PXL or full-scale attack execution
 Remediation: Moderate
@@ -75,7 +75,9 @@ preprocessing widens those margins to **`-1.92` bits (`141.08`)** and
 Category-3 target at **`205.86` bits (`-1.14`)**. All other 12 submitted sets
 remain above target (`1q127L3` at `+1.67`, `5q127L3` at `+1.99` with `b: 1 → 2`,
 and `5q31L10` at `+1.30` are closest). Centrifugation and `MQ(b, b)` subproblem
-costs stay `< 49` bits and add `< 0.001` bit to every affected total.
+costs stay `< 49` bits and add `< 0.001` bit to every affected total. Because
+the reduction operates on the expanded public quadratic map, both AES and SHAKE
+public-expansion variants have identical cost estimates.
 
 Those figures price one residual solve (plus the exact `(q - 1)/(2q)` quadratic-residue
 rescaling factor on the quotient rows). If each conditioned square residual also

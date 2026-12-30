@@ -3,7 +3,7 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: All six odd-characteristic Table 6 alternative parameter sets (Alternatives A through F, q in {11, 13, 19}, specification Algorithms 17, 20, and 21 and Additional_Implementations/generic); the nine recommended q = 16 parameter sets are unaffected
+Affected: Six odd-characteristic Table 6 alternative parameter sets A–F (recommended q = 16 sets unaffected)
 Discovery: Trivial
 Exploitation: From any valid signature (X, salt) with X != 0 on an odd-q alternative set, anyone can compute (-X mod q, salt), a byte-distinct, canonically packed valid signature on the same message; no fresh-message forgery
 Remediation: Local

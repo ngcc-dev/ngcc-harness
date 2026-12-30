@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: `SNOVA-spec.pdf` §1.8 (Algorithms 1, 2, 3, 5, 11, 12, 14, 15, 19, 20, and 21, physical pages 15–28): Groups 1–4, 6, and 7 affect the nine recommended Table 5 parameter sets and/or Table 6 alternatives, whereas Group 5 (Algorithms 11 and 19 symmetric branch) applies only to the optional odd-characteristic symmetric mode (§1.6, p. 13; all Table 5 and Table 6 sets are asymmetric); the submitted C trees are internally consistent across all nine recommended Table 5 sets and non-`l=2` alternatives (see `SNOVA-7` for `l=2` cross-tree divergence)
+Affected: Specification Section 1.8 pseudocode across all nine recommended parameter sets, Table 6 alternatives, and optional odd-q symmetric mode
 Discovery: Moderate
-Exploitation: Literal-specification interoperability, KAT-reproducibility, and canonicality failures across all seven §1.8 defect groups — including `+1`-byte `pk`/`sig` length inflation on `9/9` recommended Table 5 sets (Alg 1), `6/6` odd-`q` PK and `5/6` signature out-of-bounds loop iterations plus missed partial-block checks (Alg 2), `1000` vs. `680` packed entries with `180` omitted upper-triangular entries in optional odd-`q` symmetric mode (Algs 11/19, e.g., `q=19, o=4, l=4, m1=5`), and live `0/5` verification against unmodified C `crypto_sign_open` when following Alg 12's "skip line 4" prose on `SNOVA_I_S` and `SNOVA_I_K` or squeezing full `N_b`-byte blocks (`56` vs. `52` B) on `Alt-A`; no forgery or key recovery against the submitted C implementations
+Exploitation: Literal-specification interoperability, KAT, and canonicality failures across seven §1.8 pseudocode defect groups; no forgery or key recovery against the submitted C implementations
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
@@ -43,7 +43,7 @@ and `q16-III-l5` = `(27, 4, 16, 5, 5, 4, 100)` (all matching
    - Even if `ceil` is corrected to `floor`, Algorithm 1 unconditionally appends
      all `N_b` bytes per block with no truncation to
      `BYTES_GF(n) = floor((N_b * n + N_q - 1) / N_q)` (unlike C's `compress_gf`
-     at `snova_ref.c:285-296` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L285`)),
+     at `snova_ref.c:285-296`),
      still inflating both `pk` and `sig` on Table 6 Alternatives **A, B, D, F**
      (`(+5,+3)`, `(+4,+6)`, `(+2,+1)`, `(+3,+1)` B).
 
@@ -55,7 +55,7 @@ and `q16-III-l5` = `(27, 4, 16, 5, 5, 4, 100)` (all matching
      `b_sig = 239 = 34 * 7 + 1` is the sole exception).
    - Lines 4–8 unconditionally loop `for k <- 1 to N_q do` without a target
      element count `num` (whereas C's `expand_gf` at
-     `snova_ref.c:319-332` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L319`)
+     `snova_ref.c:319-332`
      stops at `out_idx < num` and tests `byte_array[num / 2] & 0xF0` for odd
      `q = 16`). Consequently, line 8's `s_b != 0` check misses all `15/15`
      non-zero high-nibble padding values on `q16-III-l5` (`775` signature
@@ -87,7 +87,7 @@ and `q16-III-l5` = `(27, 4, 16, 5, 5, 4, 100)` (all matching
    Algorithm 19 lines 26–30 write `for nj <- 0 to o - 1 do; for j1 <- i1 to l - 1 do`
    instead of C's `for nj = ni + 1; nj < SNOVA_o; ++nj` and
    `for j1 = 0; j1 < SNOVA_l; j1++`
-   (`snova_ref.c:366-370, 412-419` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L366`)).
+   (`snova_ref.c:366-370, 412-419`).
    This packs `m1 * o * (o + 1) * l * (l + 1) / 2` entries instead of
    `m1 * o * l * (o * l + 1) / 2`, duplicating diagonal blocks, packing
    lower-block entries, and **completely omitting**

@@ -3,7 +3,7 @@
 **Severity:** Low
 **Status:** Proof gap
 **Layer:** Design
-**Affected:** Nine On-Ramp Round 3 correlated-tree (`-ct`) parameter sets; one-tree (`-ot`) sets are excluded
+**Affected:** Nine correlated-tree (CT) parameter sets (Section 5.3.2 PGOW-to-standard-MQ reduction; nine OT sets unaffected)
 **Discovery:** Moderate
 **Exploitation:** proof/model gap in the PGOW-to-standard-MQ justification; no forgery or key recovery
 **Remediation:** Moderate

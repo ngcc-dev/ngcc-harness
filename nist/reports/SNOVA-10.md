@@ -3,7 +3,7 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: Optimized tree, all 18 parameter sets by shared source, when built with -DUSE_OPENSSL (not the submitted default; SNOVA_I_K run)
+Affected: Optimized implementation in optional OpenSSL builds across all 18 parameter sets (default builds unaffected)
 Discovery: Trivial
 Exploitation: Resource leak of 4 digest contexts per signature and a fail-stop crash under an injected allocation failure; no wrong output or secret exposure
 Remediation: Local
@@ -14,12 +14,12 @@ Date: 2026-11-15
 
 With `-DUSE_OPENSSL`, the optimized tree's SHAKE wrapper allocates an OpenSSL
 digest context with `EVP_MD_CTX_new` and passes it on without a NULL check
-(`symmetric.c:24-32` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_I_K/symmetric.c#L24`)). Only `shake_release`
-(`symmetric.c:50-54` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_I_K/symmetric.c#L50`)) frees a context, and no file in
+(`symmetric.c:24-32`). Only `shake_release`
+(`symmetric.c:50-54`) frees a context, and no file in
 the 18 optimized directories calls it: not `shake256`
-(`symmetric.c:87-95` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_I_K/symmetric.c#L87`)), and not the two signer hashes
-at `snova_opt_16.c:364-374` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_I_K/snova_opt_16.c#L364`) and
-`snova_opt_16.c:780-788` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_I_K/snova_opt_16.c#L780`). The submitted Makefile
+(`symmetric.c:87-95`), and not the two signer hashes
+at `snova_opt_16.c:364-374` and
+`snova_opt_16.c:780-788`. The submitted Makefile
 does not enable this build.
 
 ## Evidence

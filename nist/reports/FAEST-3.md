@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: All twelve parameter sets of the reference tree on the signing PRG path (and the eight AES/EM-128 sets `faest_{128,192,256}{s,f}` and `faest_em_128{s,f}` on the key-generation `owf_*` path; `owf_em_192`/`owf_em_256` use built-in Rijndael) when built with OpenSSL support and run without the AES-NI path; the AVX2 and AArch64 trees are not affected (upstream faest-ref main has already fixed `owf_*` return checking in key generation, while the pinned Round 3 submission remains affected)
+Affected: Reference OpenSSL builds without AES-NI (signing across all 12 sets; keygen across the 8 AES and EM-128 sets)
 Discovery: Moderate
-Exploitation: Environment-fault witness: under an OpenSSL configuration without AES, `crypto_sign` returns 0 with a non-verifying signature (key bytes appeared only because unwritten buffers were zero-filled), and `crypto_sign_keypair` likewise returns 0 with a mismatched `(pk, sk)` that fails `validate_keypair` (rc=2) and cannot sign validly (`pk` holds caller prefill bytes on `faest_128f` and `prefill XOR sk_key` on `faest_em_128f`)
+Exploitation: Environment-fault witness: without OpenSSL AES, crypto_sign and crypto_sign_keypair return 0 with invalid outputs that expose caller-buffer or secret-XORed bytes
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; Bhabani Sankar Das (@007bsd), with AI assistance (addendum: `void owf_*` key-generation path in `owf.c`)
 Date: 2026-12-19
@@ -16,22 +16,22 @@ The reference PRG and generic OWF take their OpenSSL path when the build
 defines `HAVE_OPENSSL` and the AES-NI path is unavailable: a build without
 AES-NI intrinsics, or an x86 CPU without AES-NI at run time. On that path,
 `generic_aes_ecb_new` discards the return value of `EVP_EncryptInit_ex`
-(`aes.c:1027` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/aes.c#L1027`)),
+(`aes.c:1027`),
 and both callers check the cipher calls only with `assert`, which the submitted
-`Makefile:4` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/Makefile#L4`)
+`Makefile:4`
 strips with `-DNDEBUG`:
 
 1. **Signing PRG path (all 12 Reference sets):** `generic_prg`
-   (`aes.c:726-749` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/aes.c#L726`))
+   (`aes.c:726-749`)
    returns `void` and checks `generic_aes_ecb_new` and `generic_aes_ecb_encrypt`
    only with `assert(ret == 0)` (lines `730`, `735`, `743`). When OpenSSL
    cannot provide AES, the PRG output buffers are never written, and signing
    carries on and returns `0`.
 2. **Key-generation OWF path (8 of 12 Reference sets):** `void owf_128`,
    `void owf_192`, and `void owf_256`
-   (`owf.c:155-240` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/owf.c#L155`)),
+   (`owf.c:155-240`),
    along with `void owf_em_128`
-   (`owf.c:243-260` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/owf.c#L243`),
+   (`owf.c:243-260`,
    which calls `owf_128` and then XORs the secret key into `output`), likewise
    return `void` and check `generic_aes_ecb_new`/`generic_aes_ecb_encrypt` only
    with `assert(ret == 0)`. Neither `faest_<set>_keygen` nor
@@ -93,7 +93,8 @@ zeroed EM-128 buffer). The no-AES-NI configuration was emulated on x86 with
 `config.h`; no non-x86 build was run. Two sets were run on the signing path
 (`faest_128f`, `faest_em_256s`) and two on the key-generation path
 (`faest_128f`, `faest_em_128f`); all twelve reference directories share
-byte-identical `aes.c` and `owf.c`.
+byte-identical `aes.c` and `owf.c`, and the AVX2 and AArch64 trees are not
+affected.
 
 Check every OpenSSL return value in `generic_aes_ecb_new` (`aes.c:1027`) and
 `generic_aes_ecb_encrypt`, convert the `assert(ret == 0)` checks in both

@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: EF and sample_solution in all five submitted C trees (Reference_Implementation, Optimized_Implementation, and Additional_Implementations/{AVX2,GFNI,NEON}; byte-identical src/arithmetic.c, src/generic/echelon_form.h, src/AVX2/echelon_form.h, src/AVX2/echelon_form_loop.h, src/neon/echelon_form.h, and src/neon/echelon_form_loop.h): back-substitution column window affects MAYO_2, MAYO_3, and MAYO_5 (MAYO_1 has square ko = m = 80 and is structurally immune to the back-substitution window), while EF's +32 row window affects all four sets MAYO_1, MAYO_2, MAYO_3, and MAYO_5
+Affected: All five C implementations across MAYO-1/2/3/5 (EF row window on all four sets; back-substitution column window on MAYO-2/3/5)
 Discovery: Moderate
-Exploitation: None through the submitted NIST API: direct sample_solution calls on crafted full-rank matrices return 1 with x violating `A * x = y` on MAYO_2/3/5 via the back-substitution column window (row r <= m - 33) and across all four sets including MAYO_1 via EF's +32 row window (col 0 rows 0..32 zero, row 33 = 1; generic/REF returns 1 with `A * x != y` while AVX2 diverges and returns 0), and return 1 on crafted unsolvable rank-(m - 1) systems across all four sets MAYO_1/2/3/5 on generic/REF and AVX2 (with AVX2 vs generic/REF also diverging when y[m - 1] != 0); honest random systems hit the missed windows with negligible probability (~2^-132 back-substitution; <= `(m - 33) * 2^-132` <= 2^-125 EF row window per signing attempt), with no forgery or secret leakage
+Exploitation: Direct sample_solution witness on crafted matrices (false success with A*x != y and AVX2/REF divergence); <= 2^-125 honest-signer rate via the NIST API, with no forgery or leakage
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd), with AI assistance (windowed back-substitution); independent verification and EF +32 row-window divergence by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
@@ -35,7 +35,7 @@ and Algorithm 2 (`SampleSolution(A, y, r)`) specifies output `x` satisfying
 solvable), using an unbounded back-substitution scan in lines 13–16: for `r`
 from `m - 1` down to `0`, *"Let `c` be the index of the first non-zero element
 of `A[r, :]`."* The submitted Sage implementation
-(`mayo.sage` (`MAYO/submission/MAYO/Additional_Implementations/sage/mayo.sage#L500-L585`))
+(`mayo.sage`)
 follows both unbounded specifications (`while next_pivot_row < self.m and
 B[next_pivot_row,pivot_col] == 0:` in `_ef`, `while A[r,c] == 0: c += 1` in its
 spec-faithful `_sample_solution` path, and `A.solve_right` with `assert A*x ==
@@ -47,13 +47,10 @@ ship byte-identical copies of six solver files containing two undocumented
 bounded windows:
 
 1. **Back-substitution column window** in
-   `src/arithmetic.c` (`MAYO/submission/MAYO/Reference_Implementation/src/arithmetic.c#L97-L107`)
-   (`SHA-256` `5823524f2d75d2f7dc29b403547748f2b27d03dc503a9a76d1d1acba716f07b7`),
-   `src/AVX2/echelon_form.h` (`MAYO/submission/MAYO/Reference_Implementation/src/AVX2/echelon_form.h#L449-L459`)
-   (`SHA-256` `256c129adf8d18946c94a3c4fb4234e2ae3376baaaec9c86fa71984bf4d57090`),
+   `src/arithmetic.c`,
+   `src/AVX2/echelon_form.h`,
    and
-   `src/neon/echelon_form.h` (`MAYO/submission/MAYO/Reference_Implementation/src/neon/echelon_form.h#L192-L202`)
-   (`SHA-256` `3bf7a8905b27dcd77fcd1f344f3c41b5b552ae987869c225cfa9a8735cc8930c`):
+   `src/neon/echelon_form.h`:
 
    ```c
    col_upper_bound = MAYO_MIN(row + (32/(m-row)), k*o);
@@ -74,15 +71,12 @@ bounded windows:
    (`m = 142, ko = 144`) all satisfy `ko > m > 32` and are affected.
 
 2. **`EF` `+32` row window** in
-   `src/generic/echelon_form.h` (`MAYO/submission/MAYO/Reference_Implementation/src/generic/echelon_form.h#L80-L81`)
-   (`SHA-256` `98fab8fb6ac03ff1bb530f3d5fb7702912710577e5d7f10d7ebbe3a8d06382b8`),
-   `src/AVX2/echelon_form.h` (`MAYO/submission/MAYO/Reference_Implementation/src/AVX2/echelon_form.h#L120`)
+   `src/generic/echelon_form.h`,
+   `src/AVX2/echelon_form.h`
    (`GFNI` path),
-   `src/AVX2/echelon_form_loop.h` (`MAYO/submission/MAYO/Reference_Implementation/src/AVX2/echelon_form_loop.h#L23`)
-   (`SHA-256` `1c955ccc6b862b1815a49e92186bb0db4e9d666a879125392ec5f0f5a86703d1`),
+   `src/AVX2/echelon_form_loop.h`,
    and
-   `src/neon/echelon_form_loop.h` (`MAYO/submission/MAYO/Reference_Implementation/src/neon/echelon_form_loop.h#L23`)
-   (`SHA-256` `85b8153401c9aec07c7b347e82b5ba21f609ca151df5a42c7cf294ab5990a2ca`):
+   `src/neon/echelon_form_loop.h`:
 
    ```c
    row <= MAYO_MIN(nrows - 1, pivot_row_upper_bound + 32)

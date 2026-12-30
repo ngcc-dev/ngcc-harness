@@ -3,7 +3,7 @@
 **Severity:** Low
 **Status:** Proof gap
 **Layer:** Design
-**Affected:** On-Ramp Round 3 MAYO1, MAYO2, MAYO3 and MAYO5 security reduction
+**Affected:** Theorem 1 for MAYO-1, MAYO-2, MAYO-3, and MAYO-5
 **Discovery:** Moderate
 **Exploitation:** proof/model limitation; no forgery or key-recovery attack
 **Remediation:** Moderate

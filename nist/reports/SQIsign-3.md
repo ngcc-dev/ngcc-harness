@@ -3,7 +3,7 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: Reference, broadwell, and arm64 verification code for p324_3, p500_27, and p664_17
+Affected: Reference, Broadwell, and ARM64 verification for p324_3, p500_27, and p664_17
 Discovery: Moderate
 Exploitation: Reachable malformed-signature path reads unset stack state; 167 observed paths rejected and no false acceptance was found
 Remediation: Local
@@ -18,16 +18,16 @@ reads from the unset `first_step.codomain` stack object.
 
 The failure is explicit in the submitted contracts and control flow:
 
-- `gluing_compute` (`SQIsign/submission/SQIsign/Reference_Implementation/src/hd/ref/lvlx/gluing.c#L407`)
+- `gluing_compute` (`gluing.c:407`)
   documents a zero return for an incorrect or malformed kernel. Its earliest
   verification check returns zero at line 444 before writing `out`.
-- `gluing_start_chain` (`SQIsign/submission/SQIsign/Reference_Implementation/src/hd/ref/lvlx/gluing.c#L608`)
+- `gluing_start_chain` (`gluing.c:608`)
   returns that same zero at lines 673–674.
-- `theta_chain_compute_impl` (`SQIsign/submission/SQIsign/Reference_Implementation/src/hd/ref/lvlx/theta_isogenies.c#L102`)
+- `theta_chain_compute_impl` (`theta_isogenies.c:102`)
   assigns the return value to `current` at line 140 without checking for
   failure. Lines 149–151 then consume `first_step.codomain`.
 - Verification reaches this path through
-  `theta_chain_compute_and_eval_verify` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/verify.c#L157`).
+  `theta_chain_compute_and_eval_verify` (`verify.c:157`).
 
 The broadwell and arm64 submissions contain byte-identical `gluing.c` and
 `theta_isogenies.c` files, and all three parameter sets compile the shared

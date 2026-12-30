@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: crypto_sign and crypto_sign_open in all 60 Reference_Implementation and Optimized_Implementation directories (byte-identical sign.c; 12 Reference_Implementation and 12 Optimized_Implementation/avx2 builds live-tested)
+Affected: Reference and Optimized implementations (amd64, avx2, gfni, and neon) across all 12 parameter-set variants (NIST signed-message API)
 Discovery: Trivial
-Exploitation: API correctness and silent data corruption on overlapping SUPERCOP/NIST buffers: partial forward overlap m = sm + k (1 <= k < mlen) makes crypto_sign_open return 0 (verified) while silently overwriting m with period-k repetition orig_m[i % k], and makes crypto_sign return 0 while overwriting sm[mlen - k .. mlen - 1] with sig[0 .. k - 1]
+Exploitation: API buffer-overlap witness: partial forward overlap (m = sm + k) makes crypto_sign_open return 0 with corrupted plaintext and crypto_sign corrupt sm; no forgery or key leak
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-12
@@ -15,12 +15,12 @@ Date: 2026-12-12
 All 60 submitted UOV directories (`Reference_Implementation` and
 `Optimized_Implementation/{amd64,avx2,gfni,neon}` across `Ip`, `Is`, `III`, and
 `V` in `classic`, `pkc`, and `pkc_skc` formats) ship the byte-identical NIST
-API wrapper (`sign.c` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/sign.c`)).
+API wrapper (`sign.c`).
 Both `crypto_sign_open` and `crypto_sign` mishandle partially overlapping
 message and signed-message buffers:
 
 1. **Silent verified message corruption in `crypto_sign_open`
-   (`sign.c:142-150` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/sign.c#L142-L150`)):**
+   (`sign.c:142-150`):**
 
    ```c
    *mlen = smlen - OV_SIGNATUREBYTES;
@@ -43,7 +43,7 @@ message and signed-message buffers:
    `m[i] == orig_m[i % k]`.
 
 2. **Silent signed-message corruption in `crypto_sign`
-   (`sign.c:88-93` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/sign.c#L88-L93`)):**
+   (`sign.c:88-93`):**
 
    ```c
    int r = crypto_sign_signature(sm + mlen, smlen, m, mlen, sk);
@@ -79,8 +79,8 @@ instances (and all 12 `Optimized_Implementation/avx2` instances when AVX2,
 AES-NI, and PCLMUL are available — 24 builds total) in a temporary directory,
 and runs each build with `mlen = 64` and `k in {1, 3, 7, 16, 31, 63}`:
 
-- **All 60 source directories:** every `sign.c` file matches the pinned SHA-256
-  `a17c11cb832d875a050fad444387ce486a5c2b354c54ea7fe687515e0d7ebc5e`.
+- **All 60 source directories:** every `sign.c` file matches the pinned source
+  digest across all 60 reference and optimized directories.
 - **Disjoint control and in-place `m == sm` (`k = 0`) control:** pass (`rc == 0`,
   exact message recovery) across all 24 builds (`12` Reference + `12` AVX2).
 - **`crypto_sign_open` partial overlap (`m = sm + k`, `6` offsets per build):**

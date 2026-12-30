@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: Key generation and signing across all 73 directories in all five Round 3 trees — all 18 `Reference_Implementation` directories, all 18 `Optimized_Implementation` directories, and `Additional_Implementations/generic` (`sign.c:23,41`, `snova_ref.c:878-886`, `snova_opt_16.c:780-788`, `snova_opt_16_5.c:802-810`, `snova_opt_16_2.c:1040-1048`, `snova_opt_q_r.c:779-787`, `snova_opt_q_s.c:835-843`, `symmetric.c:89-95`, `symmetric_ref.c:45-50`), plus all 36 `Additional_Implementations/AVX2` and `GFNI` directories (`src/snova_core/snova_rect_sign.h:298-306,469`, `src/snova_core/snova_rect.h:655-685`, `src/third_party/keccak_legacy/keccak.c:59-99`); upstream `SNOVA` `main` (`bad3360841`) clears the signing stack with `clear_stack_sign()` and removed the AVX2/GFNI `rct` core, while the frozen Round 3 submission remains affected
+Affected: All five C implementations (Reference, Optimized, Generic, AVX2, and GFNI) across all parameter sets
 Discovery: Trivial
-Exploitation: Residue witness: after `crypto_sign_keypair` and `crypto_sign` return, the dead stack in `Reference_Implementation`, `Optimized_Implementation`, and `generic` holds the 48-byte keypair seed and `expanded_SK` (`sk_seed`, `T12`, `F12`, `F21`), and across all five trees — including `Additional_Implementations/AVX2` and `GFNI` (which wipe raw `seed`, `T12`, `F12`, `vinegar_in_byte`, and `skx`) — `crypto_sign` leaves the unwiped 200-byte SHAKE256 vinegar sponge state `v_instance` that absorbed `sk_seed` in a single rate-136 block; inverting `Keccak-f[1600]` four times recovers `sk_seed` verbatim and generates valid fresh-message signatures, though reading the dead stack requires an in-process memory-disclosure primitive
+Exploitation: Unwiped dead-stack seeds and SHAKE256 vinegar sponge state enable blind Keccak-inverse sk_seed recovery and fresh forgery across all five trees; requires in-process stack disclosure
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; independent report of `Reference_Implementation` compact-key stack residue by Freeman Slaughter; five-tree SHAKE256 vinegar sponge residue extension (`AVX2`/`GFNI` coverage and remediation gap) by Bhabani Sankar Das (@007bsd), with AI assistance
 Date: 2026-12-19
@@ -29,25 +29,25 @@ stack across all 73 directories in the frozen Round 3 archive:
    All 18 `Reference_Implementation` directories, all 18
    `Optimized_Implementation` directories, and
    `Additional_Implementations/generic` share a byte-identical NIST API wrapper
-   (`sign.c:22-64` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/sign.c#L22`)):
+   (`sign.c:22-64`):
    - `crypto_sign_keypair` allocates `uint8_t seed[48]` on the stack
-     (`sign.c:23` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/sign.c#L23`)),
+     (`sign.c:23`),
      fills it via `randombytes`, passes it to `SNOVA_NAMESPACE(genkeys)`, and
      returns without wiping `seed`.
    - `crypto_sign` allocates `expanded_SK skx_d` on the stack
-     (`sign.c:41` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/sign.c#L41`);
+     (`sign.c:41`;
      `154,752..636,096` bytes across the 18 `Optimized_Implementation` sets and
      `181,536..682,296` bytes across the 18 `Reference_Implementation` sets),
      expands or copies the secret key via `SNOVA_NAMESPACE(sk_expand)` (in
-     `snova_ref.c:765-770` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L765`),
+     `snova_ref.c:765-770`,
      dummy `sk_expand` copies the entire 96-byte compact `sk` contiguously into
      the start of `skx_d`), signs, and returns without wiping `skx_d`.
    - Inside the underlying key-generation and signing functions, stack-allocated
      secret trapdoor and vinegar buffers — `T12` and `F12`/`F21` in
-     `snova_ref.c:674,783` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L674`),
-     `snova_opt_16.c:531,636` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_I_K/snova_opt_16.c#L531`),
+     `snova_ref.c:674,783`,
+     `snova_opt_16.c:531,636`,
      and
-     `snova_opt_16_5.c:531,636` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_V_K/snova_opt_16_5.c#L531`),
+     `snova_opt_16_5.c:531,636`,
      together with `vinegar_in_byte` (`snova_ref.c:877`, `snova_opt_16.c:779`,
      `snova_opt_16_5.c:801`) and `T12coef`/`sk_data` in `expand_T12` — are
      likewise never cleared before return.
@@ -56,18 +56,18 @@ stack across all 73 directories in the frozen Round 3 archive:
    `Additional_Implementations/AVX2` and `GFNI` define an explicit
    compiler-barrier zeroization helper `snova_secure_clear` (`SNOVA_CLEAR_OBJ`)
    in
-   `secure_clear.h:10-33` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/secure_clear.h#L10`)
+   `secure_clear.h:10-33`
    and call it on `seed` in `snova_crypto_sign_keypair`
-   (`snova_rect_api.h:11` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect_api.h#L11`)),
+   (`snova_rect_api.h:11`),
    `T12coef` and `sk_data` in `expand_T12`
-   (`snova_rect.h:683-684` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect.h#L683`)),
+   (`snova_rect.h:683-684`),
    `T12` and `F12` in `rct_genkeys`
-   (`snova_rect_keygen.h:374-375` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect_keygen.h#L374`)),
+   (`snova_rect_keygen.h:374-375`),
    and `vinegar_in_byte`, `skx`, and signing arrays in `rct_sign` /
    `rct_sign_expanded`
-   (`snova_rect_sign.h:469,495-516,532` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect_sign.h#L469`)).
+   (`snova_rect_sign.h:469,495-516,532`).
    However, `rct_sign_expanded` never clears the stack-local `keccak_ctx v_instance`
-   (`snova_rect_sign.h:298-306,469` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect_sign.h#L298`)):
+   (`snova_rect_sign.h:298-306,469`):
    ```c
    uint8_t vinegar_in_byte[NUM_GEN_SEC_BYTES];
    keccak_ctx v_instance;
@@ -82,23 +82,23 @@ stack across all 73 directories in the frozen Round 3 archive:
    SNOVA_CLEAR_OBJ(vinegar_in_byte); /* v_instance is never cleared */
    ```
    Similarly, `expand_T12` in
-   `snova_rect.h:655-685` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect.h#L655`)
+   `snova_rect.h:655-685`
    clears `T12coef` and `sk_data` without clearing `keccak_ctx state`, and the
    vendored SHAKE implementation in
-   `keccak.c:59-99` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/third_party/keccak_legacy/keccak.c#L59`)
+   `keccak.c:59-99`
    performs no zeroization. The same unwiped `shake_t v_instance` appears in
-   `snova_ref.c:878-886` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L878`),
-   `snova_opt_16.c:780-788` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_I_K/snova_opt_16.c#L780`),
-   `snova_opt_16_5.c:802-810` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_V_K/snova_opt_16_5.c#L802`),
-   `snova_opt_16_2.c:1040-1048` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_opt_16_2.c#L1040`),
-   `snova_opt_q_r.c:779-787` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_opt_q_r.c#L779`),
+   `snova_ref.c:878-886`,
+   `snova_opt_16.c:780-788`,
+   `snova_opt_16_5.c:802-810`,
+   `snova_opt_16_2.c:1040-1048`,
+   `snova_opt_q_r.c:779-787`,
    and
-   `snova_opt_q_s.c:835-843` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_opt_q_s.c#L835`),
+   `snova_opt_q_s.c:835-843`,
    while `shake_release` is a no-op `(void)instance;` and one-shot `shake256`
    leaves `shake_t instance` unwiped in
-   `symmetric.c:86-95` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_I_K/symmetric.c#L86`)
+   `symmetric.c:86-95`
    and
-   `symmetric_ref.c:42-50` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/symmetric_ref.c#L42`).
+   `symmetric_ref.c:42-50`.
 
    Because the absorbed vinegar input is `32 + 64 + 16 + 1 = 113` bytes —
    strictly less than SHAKE256's 136-byte rate — the sponge performs zero

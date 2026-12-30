@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: Verification for Table 6 odd-q Alternatives E (`v=40, o=5, q=19, l=5, r=6`) and F (`v=47, o=6, q=19, l=4, r=6`) in `Additional_Implementations/generic/snova_opt_q_r.c`, and Alternative F in `Additional_Implementations/AVX2` and `GFNI` (`rct_verify_oddq.h`); recommended `q = 16` sets and Alternatives A through D are not affected; upstream `SNOVA` `main` (`bad3360841`) dropped the odd-q parameter sets and the AVX2/GFNI `rct` core, while the frozen Round 3 submission remains affected
+Affected: Generic-tree optimized odd-q verifier on Table 6 Alternatives E–F and AVX2/GFNI SIMD odd-q verifier on Alternative F (recommended sets unaffected)
 Discovery: Moderate
-Exploitation: Exported `SNOVA_NAMESPACE(verify)` and `snova_verify_digest_pkx` mismatch reference verification on valid high-weight `expanded_PK` and signature field inputs (`uint16_t` sums reach 72,900 on E and 68,688 on F, wrapping modulo 65,536 and carrying +1 across 16-bit lanes via 64-bit `vpaddq` under `USE_AVX2`); moreover, on unmodified honest `pk_seed`-expanded keys, a keyless crafted signature deterministically drives stage-2 `sum_t1` to 72,900 (E) and 68,688 (F), corrupting internal `hash_in_GF` and firing UBSan `implicit-integer-truncation`, though all backends still return Reject (`-1`) so no honest-key verdict split is shown
+Exploitation: 16-bit verifier accumulators overflow on Alternatives E–F, rejecting valid high-weight expanded_PK tuples and wrapping stage-2 sums on honest keys with no honest-key verdict split
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; honest-`pk_seed` crafted-signature stage-2 overflow trigger by Bhabani Sankar Das (@007bsd), with AI assistance; related 16-bit AVX2 verifier accumulator overflow in NGCC TSUOV by Bhabani Sankar Das (@007bsd), with AI assistance
 Date: 2026-12-19
@@ -43,13 +43,13 @@ unsigned lanes before reducing modulo `19` (`65,536 mod 19 = 7 != 0`):
 1. **`Additional_Implementations/generic/snova_opt_q_r.c` (Alternatives E and F):**
    `SNOVA_NAMESPACE(verify)` declares `uint16_t` arrays `hash_in_GF`, `sum_t1`,
    and `sum_t0`
-   (`snova_opt_q_r.c:1439-1445` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_opt_q_r.c#L1439`))
+   (`snova_opt_q_r.c:1439-1445`)
    and sums `n * l` products in `[0, 324]` into `sum_t0` (`:1458, 1465`) and
    `sum_t1` (`:1485, 1492`) before reducing `% SNOVA_q` (`:1471, 1500`).
    (Similarly, `uint16_t hash_in_GF` at `:1557` sums `alpha * r` products —
    `252` terms, worst-case `81,648` on E, and `216` terms, worst-case `69,984`
    on F — though `Am` is fixed by `"SNOVA_ABQ"`.) Moreover, under `#if USE_AVX2`
-   (`snova_opt_q_r.c:1458,1485` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_opt_q_r.c#L1458`)):
+   (`snova_opt_q_r.c:1458,1485`):
    ```c
    sum0_256[b1] += _mm256_mullo_epi16(q1_256, wip_256[b1]);
    ```
@@ -58,7 +58,7 @@ unsigned lanes before reducing modulo `19` (`65,536 mod 19 = 7 != 0`):
    16-bit lane crossing `65,535` also propagates a `+1` carry into the adjacent
    16-bit lane within the same 64-bit quadword.
 2. **`Additional_Implementations/AVX2` and `GFNI` (Alternative F):**
-   `snova_rect_verify.h:159-163` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect_verify.h#L159`)
+   `snova_rect_verify.h:159-163`
    contains an explicit compile-time overflow guard, but wraps it in
    `#if (SNOVA_r == SNOVA_l)` with an empty `#else`:
    ```c
@@ -70,8 +70,8 @@ unsigned lanes before reducing modulo `19` (`65,536 mod 19 = 7 != 0`):
    ```
    Rectangular Alternative F (`l = 4, r = 6`) bypasses that guard and executes
    16-bit `_mm256_add_epi16` / `rct_q_barrett16` accumulation in
-   `rct_verify_oddq.h:160-169,271-277,296-297,319-335,359,373` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/platforms/x86_avx2/rct_verify_oddq.h#L160`)
-   (and `snova_rect.h:374-376` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect.h#L374`)).
+   `rct_verify_oddq.h:160-169,271-277,296-297,319-335,359,373`
+   (and `snova_rect.h:374-376`).
    (Alternative E has `l = 5`, where `RCT_Q_SIMD == 0` selects the modular
    scalar path `rct_vf_contract_ref`.)
 

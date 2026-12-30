@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: Key generation and signing in the reference, broadwell, and arm64 trees for p324_3, p500_27, and p664_17 (shared sqisign.c and sign.c; reference builds run at all three levels)
+Affected: Reference, Broadwell, and ARM64 key generation and signing for p324_3, p500_27, and p664_17
 Discovery: Moderate
-Exploitation: Residue witness: after crypto_sign_keypair and crypto_sign return, the dead stack holds all three secret-ideal integers and all four secret basis-change matrix entries of secret_key_t, while PRNG state wiped with sqisign_secure_clear is absent; reading the residue requires an in-process memory-disclosure primitive
+Exploitation: Dead-stack residue witness: complete unpacked secret_key_t persists after crypto_sign_keypair and crypto_sign; recovery requires an in-process stack-memory-disclosure primitive
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-11
@@ -14,20 +14,20 @@ Date: 2026-12-11
 
 The package defines an explicit memory-zeroization helper
 `sqisign_secure_clear`
-(`mem.c:18-35` (`SQIsign/submission/SQIsign/Reference_Implementation/src/common/generic/mem.c#L18`))
+(`mem.c:18-35`)
 and calls it in
-`prng.c:54,87` (`SQIsign/submission/SQIsign/Reference_Implementation/src/common/generic/prng.c#L54`)
+`prng.c:54,87`
 to erase `prng_root` and domain-separated PRNG contexts before returning.
 Nowhere else in the codebase is `sqisign_secure_clear` called.
 
 Both `sqisign_keypair`
-(`sqisign.c:12-24` (`SQIsign/submission/SQIsign/Reference_Implementation/src/sqisign.c#L12`))
+(`sqisign.c:12-24`)
 and `sqisign_sign_signature`
-(`sqisign.c:41-52` (`SQIsign/submission/SQIsign/Reference_Implementation/src/sqisign.c#L41`))
+(`sqisign.c:41-52`)
 allocate `secret_key_t skt` on the stack, populate or decode the full secret
 key (`skt.secret_ideal.{norm,x,y}` and `skt.mat_BAcan_to_BA0_two`), and return
 without clearing `skt`. Inside `protocols_sign`
-(`sign.c:193-375` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/sign.c#L193`)),
+(`sign.c:193-375`),
 secret signing ideals and quaternion elements (`ideal_skchall`, `ideal_commit`,
 `resp_quat`, `elem_skchall`) are likewise left on the stack. All three
 implementation trees (`Reference_Implementation`, `broadwell`, `arm64`) share

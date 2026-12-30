@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: All twelve Reference_Implementation parameter sets (heap: `faest_impl.c:381,456`, `faest_aes_{128,192,256}.c:1203,1257`, `bavc.c:654-659`, and `vole.c:291-295`; stack: `aes_extend_witness_7` local `round_keys` at `aes.c:877-1005` on non-EM AES sets, executed on `faest_128s` and `faest_128f`, while EM sets expand the public OWF input in `round_keys`); AVX2 and AArch64 stack/heap residue is tracked in FAEST-8 (upstream faest-sign/faest-ref#42 for `aes_extend_witness_7` is closed/fixed upstream, while the pinned Round 3 submission remains affected)
+Affected: Reference implementation across all 12 parameter sets (heap on all 12 sets; stack round keys on the 6 non-EM AES sets)
 Discovery: Moderate
-Exploitation: Heap- and dead-stack-residue witness: after `crypto_sign` returns, reclaimed heap chunks retain the raw OWF key or `w XOR owf_output` in the freed AES prover buffer `in` (no signature required) and the freed VOLE mask `u` (XORed with public `sig.d` to recover the extended witness and invert the AES-128 key schedule), while the dead stack retains an expanded AES-128 round key from `aes_extend_witness_7` (observed as `round_key[2]` under GCC 15.2 `-O3 -march=native`; algebraically invertible to the exact signing key with no signature required); exploitation requires an in-process memory-disclosure primitive
+Exploitation: Post-signing memory-residue witness: unwiped heap buffers (in and VOLE mask u) and dead-stack AES-128 round keys enable full signing-key recovery; requires in-process memory disclosure
 Remediation: Local
 Credit: Freeman Slaughter (heap residue); Bhabani Sankar Das (@007bsd), with AI assistance (stack AES round-key residue in aes_extend_witness_7, upstream faest-sign/faest-ref#42); independent verification by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-19
@@ -15,14 +15,14 @@ Date: 2026-12-19
 Although `Reference_Implementation` explicitly wipes the caller-frame
 `unpacked_sk` structure via `faest_<set>_clear_unpacked_private_key` ->
 `faest_explicit_bzero`
-(`faest_128s.c:102,153-155` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128s/faest_128s.c#L102`)),
+(`faest_128s.c:102,153-155`),
 signing leaves key-equivalent secrets unwiped on both the heap and the dead
 callee stack. Three independent paths directly expose the long-term signing key
 after `crypto_sign` returns:
 
 1. **Direct heap secret-key path — AES prover buffer `in` (all 12 parameter
    sets, no signature bytes required).** Inside `aes_SSS_constraints_prover`
-   (`faest_aes_128.c:1203-1258` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128s/faest_aes_128.c#L1203`),
+   (`faest_aes_128.c:1203-1258`,
    identical in `faest_aes_192.c:1203-1258` and `faest_aes_256.c:1203-1258`),
    `in = malloc((beta + FAEST_SSS_R + 2) * blocksize / 8)` is laid out with
    `out = &in[blocksize / 8]` and `rkeys = &in[(beta + 1) * blocksize / 8]`,
@@ -33,7 +33,7 @@ after `crypto_sign` returns:
      tcache metadata) holds the complete expanded AES round keys starting with
      the raw `lambda`-bit OWF secret key `owf_key`.
    - **Even–Mansour parameter sets (`faest_em_{128,192,256}{s,f}`):** line 1226
-     copies the secret witness key `w` into `in0..blocksize/8)` and line 1229
+     copies the secret witness key `w` into `in[0..blocksize/8)` and line 1229
      writes `out = w XOR owf_output` into `in[blocksize/8 .. 2*blocksize/8)`
      (offset `16`, `24`, or `32` bytes — again past glibc's 16-byte tcache
      metadata). XORing `out` with the public `owf_output` from `pk` recovers
@@ -41,11 +41,11 @@ after `crypto_sign` returns:
 
 2. **Independent heap `d XOR u` witness path — VOLE mask buffer `u` (all 12
    parameter sets).** `faest_sign` allocates `uint8_t* u = malloc(ell_bytes)`
-   ([`faest_impl.c:381` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128s/faest_impl.c#L381`)),
+   (`faest_impl.c:381`),
    masks the extended witness into the signature as `sig.d = witness XOR u`
-   (`faest_impl.c:443` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128s/faest_impl.c#L443`)),
+   (`faest_impl.c:443`),
    and calls `free(u)` without wiping
-   (`faest_impl.c:456` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128s/faest_impl.c#L456`)).
+   (`faest_impl.c:456`).
    Under glibc's tcache allocator, freeing `u` overwrites only bytes `0..15`,
    leaving bytes `16..ell_bytes - 1` intact. XORing those surviving bytes with
    public `sig.d[16..ell_bytes - 1]` recovers the entire extended witness tail
@@ -62,9 +62,9 @@ after `crypto_sign` returns:
    parameter sets, no signature bytes required).** Called on every signature
    via `crypto_sign` -> `faest_<set>_sign_with_randomness` ->
    `faest_<set>_unpack_private_key`, `aes_extend_witness_7`
-   (`aes.c:877-1005` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128s/aes.c#L877`))
+   (`aes.c:877-1005`)
    expands the secret AES key into a stack-local `aes_round_keys_t round_keys`
-   (`aes.c:898` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128s/aes.c#L898`))
+   (`aes.c:898`)
    and returns without wiping it (the only `faest_explicit_bzero` in `aes.c` is
    at line `1141`, inside the non-OpenSSL `generic_aes_ecb_free`). The caller's
    `faest_<set>_clear_unpacked_private_key` wipes `unpacked_sk` in the caller's
@@ -79,10 +79,10 @@ after `crypto_sign` returns:
    pinned Round 3 submission remains affected.
 
 4. **Auxiliary unwiped buffers:** `bavc_clear`
-   (`bavc.c:654-659` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128s/bavc.c#L654`))
+   (`bavc.c:654-659`)
    frees `com->sd`, `com->com`, `com->h`, and `com->k` without wiping, and
    `vole_commit`
-   (`vole.c:291-295` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128s/vole.c#L291`))
+   (`vole.c:291-295`)
    frees `ui`, `u_hi_all`, `u_hi`, `u_low`, and `r_tilde` without wiping;
    `faest_impl.c:398,425,455` likewise frees `V`, `uh`, and `V_row` without
    wiping, and stack buffers `rootkey` (`faest_impl.c:376`), `rho`

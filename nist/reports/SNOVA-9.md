@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: All trees and parameter sets through the exported internal signing function with a digest longer than 64 bytes (reference I_S, I_K and V_B run); crypto_sign is not affected
+Affected: All five C implementations across all parameter sets via internal signing API with digests over 64 bytes (NIST API unaffected)
 Discovery: Moderate
-Exploitation: Needs a repeated caller-supplied salt and a digest longer than the specified 64 bytes through an internal function; two such signatures differ by a vector in the secret oil space; not reachable through crypto_sign
+Exploitation: Two internal-API signatures with a repeated caller-supplied salt and >64-byte digests sharing a 64-byte prefix expose a secret oil-space vector; unreachable via crypto_sign
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-11-15
@@ -14,17 +14,19 @@ Date: 2026-11-15
 
 The internal signing function absorbs a fixed `BYTES_DIGEST` (64) bytes of
 the digest into the vinegar hash
-(`snova_ref.c:882` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L882`))
+(`snova_ref.c:882`)
 but `len_digest` bytes into the target hash
-(`snova_ref.c:501` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L501`)).
-The optimized and additional trees have the same two lines (source check);
-the additional tree exports the function as `snova_sign_digest_skx`.
-`crypto_sign` always passes a 64-byte digest.
+(`snova_ref.c:501`).
+The optimized and additional C trees (`Optimized_Implementation` and
+`Additional_Implementations/{generic,AVX2,GFNI}`) have the same two lines
+(source check); the `AVX2` and `GFNI` trees export the function as
+`snova_sign_digest_skx`. `crypto_sign` always passes a 64-byte digest.
 
 ## Evidence
 
 The reproducer signs four 80-byte digests with one key and one
-caller-supplied salt through the internal API, for I_K, I_S and V_B.
+caller-supplied salt through the internal API in `Reference_Implementation`
+for I_K, I_S and V_B.
 
 - Each signature verifies under its own digest and fails under the others.
 - Digests that agree in their first 64 bytes give identical vinegar and

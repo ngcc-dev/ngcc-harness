@@ -3,7 +3,7 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: protocols_sign and quat_response_element in the reference, broadwell, and arm64 trees for p324_3, p500_27, and p664_17, in builds that define NDEBUG
+Affected: Reference, Broadwell, and ARM64 NDEBUG/Release signing builds for p324_3, p500_27, and p664_17
 Discovery: Trivial
 Exploitation: None shown: no failing helper call was produced; a failed ideal-to-isogeny conversion would leave the signer using a curve and basis that the callee did not write
 Remediation: Local
@@ -15,23 +15,24 @@ each level with its release compiler flags.
 
 ## Defect
 
-Four helpers on the signing path return a status that is consumed only by
-`assert`:
+Four helpers called from `protocols_sign` (`sign.c`) and
+`quat_response_element` (`protocol.c`) on the signing path return a status that
+is consumed only by `assert`:
 
 | Operation | Call site | Status |
 |---|---|---|
-| Commitment generation | `sign.c:247` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/sign.c#L247`) | `ret`, then `assert(ret)` under the comment "should never fail" |
-| Equivalent-ideal selection | `protocol.c:32` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/protocol.c#L32`) | `resp`, then `assert(resp)` |
-| Lattice sampling | `protocol.c:49` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/protocol.c#L49`) | `ok`, then `assert(ok)` |
-| Ideal-to-isogeny conversion | `sign.c:326` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/sign.c#L326`) | `qlapoty`, then `assert(qlapoty)` |
+| Commitment generation | `sign.c:247` | `ret`, then `assert(ret)` under the comment "should never fail" |
+| Equivalent-ideal selection | `protocol.c:32` | `resp`, then `assert(resp)` |
+| Lattice sampling | `protocol.c:49` | `ok`, then `assert(ok)` |
+| Ideal-to-isogeny conversion | `sign.c:326` | `qlapoty`, then `assert(qlapoty)` |
 
 Release and KAT builds define `NDEBUG`, which removes the assertions. Signing
 then continues whatever the helper returned. For the conversion, the callee
-`dim2id2iso_ideal_to_isogeny_qlapoty` (`SQIsign/submission/SQIsign/Reference_Implementation/src/id2iso/ref/lvlx/dim2id2iso.c#L87`)
+`dim2id2iso_ideal_to_isogeny_qlapoty` (`dim2id2iso.c:87`)
 has a failure return before it assigns the output curve and basis, and the
 caller goes on to use that basis.
 
-The same function shows the intended pattern elsewhere: the status of
+`protocols_sign` shows the intended pattern elsewhere: the status of
 `compute_dim2_isogeny_challenge` is asserted and then checked with
 `if (!ret)`.
 
@@ -39,8 +40,8 @@ The same function shows the intended pattern elsewhere: the status of
 
 The reproducer checks the four call sites and the callee's early return in
 the pinned sources. It then preprocesses `sign.c` and `protocol.c` for each
-parameter set with the reviewed compile flags, which include `-DNDEBUG`, and
-again with `NDEBUG` undefined.
+parameter set (`p324_3`, `p500_27`, and `p664_17`) with the reviewed compile
+flags, which include `-DNDEBUG`, and again with `NDEBUG` undefined.
 
 - With `NDEBUG`, all four calls remain at every parameter set. `qlapoty`,
   `resp` and `ok` each occur once, at their definition, and the statement

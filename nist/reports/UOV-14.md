@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: All 60 submitted C directories (ov.c:24,124-126,171-173,240-243,263-266, ov.h:140, sign.c:74,91, utils_prng.c:115-145) and all 48 Optimized_Implementation directories (gf16_u64.h:144-159), plus UOV-spec.pdf §3.2.3 Figure 2 (p. 16), §5.2 (p. 31), and §5.3 (pp. 33–34)
+Affected: Reference and Optimized implementations (amd64, avx2, gfni, and neon), all 12 parameter-set variants, and specification AES-backend prose
 Discovery: Trivial
-Exploitation: None through normal honest NIST API execution: forcing 255 singular attempts via linker --wrap on unmodified Reference_Implementation/{Ip,Is} confirms that a valid solution solved on ctr = 255 (256th attempt) is discarded with return -1 while sign.c unconditionally overwrites siglen = OV_SIGNATUREBYTES (honest probability ~2^-998 on Is and ~2^-2039 on Ip/III/V); gf256v_squ_u64 unconditionally zeroes its upper 4 bytes (0x00000000 across 255/256 nonzero byte values) but has 0 callers across all 60 directories; §5.2 OpenSSL AES-128 prose, §5.3 Cortex-A72 Neon bitsliced AES (`neon_aesffs.h` absent), and `_SAVE_MEMORY_` (`ov_publicmap_pkc` undefined) are documentation/dead-config mismatches with no forgery or secret leakage
+Exploitation: None in normal NIST API use: ctr=255 retry discard (<= 2^-998 honestly, shown via --wrap), dead gf256v_squ_u64 truncation, and inactive build/spec mismatches cause no forgery or leak
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
@@ -22,26 +22,20 @@ mismatches (including an omitted `neon_aesffs.h` header), and an undefined
 
 ## Defects
 
-All 60 submitted C directories (`Reference_Implementation` and
-`Optimized_Implementation/{amd64,avx2,gfni,neon}` × 12 instances) share
-byte-identical
-`ov.c` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov.c#L123-L173`)
-(`SHA-256` `863e59ecf3838fa8643c3a65e0bfa8cb86eeefaec7a31f1260767b2a7444affc`),
-`ov.h` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov.h#L139-L140`)
-(`SHA-256` `7c2f08872257239583ecad2c782a9ef9c838578aa945ae3794f08ceea12ca317`),
-`sign.c` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/sign.c#L74`)
-(`SHA-256` `a17c11cb832d875a050fad444387ce486a5c2b354c54ea7fe687515e0d7ebc5e`),
-and
-`utils_prng.c` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/utils_prng.c#L115-L145`)
-(`SHA-256` `05cbee9e7c6393a56bd5a0fe2109223d2e14844fabe746c4986cc9e9478f6e01`),
-and all 48 `Optimized_Implementation` directories share byte-identical
-`gf16_u64.h` (`UOV/submission/UOV-R3/Optimized_Implementation/amd64/Ip/gf16_u64.h#L144-L159`)
-(`SHA-256` `adb0b12e64bbbc3174266a3266dd0cbd2c790926cd3c1a94cb61cf42bb08d0c6`):
+Four low-impact implementation and specification-alignment defects appear across
+the shared UOV sources (`ov.c`,
+`ov.h`,
+`sign.c`, and
+`utils_prng.c`
+are byte-identical across all 60 `Reference_Implementation` and
+`Optimized_Implementation/{amd64,avx2,gfni,neon}` directories, and
+`gf16_u64.h`
+is byte-identical across all 48 `Optimized_Implementation` directories):
 
 1. **Off-by-one retry discard at `ctr = 255` and unconditional `siglen` write
-   (`ov.c:24,124-126,171-173` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov.c#L123-L173`),
-   `sign.c:74,91` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/sign.c#L74`)).**
-   Specification Figure 2 (p. 16) loops `for ctr = 0 upto 255` (256 usable
+   (`ov.c:24,124-126,171-173`,
+   `sign.c:74,91`).**
+   Specification §3.2.3 Figure 2 (p. 16) loops `for ctr = 0 upto 255` (256 usable
    attempts) and returns `σ` whenever `L` is invertible. In `ov_sign_core`,
    `MAX_ATTEMPT_VINEGAR` is `256` (`ov.c:24`), `n_attempt++` executes *before*
    solving (`ov.c:124-126`), and after `break;` line 171 checks
@@ -58,9 +52,9 @@ and all 48 `Optimized_Implementation` directories share byte-identical
    contents; the same unconditional `siglen`/`smlen` write is also reached
    through the fail-closed `pkc_skc` `ov_malloc` failure path returning `-1`
    in `ov_expand_and_sign`
-   (`ov.c:240-243` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov.c#L240-L243`)).
+   (`ov.c:240-243`).
 2. **Dead `gf256v_squ_u64` 32-bit truncation
-   (`gf16_u64.h:144-159` (`UOV/submission/UOV-R3/Optimized_Implementation/amd64/Ip/gf16_u64.h#L144-L159`)).**
+   (`gf16_u64.h:144-159`).**
    In all 48 `Optimized_Implementation` directories, `gf256v_squ_u64(uint64_t a)`
    declares its accumulator as `uint32_t r64 = a & 0x0101010101010101ULL;`
    (line 146) instead of `uint64_t r64`, silently truncating all XOR updates to
@@ -68,7 +62,7 @@ and all 48 `Optimized_Implementation` directories share byte-identical
    However, `gf256v_squ_u64` has `0` callers across all 60 directories (dead
    code).
 3. **§5.2 and §5.3 AES-backend prose-vs-code mismatches
-   (`utils_prng.c:115-145` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/utils_prng.c#L115-L145`),
+   (`utils_prng.c:115-145`,
    `UOV-spec.pdf` §5.2 p. 31 & §5.3 pp. 33–34).**
    - Section 5.2 (p. 31) states that the implementation calls OpenSSL for
      standard `shake256` and `aes128`. Across all 60 parameter directories,
@@ -85,8 +79,8 @@ and all 48 `Optimized_Implementation` directories share byte-identical
      submission package, and all 12 `Optimized_Implementation/neon/*/config.h`
      files hardcode `#define _UTILS_NEONAES_`.
 4. **Undefined `ov_publicmap_pkc` under `_SAVE_MEMORY_`
-   (`ov.h:140` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov.h#L140`),
-   `ov.c:263-266` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov.c#L263-L266`)).**
+   (`ov.h:140`,
+   `ov.c:263-266`).**
    All 60 directories declare `ov_publicmap_pkc` in `ov.h:140` and invoke it in
    `ov_expand_and_verify` under `#ifdef _SAVE_MEMORY_` (`ov.c:263-266`), with
    `0` definitions anywhere in the submission.

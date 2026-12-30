@@ -3,7 +3,7 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: uov-Is in classic, PKC and PKC+SKC formats
+Affected: uov-Is in classic, PKC, and PKC+SKC formats
 Discovery: Moderate
 Exploitation: Confirmed cost/model calculation for a generic public-key-only forgery; no attack execution
 Remediation: Moderate

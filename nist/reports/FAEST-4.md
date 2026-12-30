@@ -3,7 +3,7 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: All twelve parameter sets of the AVX2 tree (run) and the AArch64 tree (identical api.hpp, not run); the reference tree is not affected
+Affected: AVX2 and AArch64 implementations across all 12 parameter sets
 Discovery: Trivial
 Exploitation: A short signed message chosen by the sender terminates the verifier with SIGSEGV; no memory disclosure was shown
 Remediation: Local
@@ -14,11 +14,11 @@ Date: 2026-11-15
 
 The AVX2 `crypto_sign_open` computes the message length as
 `smlen - FAEST_SIGNATURE_BYTES<P>` with no prior check
-(`api.hpp:67` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/api.hpp#L67`)).
+(`api.hpp:67`).
 For a shorter input the subtraction wraps, and the verifier reads the
 signature from before the caller's buffer and hashes a message of about
 `2^64` bytes. The reference tree checks the length first
-(`crypto_sign.c:34` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/crypto_sign.c#L34`)).
+(`crypto_sign.c:34`).
 The AArch64 tree's `api.hpp` is byte-identical to the AVX2 file.
 
 ## Evidence
@@ -42,7 +42,8 @@ only.
 
 Low / Confirmed / Implementation: a crash reachable through the submitted
 API, with no memory disclosure or control-flow effect shown. The AArch64 tree
-and the other eleven parameter sets were not run.
+and the other eleven parameter sets share the byte-identical `api.hpp` and were
+not run.
 
 Reject `smlen < FAEST_SIGNATURE_BYTES<P>` before the subtraction, as the
 reference tree does.

@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Side-channel
-Affected: Odd-characteristic parameter sets (Table 6 Alternatives A through F, `q` in `{11, 13, 19}`) in `Additional_Implementations/generic` (`snova_opt_q_r.c`, `snova_opt_q_s.c`) and in `Additional_Implementations/{AVX2,GFNI}`'s portable backends (`ARCH=portable_opt`, `ARCH=ref`, `src/snova_core/snova_rect.h:103,671`, shared by all 36 directories), when compiled with `gcc` under `-O3` on `aarch64` or `ppc64le` or under `-Os` on `x86-64` (and `clang -O0`); recommended `q = 16` sets (including `Optimized_Implementation/`, which ships `q = 16` only), `x86-64 gcc -O3`, and `clang -O3`/`-Os` are not affected; upstream `SNOVA` `main` (`bad3360841`) dropped the odd-q parameter sets and the AVX2/GFNI `rct` core, while the frozen Round 3 submission remains affected
+Affected: Generic-tree optimized and portable AVX2/GFNI backends on Table 6 Alternatives A–F under AArch64/ppc64le GCC -O3, x86-64 GCC -Os, or Clang -O0 (recommended sets unaffected)
 Discovery: Moderate
-Exploitation: Compiled-code hardware-divide census on secret signing and key-expansion operands (`sk_seed`-derived `T12`, Gaussian-elimination pivots, `gf_mult_sec`, and `T12 * solution`), contradicting §5.4 and `generic/README.md` constant-time claims; no timing measurement or key recovery is shown
+Exploitation: Compiled-code disassembly witness of variable-latency hardware divides on secret signing and key-expansion operands in odd-q constant-time builds; no timing measurement or key recovery
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd), with AI assistance; independent verification by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-19
@@ -15,7 +15,7 @@ Date: 2026-12-19
 Specification §5.4 (p. 53) states that the optimized implementation of SNOVA is
 constant time (citing Valgrind checks on KAT generation, which cannot detect
 variable-latency hardware division instructions), and
-`Additional_Implementations/generic/README.md:3,15-17` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/README.md#L3`)
+`Additional_Implementations/generic/README.md:3,15-17`
 describes that tree as *"the official constant-time optimized implementation of
 the SNOVA signature scheme"* while documenting odd-`q` builds.
 (`Optimized_Implementation/` ships only `q = 16` files `snova_opt_16.c` and
@@ -30,19 +30,19 @@ rather than an explicit constant-time Barrett multiply-high reduction:
 
 1. **`Additional_Implementations/generic` (`snova_opt_q_r.c` and `snova_opt_q_s.c`):**
    Secret-path modulo reductions appear in `ct_gf_inverse`
-   (`snova_opt_q_r.c:56,58,62,65` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_opt_q_r.c#L56`)),
+   (`snova_opt_q_r.c:56,58,62,65`),
    `expand_T12`
-   (`snova_opt_q_r.c:483` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_opt_q_r.c#L483`),
+   (`snova_opt_q_r.c:483`,
    `T12coef[t_idx] = sk_data[idx] % SNOVA_q;` on raw `SHAKE256(sk_seed)` bytes),
    `genkeys` (`:566,581,599`), `sk_expand` (`:668,688`), and `sign` (`:808-1201`,
    including Gaussian system construction at `:1116`, pivot inversion and
    elimination at `:1129-1177`, and `T12 * solution` at `:1200-1201`), with the
    same pattern in
-   `snova_opt_q_s.c:56-65,483,570-1312` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_opt_q_s.c#L56`).
+   `snova_opt_q_s.c:56-65,483,570-1312`.
 2. **`Additional_Implementations/{AVX2,GFNI}` (all 36 directories, portable backends `ARCH=portable_opt` and `ARCH=ref`):**
-   `src/snova_core/snova_rect.h:101-103` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect.h#L101`)
+   `src/snova_core/snova_rect.h:101-103`
    and
-   `src/snova_core/snova_rect.h:671` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect.h#L671`)
+   `src/snova_core/snova_rect.h:671`
    write:
    ```c
    static inline gf_t gf_mult_sec(const gf_t a, const gf_t b) {

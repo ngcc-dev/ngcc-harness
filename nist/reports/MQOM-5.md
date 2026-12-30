@@ -3,7 +3,7 @@
 Severity: Low
 Status: Proof gap
 Layer: Design
-Affected: Theorem 5.1 for all 18 parameter sets; at Category 1 the boundary lies below the 2^143 gate comparison
+Affected: Theorem 5.1 EUF-KO security proof across all 18 CT and OT parameter sets
 Discovery: Moderate
 Exploitation: Concrete proof-bound boundary in public random-oracle and ideal-cipher queries; no forgery or key recovery
 Remediation: Moderate
@@ -42,7 +42,7 @@ query `q_2 = (pk, com_1, com_2)` to `Hash_2`, the reduction inserts `com_1`,
 assumes `com_1` is one `2 lambda`-bit digest. In v3, however, §2.1.4 (physical
 p.17) specifies `"τ commitment digests, no global commitment"`, Algorithm 3
 line 8 (physical p.26) and
-`sign.c:168` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign.c#L168`)
+`sign.c:168`
 absorb `MQOM3_PARAM_TAU * MQOM3_PARAM_DIGEST_SIZE` bytes of `com_1`, and the
 second-round argument (physical p.77) matches each individual `com_1[e]`
 against `Hash_7`. Each `Hash_2` query therefore adds `tau + 2` distinct
@@ -80,7 +80,7 @@ p.43, indices `0..8`) and Algorithm 3 (physical p.26):
    attributes `q_4 = (pk, presig_id, msg_hash)` to `Hash_7` instead of `Hash_4`.
 4. Physical pp.75 and 77 write `q_4 = (pk, presig_id, msg_hash)`, whereas v3
    omits `pk` from `Hash_4` (Algorithm 3 line 10;
-   `sign.c:175-185` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign.c#L175-L185`));
+   `sign.c:175-185`);
    this is harmless because `pk` is already bound in `Hash_2`.
 
 ## Missing `2 Q_IC^2 / 2^(2 lambda)` `SeedCommit`-collision term

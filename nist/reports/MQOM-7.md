@@ -3,33 +3,31 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: All nine correlated-tree (-ct) parameter sets in Reference_Implementation and Optimized_Implementation (byte-identical ggm_tree/ggm_tree_small_incr_batch.c across all 36 C directories) when built with RIJNDAEL_EXTERNAL=1 and linked against a fallible external key-schedule backend, via crypto_sign_prepare/crypto_sign_finalize (any build) or crypto_sign/crypto_sign_signature under SIGN_MEMOPT=1, VERIFY_MEMOPT=1, or MEMORY_EFFICIENT_BLC=1; default crypto_sign, SMALL_GGM_TREE_NO_BATCHING=1, -ot sets, in-tree Rijndael backends, liboqs, and mupq are unaffected
+Affected: Reference and Optimized C external-Rijndael builds with fallible key schedule (batched pre-sign or memory-optimized signing), nine CT parameter sets
 Discovery: Moderate
-Exploitation: Environment-fault witness under a custom fallible RIJNDAEL_EXTERNAL backend: SmallGGMTree_GetNextLeafs_batch returns 0 after a failed key schedule and signing emits a non-verifying signature; in 3.71% of fail-open cat1_gf16_fast_ct runs (58 / 1,564 fail-open; 58 / 4,518 = 1.28% of all single-fault runs), public-only reconstruction recovers all 16 bytes of x[16:] (half of x), while delta_preserved == 0 and duplicated hidden leaves in distinct slots prevent pre-solve sig_id filtering of the fault index K
+Exploitation: Environment-fault witness under a fallible RIJNDAEL_EXTERNAL key schedule: batched CT signing emits invalid signatures exposing half of x in 3.71% of fail-open runs; no full key recovery
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd); independent verification, public-only x[16:] recovery witness, sig_id filter refutation, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
 
 ## Defect
 
-In `ggm_tree/ggm_tree_small_incr_batch.c` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/ggm_tree/ggm_tree_small_incr_batch.c`)
-(SHA-256 `cdd6cbe5645b383fcc8a2d3c3cb446936e8c412029a4a98f922fa15b176c503e`,
-byte-identical across all 36 `Reference_Implementation` and
-`Optimized_Implementation` directories; reported in
-[ngcc-harness#250](https://github.com/ngcc-dev/ngcc-harness/issues/250) and
-[mqom-v3#5](https://github.com/mqom/mqom-v3/issues/5)),
-`SmallGGMTree_GetNextLeafs_batch()` retrieves a per-level cipher context via
-`recover_enc_ctx()` (lines 79–91), which returns `NULL` when
+In `ggm_tree/ggm_tree_small_incr_batch.c`
+(shared across all 36 `Reference_Implementation` and `Optimized_Implementation`
+C directories), `SmallGGMTree_GetNextLeafs_batch()` retrieves a per-level cipher
+context via `recover_enc_ctx()` (lines 79–91), which returns `NULL` when
 `enc_key_sched_ecb()` fails. Both call sites check the pointer with
 `ERR_NULL(ctx_enc_ptr, err)` at
-`ggm_tree_small_incr_batch.c:161-162,175-176` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/ggm_tree/ggm_tree_small_incr_batch.c#L161-L176`):
+`ggm_tree_small_incr_batch.c:161-162,175-176`
+([ngcc-harness#250](https://github.com/ngcc-dev/ngcc-harness/issues/250),
+[mqom-v3#5](https://github.com/mqom/mqom-v3/issues/5)):
 
 ```c
 ctx_enc_ptr = recover_enc_ctx(ctx->salt, ctx->e, j, &ctx_enc, ctx->ctx_enc);
 ERR_NULL(ctx_enc_ptr, err);
 ```
 
-`common.h:252` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/common.h#L252`)
+`common.h:252`
 defines `#define ERR_NULL(r, e) if(r == NULL) { goto e; }` without updating
 `ret`. Whenever an earlier `SeedDerive_ecb()` or `SeedDerive_nb_ecb()` inside
 the same call has already set `ret = 0`, jumping to `err:` returns `0`
@@ -37,7 +35,7 @@ the same call has already set `ret = 0`, jumping to `err:` returns `0`
 (line 162) or a partially expanded subtree (line 176).
 
 `CT_BLC_Commit_memopt_partial()`
-(`blc/blc_ct_memopt.c:92-114` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/blc/blc_ct_memopt.c#L92-L114`))
+(`blc/blc_ct_memopt.c:92-114`)
 then commits and folds those stale/partial `lseeds`, and signing completes with
 return code `0` while emitting a non-verifying signature (`crypto_sign_verify == -1`).
 
@@ -47,15 +45,15 @@ backend whose key schedule (`aes128_external_setkey_enc`, etc.) can return an
 error, through:
 
 - `crypto_sign_prepare()` + `crypto_sign_finalize()` in any build
-  (`sign_pre.h:31` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.h#L31`)
+  (`sign_pre.h:31`
   always routes pre-signatures to `CT_BLC_Commit_memopt`), or
 - `crypto_sign()` / `crypto_sign_signature()` in builds setting
   `SIGN_MEMOPT=1`, `VERIFY_MEMOPT=1`, or `MEMORY_EFFICIENT_BLC=1`
-  (`blc/blc_ct.h:4-7` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/blc/blc_ct.h#L4-L7`),
-  `Makefile:361,418,421` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/Makefile#L360-L422`)).
+  (`blc/blc_ct.h:4-7`,
+  `Makefile:361,418,421`).
 
 The non-batch twin
-(`ggm_tree/ggm_tree_small_incr.c:73-78` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/ggm_tree/ggm_tree_small_incr.c#L73-L78`),
+(`ggm_tree/ggm_tree_small_incr.c:73-78`,
 selected under `SMALL_GGM_TREE_NO_BATCHING=1`), default `crypto_sign()`
 (`CT_BLC_Commit_default`), all nine `-ot` parameter sets, every in-tree
 Rijndael backend, `liboqs 0.17.0`, and `mupq` are unaffected (none of the
@@ -68,7 +66,7 @@ but fail safe (mismatched commitment digest causes verification to reject).
 During `CT_BLC_Open_memopt()`, MQOM recomputes the opening path from the honest
 GGM tree rather than the faulted `lseeds`, whereas `partial_delta_x[e]` in the
 signature equals `x[16:] XOR acc_x[16:]` computed over the faulted `lseeds`
-(`blc/blc_memopt_folding.h:599-606` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/blc/blc_memopt_folding.h#L599-L606`)).
+(`blc/blc_memopt_folding.h:599-606`).
 For any single-fault key-schedule index `K`, the resulting slot-to-tree-node
 layout in the faulted repetition `e` is a deterministic, key-independent
 function of `K`. Whenever that layout places no unopened ancestor or unknown

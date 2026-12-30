@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: All twelve parameter sets of the AVX2 tree (faest_128f executed) and the AArch64 tree (byte-identical api.hpp, faest.inc, vole_commit.hpp, vole_commit.inc, vector_com.inc, faest_keys.hpp, faest_keys.inc, quicksilver.hpp, util.hpp, and Makefile across all 24 directories, checked in source) for both allocation-failure and out-of-domain-key paths; all twelve parameter sets of Reference_Implementation (faest_128f executed; identical template across all 12 directories) for the out-of-domain secret-key path (upstream faest-sign/faest-ref#41 is closed/fixed upstream and faest-sign/faest-arch-opt#2 tracks AVX2/AArch64, while the pinned Round 3 submission remains affected)
+Affected: AVX2 and AArch64 (allocation and out-of-domain secret-key paths) and Reference (out-of-domain secret keys only), all 12 parameter sets
 Discovery: Trivial
-Exploitation: Environment-fault and invalid-key witness: in AVX2/AArch64, `vole_commit_data::alloc` OOM causes `crypto_sign` to return 0 with unwritten caller memory under `-DNDEBUG` (SIGABRT at `faest.inc:79` in the submitted non-`-DNDEBUG` build), while four unchecked `aligned_alloc` sites crash `crypto_sign` (`k = 8`) and `crypto_sign_open` (`k = 4, 5, 6`) with SIGSEGV; on an out-of-domain secret key, `secret_key<P>::unpack`'s `return {};` value-initializes an all-zero `secret_key<P>`, aborting with SIGABRT at `quicksilver.hpp:531` without `-DNDEBUG` and returning 0 with an all-zero-key non-verifying signature under `-DNDEBUG`; Reference_Implementation likewise returns 0 with a non-verifying signature on an out-of-domain secret key
+Exploitation: OOM and invalid-key witness: AVX2/AArch64 crypto_sign returns 0 on failure under -DNDEBUG (SIGABRT without it), unchecked OOM sites SIGSEGV, and Reference returns 0 on out-of-domain keys
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; Bhabani Sankar Das (@007bsd), with AI assistance (addendum: value-initialized all-zero unpack, submitted non-NDEBUG SIGABRT, unchecked aligned_alloc verify crashes, and Reference out-of-domain key acceptance; upstream faest-sign/faest-ref#41 and faest-sign/faest-arch-opt#2)
 Date: 2026-12-19
@@ -15,10 +15,10 @@ Date: 2026-12-19
 In `Additional_Implementations/avx2` and `Additional_Implementations/aarch64`,
 `faest_sign` returns `bool` (`false` on failure) without writing the signature
 output buffer `signature_p = sm + mlen`, while `crypto_sign`
-(`api.hpp:52-62` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/api.hpp#L52`))
+(`api.hpp:52-62`)
 sets `*smlen = mlen + FAEST_SIGNATURE_BYTES<P>` beforehand, discards the
 `bool` return value of `faest_sign<P>(...)`, and unconditionally returns `0`,
-violating `doc/NIST-API-notes.pdf` (`doc/NIST-API-notes.pdf`) (p. 1:
+violating [`NIST api-notes.pdf`](https://csrc.nist.gov/CSRC/media/Projects/Post-Quantum-Cryptography/documents/example-files/api-notes.pdf) (p. 1:
 functions must return `0` on success and a negative value such as `-1` on
 error, e.g., out of memory). Three concrete failure paths and one parallel
 reference-tree defect follow:
@@ -26,56 +26,56 @@ reference-tree defect follow:
 1. **Ignored `vole_commit_data::alloc()` failure and unchecked `aligned_alloc`
    crashes (`AVX2`/`AArch64`):**
    - `vole_commit_data<P, false>::alloc()`
-     (`vole_commit.hpp:104-155` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/vole_commit.hpp#L104`))
+     (`vole_commit.hpp:104-155`)
      checks each of its seven prover `aligned_alloc` calls for `NULL` and
      returns `std::unexpected(std::monostate{})`, causing `faest_sign` to
      return `false`
-     (`faest.inc:78-81` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/faest.inc#L78`)).
+     (`faest.inc:78-81`).
      Under `-DNDEBUG`, `crypto_sign` discards `false` and returns `0` with
      untouched caller bytes in `sm + mlen`. In the submitted AVX2/AArch64
-     `Makefile` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/Makefile#L7`)
+     `Makefile`
      (which omits `-DNDEBUG`, making `FAEST_ASSERT` live `assert` at
-     `util.hpp:31-35` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/util.hpp#L31`)),
+     `util.hpp:31-35`),
      `faest.inc:79` (`sign`) and `faest.inc:275` (`verify`) instead abort with
      `SIGABRT` before returning `false`.
    - Separate `aligned_alloc` calls outside `vole_commit_data::alloc()` have no
      `NULL` check and crash with `SIGSEGV` regardless of `-DNDEBUG`:
-     - `vole_commit.inc:95` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/vole_commit.inc#L95`)
+     - `vole_commit.inc:95`
        (`leaves` in `vole_commit_impl`, signing allocation `k = 8`),
-     - `vole_commit.inc:146` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/vole_commit.inc#L146`)
+     - `vole_commit.inc:146`
        (`leaves` in `vole_reconstruct_impl`, verification allocation `k = 4`),
-     - `vole_commit.inc:148` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/vole_commit.inc#L148`)
+     - `vole_commit.inc:148`
        (`hashed_leaves` in `vole_reconstruct_impl`, verification allocation `k = 5`),
-     - `vector_com.inc:868` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/vector_com.inc#L868`)
+     - `vector_com.inc:868`
        (`tree` in `one_tree_bavc::verify`, verification allocation `k = 6`),
        and
-     - `vector_com.inc:434` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/vector_com.inc#L434`)
+     - `vector_com.inc:434`
        (`verifier_subtrees` in `ggm_forest_bavc::verify`, the non-one-tree BAVC
        variant, checked in source).
 
 2. **Out-of-domain secret key in `secret_key<P>::unpack` (`AVX2`/`AArch64`):**
    `faest_unpack_sk_and_get_pubkey` is checked at `faest_sign` entry
-   (`faest.inc:35-36` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/faest.inc#L35`))
+   (`faest.inc:35-36`)
    to reject invalid secret keys whose first two OWF-key bits are `11`
-   (`faest_keys.inc:206-213` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/faest_keys.inc#L206`)).
+   (`faest_keys.inc:206-213`).
    However, `secret_key<P>::unpack`
-   (`faest_keys.inc:148-151,170-173` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/faest_keys.inc#L148`))
+   (`faest_keys.inc:148-151,170-173`)
    writes `return {};` on its `std::expected<secret_key<P>, std::monostate>`
    return type. In C++23, `return {};` invokes `std::expected`'s default
    constructor, which **value-initializes** the contained aggregate
    `secret_key<P>`
-   (`faest_keys.hpp:228-256` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/faest_keys.hpp#L228`))
+   (`faest_keys.hpp:228-256`)
    to **all zero bytes** (`has_value() == true`, rather than returning
    `std::unexpected(std::monostate{})` or leaving uninitialized stack memory).
    `faest_sign` then proceeds with an all-zero AES key, witness, and public
    key:
    - In the submitted non-`-DNDEBUG` build, the prover's self-check
      `FAEST_ASSERT(x_max.value() == poly_secpar<S>::set_zero())` at
-     `quicksilver.hpp:531` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/quicksilver.hpp#L531`)
+     `quicksilver.hpp:531`
      fails and aborts the process with **`SIGABRT`** before `crypto_sign`
      returns.
    - In `-DNDEBUG` builds, `FAEST_ASSERT` expands to `[[assume(x)]]`
-     (`util.hpp:34` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/util.hpp#L34`)),
+     (`util.hpp:34`),
      so execution continues past line 531 (formally undefined behavior) and
      `crypto_sign` returns **`0`** with a non-verifying signature derived
      entirely from the all-zero `secret_key<P>` and all-zero public key.
@@ -83,16 +83,16 @@ reference-tree defect follow:
 3. **Out-of-domain secret key in `Reference_Implementation`:**
    Although `Reference_Implementation`'s `crypto_sign` forwards `faest_<set>_sign`'s
    return code
-   (`crypto_sign.c:29` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/crypto_sign.c#L29`)),
+   (`crypto_sign.c:29`),
    `faest_<set>_unpack_private_key`
-   (`faest_128f.c:55-71` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_128f.c#L55`))
+   (`faest_128f.c:55-71`)
    and `faest_<set>_sign_with_randomness`
-   (`faest_128f.c:89-104` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_128f.c#L89`))
+   (`faest_128f.c:89-104`)
    never check `(ptr_get_bit(SK_KEY(sk), 0) & ptr_get_bit(SK_KEY(sk), 1)) == 0`,
    even though `faest_<set>_keygen` (`:39-43`) and `faest_<set>_validate_keypair`
    (`:78-80`, returning `1`) enforce it and verification requires the
    QuickSilver constraint `w_0 * w_1 == 0`
-   (`faest_aes_128.c:1271-1274` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_aes_128.c#L1271`)).
+   (`faest_aes_128.c:1271-1274`).
    Passing an out-of-domain secret key (`(SK_KEY(sk)[0] & 3) == 3`) to
    `Reference_Implementation`'s `crypto_sign` therefore also returns **`0`**
    (writing signature bytes rather than leaving caller memory untouched) with a

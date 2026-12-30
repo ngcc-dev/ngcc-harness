@@ -45,17 +45,17 @@ The encoding and verification path matches the specification:
 - Algorithms 3.23 and 3.24 (physical PDF page 24) encode the response matrix
   modulo `2^(ersp+2)` and require the range and that sign normalization.
 - The implementation decodes four fixed-width `RESPONSE_BYTES` scalars at
-  `encode_public.c:156` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/encode_public.c#L156`)
+  `encode_public.c:156`
   and checks exactly those canonicality rules at
-  `verify.c:7` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/verify.c#L7`).
+  `verify.c:7`.
 - It applies the matrix to points of order `2^(RESPONSE_BITS+2)` at
-  `verify.c:102` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/verify.c#L102`)
+  `verify.c:102`
   and verifies the represented response with a `RESPONSE_BITS` theta chain at
-  `verify.c:156` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/verify.c#L156`).
+  `verify.c:156`.
 
 The accepted witnesses pass the range and `M`/`-M` normalization test; this is
 not an ignored-byte or decoder-length bug. Specifically, `matrix_scalar_application_even_basis`
-(`verify.c:76-90` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/verify.c#L76`))
+(`verify.c:76-90`)
 computes only the two independent Montgomery `x`-only points `R = [a]P + [b]Q`
 and `S = [c]P + [d]Q` (not `R - S`), so all four column-sign choices `(±R, ±S)`
 yield identical Kummer kernel inputs `(x(R), x(S))` while `NormalizeMatrix`

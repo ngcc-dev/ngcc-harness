@@ -3,7 +3,7 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: ec_curve_to_basis_2f_from_hint (basis.c) and callers in verify.c across Reference_Implementation, broadwell, and arm64 for p324_3, p500_27, and p664_17 in builds that define NDEBUG (p324_3 measured)
+Affected: Reference, Broadwell, and ARM64 NDEBUG/Release verification builds for p324_3, p500_27, and p664_17
 Discovery: Moderate
 Exploitation: None shown: Release and Debug verifiers return identical accept/reject verdicts across all tested honest and structured-malformed inputs, with no false acceptance, crash, or hang beyond known IDs
 Remediation: Local
@@ -22,20 +22,20 @@ checks and the identical verification verdicts.
 
 During verification, `protocols_verify` decodes three torsion bases from
 one-byte hints (`hint_pk`, `hint_chall`, `hint_aux`) by calling
-`ec_curve_to_basis_2f_from_hint` (`SQIsign/submission/SQIsign/Reference_Implementation/src/ec/ref/lvlx/basis.c#L336`)
+`ec_curve_to_basis_2f_from_hint` (`basis.c:336`)
 and testing its return value at
-`verify.c:51` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/verify.c#L51`),
-`verify.c:102` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/verify.c#L102`),
+`verify.c:51`,
+`verify.c:102`,
 and
-`verify.c:105` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/verify.c#L105`).
+`verify.c:105`.
 
 Inside `ec_curve_to_basis_2f_from_hint`, the only paths that can return `0`
 (failure) are guarded by `#ifndef NDEBUG`:
 
-- `basis.c:397` (`SQIsign/submission/SQIsign/Reference_Implementation/src/ec/ref/lvlx/basis.c#L397`)–409:
+- `basis.c:397`–409:
   `is_on_curve(&x_test, curve)` (rejecting off-curve quadratic-twist points)
   and `!fp2_is_square(&x_test)` (rejecting non-full-order points).
-- `basis.c:420` (`SQIsign/submission/SQIsign/Reference_Implementation/src/ec/ref/lvlx/basis.c#L420`)–425:
+- `basis.c:420`–425:
   `test_basis_order_twof(PQ2, curve, f)` (verifying full $2^f$-torsion basis
   order).
 

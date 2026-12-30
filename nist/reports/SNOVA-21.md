@@ -3,9 +3,9 @@
 Severity: Medium
 Status: Confirmed
 Layer: Implementation
-Affected: `Additional_Implementations/sage/snova.sage` (`expand_gf` lines 124–138, `verify` lines 478–481) across all nine recommended Table 5 `q = 16` parameter sets and Table 6 partial-block sets (`q16-III-l5` and odd-`q` alternatives including `Alt-A`); all five submitted C trees (`Reference_Implementation`, `Optimized_Implementation`, `Additional_Implementations/{generic,AVX2,GFNI}`) and EUF-CMA are unaffected
+Affected: Sage reference implementation across all nine recommended parameter sets and Table 6 alternatives (C implementations unaffected)
 Discovery: Moderate
-Exploitation: Trivial same-message SUF-CMA forgery in the submitted Sage reference verifier: inserting any arbitrary byte sequence immediately before the 16-byte salt of a valid unmodified C-generated signature (`c_sig[:-16] + extra + c_sig[-16:]`) produces distinct accepted signatures across all nine recommended Table 5 `q = 16` sets (`SNOVA_I_S` and `SNOVA_I_K` verified), while Table 6 `q16-III-l5` accepts `15/15` non-zero high-nibble mutations in byte `387` and `Alt-A` accepts both same-length non-canonical final blocks (`+19^9`) and `+8` zero bytes before the salt; unmodified C `crypto_sign_open` rejects every mutated signature and EUF-CMA remains intact
+Exploitation: Trivial same-message SUF-CMA malleability in the Sage verifier via arbitrary pre-salt byte insertion and non-canonical partial blocks; all C verifiers reject and EUF-CMA remains intact
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
@@ -13,7 +13,7 @@ Date: 2026-12-23
 ## Defect
 
 The submitted SageMath reference implementation
-(`Additional_Implementations/sage/snova.sage` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/sage/snova.sage`))
+(`Additional_Implementations/sage/snova.sage`)
 shares one parser (`expand_gf`) and one verifier (`verify`) across all
 parameter sets supported by the script (all nine recommended Table 5 `q = 16`
 sets as well as Table 6 alternatives over `q in {11, 13, 16, 19, 23}`). Two
@@ -22,8 +22,8 @@ Algorithms 2, 20, and 21 (see [SNOVA-22](/nist/reports/SNOVA-22.html)) — break
 unforgeability (SUF-CMA) and encoding canonicality:
 
 1. **Unbounded pre-salt signature insertion
-   (`snova.sage:478-481` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/sage/snova.sage#L478`),
-   `snova.sage:124-138` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/sage/snova.sage#L124`)):**
+   (`snova.sage:478-481`,
+   `snova.sage:124-138`):**
    `verify(pk, sig_bytes, msg)` (lines 474–512; indicates acceptance by
    returning `None` without raising and rejection by raising `Exception`) slices
    the 16-byte salt from the *end* of `sig_bytes`, decodes the entire prefix
@@ -72,10 +72,10 @@ unforgeability (SUF-CMA) and encoding canonicality:
    `verify()` without raising.
 
 2. **Missing partial-block canonicality check
-   (`snova.sage:133-137` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/sage/snova.sage#L133`)):**
+   (`snova.sage:133-137`):**
    Because the inner loop unconditionally runs `for i in range(PACK_GF)` rather
    than stopping at `len(res) < num` (as C's `expand_gf` does at
-   `snova_ref.c:319-332` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L319`)),
+   `snova_ref.c:319-332`),
    the remainder check `if check and sum:` tests only `< q^{PACK_GF}` rather
    than `< q^{rem}` on a partial final block:
    - On Table 6 `q16-III-l5` (`n * l * r = 31 * 5 * 5 = 775`, odd), the final
@@ -140,7 +140,10 @@ parallel to [MQOM-6](/nist/reports/MQOM-6.html):
   recommended Table 5 parameter sets (plus same-length non-canonical aliases on
   partial-block Table 6 sets), breaking SUF-CMA end to end.
 - The defect is confined to `Additional_Implementations/sage/snova.sage`. All
-  five submitted C implementation trees reject every mutated signature, and
+  five submitted C implementation trees (`Reference_Implementation`,
+  `Optimized_Implementation`, and
+  `Additional_Implementations/{generic,AVX2,GFNI}`) reject every mutated
+  signature, and
   NIST's required EUF-CMA security property remains intact with no fresh-message
   forgery or secret-key leakage.
 

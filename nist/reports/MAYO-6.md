@@ -3,7 +3,7 @@
 Severity: Low
 Status: Lead
 Layer: Design
-Affected: Five On-Ramp Round 3 Table 2.2 additional parameter sets at r=1 (two Category 3, three Category 5), plus one Category 1 Table 2.2 set by 0.6 bit at r=0; for the four main implemented sets (MAYO1, MAYO2, MAYO3, MAYO5 in Table 2.1), the estimator finds no admissible tuple or stays above target
+Affected: Five Table 2.2 Category 3/5 additional parameter sets at r = 1 (plus one Category 1 Table 2.2 set at r = 0)
 Discovery: Hard
 Exploitation: Conditional public-key key-recovery cost/model estimate in a free-memory RAM model; no full-scale attack or memory-aware category comparison
 Remediation: Moderate

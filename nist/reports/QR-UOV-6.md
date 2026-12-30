@@ -3,7 +3,7 @@
 Severity: Informational
 Status: Confirmed
 Layer: Design
-Affected: The nine Appendix B parameter sets (q = 31 and q = 7); the six main q = 127 sets are consistent
+Affected: Specification of the nine Appendix B parameter sets (q = 31 and q = 7; main q = 127 sets unaffected)
 Discovery: Moderate
 Exploitation: Specification omission; with the only stated value the Theorem 2 premise would fail within 2^64 signatures, but the code uses larger values and no consequence was demonstrated
 Remediation: Local
@@ -19,7 +19,7 @@ proof variant) appears anywhere in the specification. The submitted header
 uses Delta = 3 for q = 31 and Delta = 4 for q = 7
 (`qruov_param.h`, identical in the three trees), and signing rejects a
 system of rank below `m − Delta`
-(`qruov_common.c` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/qruov_common.c`)).
+(`qruov_common.c`).
 §4.5 introduces "the proposed QR-UOV parameter sets", so "all parameter sets"
 may refer to the main sets only.
 

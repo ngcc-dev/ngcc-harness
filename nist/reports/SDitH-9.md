@@ -3,19 +3,19 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: All four Category I parameter sets (cat1_fast, cat1_short, cat1_fast_cipherpow, cat1_short_cipherpow) on the portable GF(2^128) path in all 24 Reference_Implementation and Optimized_Implementation directories (byte-identical vole_private.h, sdith_prng.c, gf128.c, and piop_circuit.c) when built with GCC -flto (strict-aliasing miscompilation) or GCC -Os on x86-64 (misaligned 128-bit load SIGSEGV); default Release builds, clang builds, AVX2 kernels, and Categories III/V are not affected
+Affected: Reference and Optimized portable GF(2^128) backend in GCC -flto or x86-64 GCC -Os builds, four Category I parameter sets
 Discovery: Moderate
-Exploitation: Under non-default GCC -O3 -DNDEBUG -flto, strict-aliasing UB zeroes all 9,928 regular H' entries on Category I so 0% of emitted signatures verify and h_piop acts as an offline oracle leaking 2 to 3 of 56 secret chunk coordinates per key (leaving residual RSD >= 2^196.6, more than 53 bits above Category I); under GCC -Os -DNDEBUG on x86-64, misaligned 128-bit SSE loads crash sdith_verify with SIGSEGV
+Exploitation: Non-default GCC -flto miscompiles Cat I signing (0% verify, leaking 2–3/56 chunks with residual RSD >= 2^196.6) and x86-64 GCC -Os crashes sdith_verify with SIGSEGV; no key recovery
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd); independent root-cause C11 UB confirmation, GCC -flto and -Os witnesses, offline h_piop oracle verification, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
 
 ## Defect
 
-The portable `GF(2^128)` backend shared across all 24 `Reference_Implementation`
+The portable `GF(2^128)` backend (used by all four Category I parameter sets: `cat1_fast`, `cat1_short`, `cat1_fast_cipherpow`, and `cat1_short_cipherpow`) shared across all 24 `Reference_Implementation`
 and `Optimized_Implementation` directories represents field elements with
 `union gf128_t`
-(`vole_private.h:59-62` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/vole_private.h#L59`)):
+(`vole_private.h:59-62`):
 
 ```c
 union gf128_t {
@@ -33,13 +33,13 @@ aliasing or alignment requirements
 
 1. **Strict-aliasing undefined behavior (C11 §6.5p7).**
    `rows_times_chall_ref_generic`
-   (`sdith_prng.c:898-922` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_prng.c#L898`))
+   (`sdith_prng.c:898-922`)
    allocates `flambda_max_t acc = {0, 0, 0, 0};`, `flambda_max_t h = {0, 0, 0, 0};`,
    and `flambda_max_t term;` — where `flambda_max_t` is `uint64_t[4]`
-   (`commons.h:29` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/commons.h#L29`))
+   (`commons.h:29`)
    — and passes them through `flambda_t*` (`void*`) to
    `gf128_flambda_product_ref` and `gf128_flambda_sum_ref`
-   (`gf128.c:62-81` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/gf128.c#L62`)),
+   (`gf128.c:62-81`),
    which read and write via `union gf128_t::v128` (`__uint128_t`). Because
    `union gf128_t` has no `uint64_t` member, accessing a `uint64_t[4]` object
    through `gf128*` violates C11 §6.5p7. When whole-program optimization
@@ -51,13 +51,13 @@ aliasing or alignment requirements
    leaving the `432` identity-block entries and `chall_a_y` intact).
 
    In signing
-   (`sdith_signature.c:429-477` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L429`)),
+   (`sdith_signature.c:429-477`),
    the zeroed `H'` block makes the PIOP check-zero constant term equal
    `f0' = <gamma, y + x_A>` instead of `0`, where `x_A` is the subset of secret
    error positions falling in the `432`-column identity block of `H = [I | H']`
-   (chunk 0 in `0, 185)`, chunk 1 in `[185, 370)`, and chunk 2 whenever it
+   (chunk 0 in `[0, 185)`, chunk 1 in `[185, 370)`, and chunk 2 whenever it
    falls in `[370, 432)`, probability `62/185`). Because `prover_cst_vole_check_zero_gate_ct_ref`
-   ([`piop_circuit.c:82-100` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/piop_circuit.c#L82`))
+   (`piop_circuit.c:82-100`)
    omits `f0'` and hashes the untransmitted first coefficient `alpha_1` into
    `h_piop`, the verifier's reconstructed `alpha_1` (under the same zeroed `H'`)
    satisfies `alpha_1_verif XOR alpha_1_signer = f0' * delta1`. Consequently,
@@ -70,7 +70,7 @@ aliasing or alignment requirements
 
 2. **Misaligned `__uint128_t*` cast undefined behavior.**
    `verifier_cst_vole_packed_secret_input_ref`
-   (`piop_circuit.c:62,75` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/piop_circuit.c#L62`))
+   (`piop_circuit.c:62,75`)
    declares `uint8_t buf[32] = {0};` (alignment 1, omitting the alignment
    requirement checked for all other operands at lines 55–57) and passes `buf`
    to `vole_params->flambda_sum`, which casts it to `const gf128*` (16-byte

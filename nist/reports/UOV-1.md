@@ -19,16 +19,16 @@ and timing trace but is not encoded explicitly in the returned signature.
 The signer marks the secret key as secret for its Valgrind analysis, derives
 vinegar from the secret-key seed, message, salt, and counter, and combines it
 with the secret central map to form the signing system. The salt is sampled at
-`ov.c:101` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov.c#L101`), the
+`ov.c:101`, the
 vinegar is derived at lines 121--130, and the matrix is constructed at line
 138.
 The portable Gaussian eliminator returns the accumulated pivot-success bit at
-`blas_matrix_ref.c:88` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/blas_matrix_ref.c#L88`)
+`blas_matrix_ref.c:88`
 or
-`blas_matrix_ref.c:208` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/blas_matrix_ref.c#L208`).
+`blas_matrix_ref.c:208`.
 Immediately before branching, the caller explicitly marks `l1_succ` public to
 Valgrind, then continues or exits the attempt loop at
-`ov.c:146` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov.c#L146`) and
+`ov.c:146` and
 lines 156--162 for GF(16). It generates counters 0 through 255, but the check
 at line 171 also rejects a success found on the last attempt because
 `n_attempt` has already reached 256.
@@ -41,9 +41,8 @@ distribution is independent of the long-term secret map. A fixed public salt
 does not make the vinegar or hidden signing matrix public because their
 derivation includes the secret seed and secret map.
 
-The 12 harnessed reference directories have byte-identical `ov.c` files,
-SHA-256 `863e59ecf3838fa8643c3a65e0bfa8cb86eeefaec7a31f1260767b2a7444affc`,
-so the trace applies to every key format and parameter set. Run:
+The 12 harnessed reference directories have byte-identical `ov.c` files, so the
+trace applies to every key format and parameter set. Run:
 
 ```sh
 python3 UOV/reproduce_uov_1.py --output UOV/results/UOV-1.json

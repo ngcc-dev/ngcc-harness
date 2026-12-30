@@ -3,16 +3,16 @@
 Severity: Low
 Status: Lead
 Layer: Design
-Affected: All six GF(2) parameter sets (MQOM3-L1/L3/L5-gf2-shorter-ct and -ot, n = m = 160, 240, 320, across Reference_Implementation and Optimized_Implementation): all six sets are priced in Tables 24 and 25 (standard MQ), and the three -ct sets are additionally priced in Table 28 (PGOW-MQ); the twelve GF(16) sets are unaffected (Table 23 margins +18.7 to +30.1 bits)
+Affected: All six GF(2) CT and OT parameter sets (twelve GF(16) sets unaffected)
 Discovery: Moderate
-Exploitation: Cost/model margin check of the specification's own memory-uncharged Boolean MQ and PGOW-MQ tables and closed-form Crossbred/Dinur formulas (Table 24 Category 1 Crossbred search phase +1.35 bits; Tables 25 and 28 at -2 to -4 bits across Categories 1, 3, and 5); no attack execution or external estimator run
+Exploitation: Specification cost-model margin check on GF(2) sets (+1.35 bits in Table 24 at Category 1; -2 to -4 bits in d*2^n Tables 25 and 28); no attack execution
 Remediation: Moderate
 Credit: Bhabani Sankar Das (@007bsd); independent verification of specification formulas and Table 24/25/28 margins by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
 
 ## Security-margin calculation
 
-MQOM v3's six Boolean (`gf2-shorter`) parameter sets instantiate `n = m = 160`,
+MQOM v3's six Boolean (`gf2-shorter`) parameter sets (`MQOM3-L1/L3/L5-gf2-shorter-ct` and `-ot`) instantiate `n = m = 160`,
 `240`, and `320` over `GF(2)` for both correlated-tree (`-ct`) and one-tree
 (`-ot`) variants (Table 7, physical p.48 / printed p.44;
 `mqom3_parameters_cat{1,3,5}_gf2_shorter_{ct,ot}.h`, `MQOM3_PARAM_BASE_FIELD 1`).

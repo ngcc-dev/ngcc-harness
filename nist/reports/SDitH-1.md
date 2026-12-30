@@ -3,7 +3,7 @@
 **Severity:** Medium
 **Status:** Confirmed
 **Layer:** Side-channel
-**Affected:** On-Ramp Round 3 portable reference key generation and signing; all 12 parameter sets, including repository KAT builds
+**Affected:** Reference implementation key generation and signing across all 12 parameter sets
 **Discovery:** Trivial
 **Exploitation:** Measured fixed-vs-random timing channel at rsd.c:63 (sampling quotient bits) in shipped CMake Release key generation; AES T-table path unmeasured at this resolution; no witness map or key recovery
 **Remediation:** Local
@@ -16,10 +16,10 @@ The public harness deliberately builds the portable submitted reference backend
 with `ONLY_REF_IMPLEMENTATION` for all 12 libraries. Secret-dependent traces
 occur in both key generation and signing.
 
-During key generation, `sdith_prng.c:1002-1024` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_prng.c#L1002`)
+During key generation, `sdith_prng.c:1002-1024`
 uses the secret-key seed directly as the AES-128 or Rijndael-256 key for the
 key-generation PRG. At Category 1, the reference cipher's
-`aes_ansi_littleendian_ref.c:338-385` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/lib/aes/aes_ansi_littleendian_ref.c#L338`)
+`aes_ansi_littleendian_ref.c:338-385`
 indexes `Te0` through `Te3` with cipher state and also uses `Te4` during the
 key schedule. At Categories 3 and 5, the reference Rijndael-256 cipher indexes
 its byte S-box with secret state at `lib/aes/rijndael256.c:69` and with key
@@ -27,9 +27,9 @@ bytes in the key schedule at `lib/aes/rijndael256.c:140-145`. Those memory
 addresses therefore depend on the secret seed on a cacheful machine.
 
 Witness positions are derived from the same secret PRG in
-`rsd.c:46-64` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/rsd.c#L46`).
+`rsd.c:46-64`.
 The accepted 32-bit draw is passed at `rsd.c:63` to
-`div_rem_u32_ct_ref` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/ct_utils.c#L27`),
+`div_rem_u32_ct_ref` (`ct_utils.c:27`),
 whose fixed 32-round loop branches on the secret partial remainder at lines
 33–36. In shipped CMake `Release` builds (`-O3 -g3 -Wall -Werror -DNDEBUG`,
 `-DONLY_REF_IMPLEMENTATION`), `objdump` confirms a secret `cmp` + conditional
@@ -40,12 +40,12 @@ themselves to `div_rem_u32_ct_ref`; its isolated timing channel and emulated
 branch-trace witness recovery are recorded separately as [SDitH-4](/nist/reports/SDitH-4.html).
 
 Signing reaches the same reference table cipher with ephemeral secret state.
-`sdith_signature.c:348-358` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L348`)
+`sdith_signature.c:348-358`
 copies fresh entropy into the secret GGM root seed and invokes the prover tree
 expansion. The expansion derives every internal node and leaf, then schedules
 each leaf seed as an AES/Rijndael key
-(`vole_expansion.c:146-218` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/vole_expansion.c#L146`),
-`sdith_prng.c:19-70` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_prng.c#L19`)).
+(`vole_expansion.c:146-218`,
+`sdith_prng.c:19-70`).
 The reference key schedule and encryption therefore expose table addresses
 derived from secret GGM seeds on every signature. In particular, recovering a
 hidden leaf seed would expose its VOLE mask; the public opening and witness

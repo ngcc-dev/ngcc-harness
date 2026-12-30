@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: crypto_sign and crypto_sign_open in all 24 Reference_Implementation and Optimized_Implementation directories (byte-identical generator/sign.c; reference sdith_cat1_fast run)
+Affected: Reference and Optimized NIST API wrappers on aliased or overlapping buffers, all 12 parameter sets
 Discovery: Trivial
-Exploitation: Interoperability and correctness failure on overlapping SUPERCOP/NIST API buffers: partial overlap m = sm + offset (1 <= offset < CRYPTO_BYTES) overwrites signature bytes before sdith_verify runs and makes crypto_sign_open reject every honest signature, while in-place sm == m calls invoke overlapping-memcpy undefined behavior
+Exploitation: Caller-visible verification failure and unauthenticated output write on partially overlapping NIST API buffers, plus overlapping-memcpy UB on sm == m; no forgery or key recovery
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-11
@@ -14,21 +14,21 @@ Date: 2026-12-11
 
 All 24 parameter-set directories across `Reference_Implementation` and
 `Optimized_Implementation` ship the same NIST API wrapper
-(`generator/sign.c` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/generator/sign.c`)).
+(`generator/sign.c`).
 Both `crypto_sign` and `crypto_sign_open` copy the message with `memcpy` before
 running the cryptographic operation:
 
 - In `crypto_sign`
-  (`generator/sign.c:44-45` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/generator/sign.c#L44`)):
+  (`generator/sign.c:44-45`):
   `memcpy(sm, m, mlen);` followed by
   `sdith_sign(&SIGNATURE_PARAMS, sm + mlen, m, mlen, sk, entropy, tmp_space);`.
 - In `crypto_sign_open`
-  (`generator/sign.c:59-63` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/generator/sign.c#L59`)):
+  (`generator/sign.c:59-63`):
   `*mlen = smlen - CRYPTO_BYTES; memcpy(m, sm, *mlen);` followed by
   `res = sdith_verify(&SIGNATURE_PARAMS, sm + *mlen, m, *mlen, pk, tmp_space); return !res;`.
 
 In the SUPERCOP / eBATS `crypto_sign` convention referenced by
-`doc/NIST-API-notes.pdf` (`doc/NIST-API-notes.pdf`) (p. 1), `sm` exposes the
+[`NIST api-notes.pdf`](https://csrc.nist.gov/CSRC/media/Projects/Post-Quantum-Cryptography/documents/example-files/api-notes.pdf) (p. 1), `sm` exposes the
 message followed by the `CRYPTO_BYTES` signature trailer (`sm[0 .. mlen)` and
 `sm[mlen .. mlen + CRYPTO_BYTES)`), and callers are permitted to pass aliased
 or overlapping `m` and `sm` buffers (for example, in-place `sm == m`). This

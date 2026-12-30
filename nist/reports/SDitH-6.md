@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: Specification of the six cipher-grinding (cipherpow) parameter sets; the hash-grinding sets and the submitted code are internally consistent
+Affected: Specification cipher-grinding pseudocode and prose across the six cipher-grinding parameter sets
 Discovery: Moderate
-Exploitation: Literal-specification interoperability failure across all six cipherpow parameter sets: omitting undocumented XOF prefixes 5 and/or 6 fails 0/8 bidirectionally across all 9 combinations on cat1/cat3/cat5_fast_cipherpow, and implementing Section 3.2.1 `Enc*` (96-byte XOF, bit 191, 0^64-padded 192-bit keys/plaintexts, 48-byte `LSB_192(c0) || LSB_192(c1)`) on Category III fails 0/8 bidirectionally on cat3_fast_cipherpow and cat3_short_cipherpow; both line 1 and the remark/code require at least 2^lambda cipher calls, so no forgery or key-recovery consequence follows
+Exploitation: Bidirectional interoperability failure between literal-specification and submitted C builds across all six cipherpow sets; grinding stays >= 2^lambda cipher calls with no forgery
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
@@ -24,8 +24,8 @@ specification departs from the submitted C implementation across all six
    schedule of the encryption call can be factorized, as they do not depend on
    the counter."* The submitted code follows the remark:
    `proofow_init_cipher_cat{1,3,5}_{ref,avx}`
-   (`sdith_prng.c:323-347,400-424,479-503` (`SDitH/submission/submission_package/Reference_Implementation/cat1_short_cipherpow/src/sdith_prng.c#L323`),
-   `sdith_prng_avx2.c:149-347` (`SDitH/submission/submission_package/Optimized_Implementation/cat1_short_cipherpow/src/sdith_prng_avx2.c#L149`))
+   (`sdith_prng.c:323-347,400-424,479-503`,
+   `sdith_prng_avx2.c:149-347`)
    absorbs a prefix byte and `h_piop` alone (no `ctr`) and runs the key
    schedule once, after which each counter runs two cipher calls and tests
    `w_pow - 1` bits. Because `tau * kappa + w_pow - log2(d) = lambda` holds
@@ -47,7 +47,7 @@ specification departs from the submitted C implementation across all six
    prefix `5` nor prefix `6` appears anywhere in the specification. By
    contrast, all 24 `Reference_Implementation` and `Optimized_Implementation`
    directories define `PROOFOW_H0_PREFIX = 5` and `PROOFOW_H1_PREFIX = 6`
-   (`sdith_signature.c:11-12` (`SDitH/submission/submission_package/Reference_Implementation/cat1_short_cipherpow/src/sdith_signature.c#L11`))
+   (`sdith_signature.c:11-12`)
    and unconditionally prepend byte `5` to the first XOF and byte `6` to the
    second XOF in `sdith_prng.c` and `sdith_prng_avx2.c`. In live isolated
    builds across `cat1_fast_cipherpow`, `cat3_fast_cipherpow`, and
@@ -65,8 +65,8 @@ specification departs from the submitted C implementation across all six
    `0^64` for Rijndael-256, and hashes `48` bytes
    `LSB_192(c0) || LSB_192(c1)` into the second XOF. By contrast,
    `proofow_*_cipher_cat3_{ref,avx}`
-   (`sdith_prng.c:479-550` (`SDitH/submission/submission_package/Reference_Implementation/cat3_fast_cipherpow/src/sdith_prng.c#L479`),
-   `sdith_prng_avx2.c:285-347` (`SDitH/submission/submission_package/Optimized_Implementation/cat3_fast_cipherpow/src/sdith_prng_avx2.c#L285`))
+   (`sdith_prng.c:479-550`,
+   `sdith_prng_avx2.c:285-347`)
    reuses the Category V 256-bit path verbatim (differing only in the 48-byte
    `h_piop`): it draws `128` bytes (`4 * 256` bits), sets bit `255` (`v64[3]`
    bit `63`) to `1`, schedules full 256-bit keys on full 256-bit plaintexts,

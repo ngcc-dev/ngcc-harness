@@ -3,9 +3,9 @@
 Severity: Medium
 Status: Confirmed
 Layer: Implementation
-Affected: Reference_Implementation_Python (mqom/parsing.py, mqom/mqom.py, and kats/pqcgenkat_sign.py) for all 18 On-Ramp Round 3 CT and OT parameter sets; C Reference_Implementation verifiers are not affected (runtime witnesses run on Cat 1/3/5 gf16_fast CT and OT sets)
+Affected: Python reference implementation verifier and KAT wrapper, all 18 parameter sets (C verifiers unaffected)
 Discovery: Moderate
-Exploitation: Trivial same-message SUF-CMA forgery in the submitted Python reference verifier: appending any non-empty byte string to a valid signature yields distinct accepted signatures for the same key and message across all 18 parameter sets (all four C verifier paths reject trailing bytes), while the KAT wrapper kats/pqcgenkat_sign.py:crypto_sign_open discards MQOM3.verify's boolean return value and accepts all-zero forged signatures without raising (execute_one_kat_sig comments out its crypto_sign_open call, and MQOM3.verify itself returns False); EUF-CMA in MQOM3.verify remains intact
+Exploitation: Same-message SUF-CMA malleability in Python MQOM3.verify via arbitrary trailing bytes (plus fail-open uncalled KAT crypto_sign_open); C verifiers and EUF-CMA remain intact
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
@@ -18,14 +18,14 @@ defines one shared parser and verifier (`MQOM3.verify`) and one NIST-style
 KAT wrapper (`kats/pqcgenkat_sign.py`) used by all 18 parameter sets
 (Categories 1, 3, and 5; GF(2) and GF(16); Correlated-Tree and One-Tree).
 Five related parser and wrapper verification defects live in
-`parsing.py` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/parsing.py`),
-`mqom.py` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/mqom.py`),
+`parsing.py`,
+`mqom.py`,
 and
-`pqcgenkat_sign.py` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/kats/pqcgenkat_sign.py`):
+`pqcgenkat_sign.py`:
 
 1. **SUF-CMA signature suffix malleability and Python-vs-C verifier divergence
-   (`parsing.py:79-85` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/parsing.py#L79-L85`),
-   `mqom.py:163-183` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/mqom.py#L163-L183`)):**
+   (`parsing.py:79-85`,
+   `mqom.py:163-183`):**
    `ArrayFrmt.parse` slices each fixed-size field from the front of `bytestr`
    and discards any unread remainder without checking `len(bytestr) == 0`:
 
@@ -46,27 +46,27 @@ and
    `True` for the same public key and message. By contrast, all four C
    reference verifier paths (`crypto_sign_verify`, `Verify_default`,
    `Verify_memopt`, and `CT/OT_StreamedVerify`, e.g.,
-   `crypto_sign.c:143-145` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/crypto_sign.c#L143-L145`))
+   `crypto_sign.c:143-145`)
    require exact signature length and reject trailing bytes (`-1`).
 
 2. **Unhandled `AssertionError` on truncated signatures
-   (`parsing.py:18-20` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/parsing.py#L18-L20`),
-   `mqom.py:167` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/mqom.py#L167`)):**
+   (`parsing.py:18-20`,
+   `mqom.py:167`):**
    When `len(sig) < self.get_signature_bytesize()`, `ByteStrFrmt.parse` raises
    an uncaught `AssertionError` instead of `MQOM3.verify` returning `False`.
 
 3. **Trailing bytes ignored by `pk_format.parse`, `MatrixFrmt.parse`, and
    `parsing.parse`
-   (`parsing.py:59-65,87-94` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/parsing.py#L59-L65`)):**
+   (`parsing.py:59-65,87-94`):**
    `pk_format.parse(pk + extra)` returns the same parsed tuple as
    `pk_format.parse(pk)`, and `MatrixFrmt.parse` and module-level `parse()`
    likewise discard trailing bytes. `MQOM3.verify(pk + extra, msg, sig)` still
    returns `False` only because
-   `mqom.py:178` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/mqom.py#L178`)
+   `mqom.py:178`
    hashes the raw `pk` byte string into `presig_id`.
 
 4. **Bit/byte unit mismatch in `VectorFrmt.parse`
-   (`parsing.py:39` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/parsing.py#L39`)):**
+   (`parsing.py:39`):**
 
    ```python
    assert bitstr[self._length * self._field.bitsize:] == '0'*(self.get_bytesize()-self._length * self._field.bitsize)
@@ -80,7 +80,7 @@ and
    because every MQOM parameter set has byte-aligned vector lengths (`bitstr[8*bytes:] == ''`).
 
 5. **KAT wrapper `crypto_sign_open` discards `MQOM3.verify`'s return value
-   (`kats/pqcgenkat_sign.py:20-26` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/kats/pqcgenkat_sign.py#L20-L26`)):**
+   (`kats/pqcgenkat_sign.py:20-26`):**
 
    ```python
    def crypto_sign_open(scheme, pk, sm):
@@ -97,7 +97,7 @@ and
    on any forged signature of length `sig_bytesize` — including an all-zero
    signature — even though `MQOM3.verify` itself returns `False`. During KAT
    generation, `execute_one_kat_sig`
-   (`kats/pqcgenkat_sign.py:57-61` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/kats/pqcgenkat_sign.py#L57-L61`))
+   (`kats/pqcgenkat_sign.py:57-61`)
    comments out its `#msg2 = crypto_sign_open(scheme, pk, sm)` / `#assert msg == msg2`
    check, so this fail-open wrapper is not invoked by `kat.py`, but any caller
    importing `kats.pqcgenkat_sign.crypto_sign_open` as a NIST-style attached

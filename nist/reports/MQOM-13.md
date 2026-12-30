@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: `Verify_default` (`sign.c`) and `Verify_memopt` (`sign_memopt.c`), byte-identical across all 36 `Reference_Implementation` and `Optimized_Implementation` directories covering all 18 On-Ramp Round 3 CT and OT parameter sets, reached via `crypto_sign_verify` and `crypto_sign_open` (`crypto_sign.c`); `CT_StreamedVerify` and `OT_StreamedVerify` copy the header into context once and are unaffected; runtime witnesses run on `mqom3_cat1_gf16_fast_ct` and `mqom3_cat1_gf16_fast_ot`
+Affected: Reference and Optimized C one-shot verification APIs, all 18 parameter sets (streaming verifiers unaffected)
 Discovery: Moderate
-Exploitation: Deterministic mid-call buffer-mutation witness under a `--wrap` hook: flipping `sig_id[0]` in the caller signature buffer after `DeriveChallenge` and before final `memcmp` causes unmodified `Verify_default` and `Verify_memopt` to fail closed (`-1`), confirming a live second fetch; requires a hostile concurrent writer on caller-owned memory outside the NIST C API contract, and no forgery, crash, or leak was demonstrated
+Exploitation: Mid-call buffer-mutation witness confirming Verify_default and Verify_memopt double-fetch sig_id (failing closed); requires concurrent mutation outside the NIST C API, with no forgery
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd), with AI assistance (upstream mqom/mqom-v3#12); independent verification by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-19
@@ -19,40 +19,40 @@ signature header (`sig_id || salt || nonce`) into local storage on entry
 [mqom-v3#12](https://github.com/mqom/mqom-v3/issues/12)):
 
 - **`Verify_default`** (byte-identical across all 36 `Reference_Implementation`
-  and `Optimized_Implementation` directories):
+  and `Optimized_Implementation` directories covering all 18 CT and OT parameter sets):
   1. Sets `const uint8_t *sig_id = &sig[pos];` at
-     `sign.c:255` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign.c#L255`).
+     `sign.c:255`.
   2. First read: passes `sig_id` into `DeriveChallenge(sig_id, nonce, i_star, ...)`
-     at `sign.c:283` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign.c#L283`),
+     at `sign.c:283`,
      which verifies the grinding proof-of-work and derives the challenge vector
      `i*`.
   3. Evaluates the entire BLC opening (`BLC_Eval` at
-     `sign.c:289` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign.c#L289`)),
+     `sign.c:289`),
      recomputes the PIOP polynomials, and hashes `com2'`, `presig_id'`, and
      `sig_id' = Hash_4(presig_id', msg_hash)`.
   4. Second read: compares the recomputed `sig_id'` directly against the live
      caller pointer via `memcmp(sig_id, sig_id_, MQOM3_PARAM_DIGEST_SIZE)` at
-     `sign.c:343` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign.c#L343`).
+     `sign.c:343`.
 - **`Verify_memopt`** (selected when `VERIFY_MEMOPT=1`,
-  `sign.h:26-29` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign.h#L26-L29`),
+  `sign.h:26-29`,
   also byte-identical across all 36 directories): aliases `sig_id = &sig[pos]`
-  at `sign_memopt.c:456` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_memopt.c#L456`),
+  at `sign_memopt.c:456`,
   calls `DeriveChallenge(sig_id, nonce, i_star, ...)` at
-  `sign_memopt.c:484` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_memopt.c#L484`),
+  `sign_memopt.c:484`,
   and performs `memcmp(sig_id, sig_id_, MQOM3_PARAM_DIGEST_SIZE) != 0` at
-  `sign_memopt.c:665` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_memopt.c#L665`).
+  `sign_memopt.c:665`.
 
 Both paths are reached through `crypto_sign_verify`
-(`crypto_sign.c:147` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/crypto_sign.c#L147`))
+(`crypto_sign.c:147`)
 and `crypto_sign_open`
-(`crypto_sign.c:179` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/crypto_sign.c#L179`)).
+(`crypto_sign.c:179`).
 By contrast, the specification's Algorithm 4 (`Verif`, physical p.27 / printed
 p.23) parses `(sig_id, salt, nonce, opening) = Parse(sig)` once at line 2 and
 uses that value at lines 3 and 11, and the package's own streaming verifiers
 copy `sig_id` and `salt` into their internal context before calling
 `DeriveChallenge`
-(`verify_stream_ct.c:34-35` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/verify_stream_ct.c#L34-L35`),
-`verify_stream_ot.c:36-37` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/verify_stream_ot.c#L36-L37`)).
+(`verify_stream_ct.c:34-35`,
+`verify_stream_ot.c:36-37`).
 
 If an untrusted actor can concurrently modify the caller-owned signature buffer
 between `DeriveChallenge` and the final `memcmp` (for example, a TEE,
@@ -134,9 +134,9 @@ while also articulating the case for `Informational`. This project rates it
 ## Remediation
 
 At the top of `Verify_default`
-(`sign.c:253-261` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign.c#L253-L261`))
+(`sign.c:253-261`)
 and `Verify_memopt`
-(`sign_memopt.c:454-462` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_memopt.c#L454-L462`)),
+(`sign_memopt.c:454-462`),
 copy `sig_id`, `salt`, and `nonce` into fixed-size stack arrays (`uint8_t
 sig_id[MQOM3_PARAM_DIGEST_SIZE]`, etc.) and use those copies for
 `DeriveChallenge`, `BLC_Eval`, and the final `memcmp`, matching

@@ -3,7 +3,7 @@
 Severity: Informational
 Status: Confirmed
 Layer: Design
-Affected: Earlier Round-1 design; mitigated in Round 2 and, per the submitters, by fixed ABQ in On-Ramp Round 3
+Affected: Round 1 parameter sets, notably l = 2 and l = 3 (mitigated in Round 2 and, per the submitters, fixed-ABQ Round 3)
 Discovery: Non-trivial
 Exploitation: Published weak-key universal forgery on historical configurations; no current On-Ramp Round 3 exploit reproduced locally
 Remediation: None
@@ -20,7 +20,7 @@ Beullens identifies SNOVA's structured whipping transformation and uses rank red
 
 The [SNOVA team's August 22, 2024 response](https://groups.google.com/a/list.nist.gov/g/pqc-forum/c/w_VTjKtIeAk) acknowledges problematic weak keys for l=2 and l=3 and temporarily discourages those sets. Its September 30 follow-up describes adjustments intended to retain the key/signature sizes. This response is mitigation evidence for a historical version, not proof that a particular new source build has been exhaustively analyzed.
 
-The [On-Ramp Round 3 specification](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/SNOVA_specifications.pdf), physical pp.18–19, explicitly states that the Round-1 weak-key issue was resolved in the Round-2 update. On-Ramp Round 3 additionally fixes the public ABQ generation seed; Algorithm 7 uses `SNOVA_ABQ` for recommended sets and describes checking the generated Q matrices for nonzero values. The current header (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_S/snova.h#L37`) defaults `FIXED_ABQ` to 1 and `ROUND2_T12` to 0; the reference initialization (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_S/snova_ref.c#L231`) selects fixed ABQ generation through line 244. Current recommended parameter names and tuples differ from the original SNOVA-37-17-2 example.
+The [On-Ramp Round 3 specification](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/SNOVA_specifications.pdf), physical pp.18–19, explicitly states that the Round-1 weak-key issue was resolved in the Round-2 update. On-Ramp Round 3 additionally fixes the public ABQ generation seed; Algorithm 7 uses `SNOVA_ABQ` for recommended sets and describes checking the generated Q matrices for nonzero values. The current header (`snova.h:37`) defaults `FIXED_ABQ` to 1 and `ROUND2_T12` to 0; the reference initialization (`snova_ref.c:231`) selects fixed ABQ generation through line 244. Current recommended parameter names and tuples differ from the original SNOVA-37-17-2 example.
 
 These source observations explain why the historical random-ABQ weak-key frequency cannot simply be assigned to the pinned v3.0 recommended keys. They do not prove that every fixed whipping map is secure: the current specification's §5.2.2 still analyzes MinRank-assisted forgery and states heuristic rank-distribution assumptions.
 

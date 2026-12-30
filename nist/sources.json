@@ -1469,5 +1469,119 @@
       "Theorem F",
       "correctness of the circuit not proved"
     ]
+  },
+  {
+    "id": "xkcp-cve-2022-37454",
+    "title": "XKCP GitHub Security Advisory GHSA-6w4m-2xhg-2658 (CVE-2022-37454): Buffer overflow in sponge queue functions",
+    "url": "https://github.com/XKCP/XKCP/security/advisories/GHSA-6w4m-2xhg-2658",
+    "schemes": [
+      "FAEST",
+      "MQOM",
+      "SDitH"
+    ],
+    "kind": "code-metadata",
+    "role": "Upstream XKCP advisory for CVE-2022-37454 (32-bit partialBlock + byteIOIndex integer overflow in KeccakSponge.inc) affecting bundled sponge code in FAEST-16, MQOM-18, and SDitH-18",
+    "required_text": [
+      "CVE-2022-37454",
+      "sponge queue"
+    ]
+  },
+  {
+    "id": "faest-ref-issue-22",
+    "title": "faest-sign/faest-ref GitHub issue #22: UBSan: misaligned 64-bit loads in bundled XKCP Keccak opt64",
+    "url": "https://github.com/faest-sign/faest-ref/issues/22",
+    "schemes": [
+      "FAEST"
+    ],
+    "kind": "code-metadata",
+    "role": "Upstream issue on misaligned 64-bit loads in bundled KeccakP-1600-opt64.c (FAEST-18) whose XKCP refresh in commit 2da82cd also replaced pre-CVE-2022-37454 KeccakSponge.inc (FAEST-16)",
+    "required_text": [
+      "Keccak",
+      "opt64"
+    ]
+  },
+  {
+    "id": "faest-ref-commit-2da82cd",
+    "title": "faest-sign/faest-ref commit 2da82cd: Update sha3 with from XKCP (fixes #22)",
+    "url": "https://github.com/faest-sign/faest-ref/commit/2da82cd",
+    "schemes": [
+      "FAEST"
+    ],
+    "kind": "code-metadata",
+    "role": "Post-Round-3 upstream commit updating bundled XKCP sha3/ in faest-ref (closing CVE-2022-37454 in KeccakSponge.inc for FAEST-16 and adding load-store.h for FAEST-18)",
+    "required_text": [
+      "Update sha3",
+      "KeccakSponge.inc"
+    ]
+  },
+  {
+    "id": "mayo-c-commit-412cb8a",
+    "title": "PQCMayo/MAYO-C commit 412cb8a (#14): fix(ef): use a constant-time mask for below_pivot in generic EF()",
+    "url": "https://github.com/PQCMayo/MAYO-C/commit/412cb8a",
+    "schemes": [
+      "MAYO"
+    ],
+    "kind": "code-metadata",
+    "role": "Post-Round-3 upstream commit by Lim, Thing-han replacing unmasked below_pivot * elt_to_elim with ct_compare_8 and bitwise AND in src/generic/echelon_form.h (MAYO-10)",
+    "required_text": [
+      "below_pivot",
+      "ct_compare_8"
+    ]
+  },
+  {
+    "id": "mqom-v3-commit-a698752",
+    "title": "mqom/mqom-v3 commit a698752: rijndael: erase the ct64 states after each encryption",
+    "url": "https://github.com/mqom/mqom-v3/commit/a698752",
+    "schemes": [
+      "MQOM"
+    ],
+    "kind": "code-metadata",
+    "role": "Post-Round-3 upstream commit erasing bitsliced Rijndael ct64 q, w, and w_tmp stack states in rijndael_ct64_enc.h (MQOM-19)",
+    "required_text": [
+      "rijndael_cleanse",
+      "rijndael_ct64_enc.h"
+    ]
+  },
+  {
+    "id": "mqom-v3-commit-951a729",
+    "title": "mqom/mqom-v3 commit 951a729: blc, keygen: erase the secret buffers of the SeedCommit x2/x4 variants",
+    "url": "https://github.com/mqom/mqom-v3/commit/951a729",
+    "schemes": [
+      "MQOM"
+    ],
+    "kind": "code-metadata",
+    "role": "Post-Round-3 upstream commit adding mqom_cleanse calls to SeedCommit x2/x4 helpers and keygen.c error cleanup (MQOM-19)",
+    "required_text": [
+      "SeedCommit",
+      "seed_commit_impl.h"
+    ]
+  },
+  {
+    "id": "mqom-v3-commit-22fd585",
+    "title": "mqom/mqom-v3 commit 22fd585: sha3: rebuild libhash.a from scratch and fingerprint the platform",
+    "url": "https://github.com/mqom/mqom-v3/commit/22fd585",
+    "schemes": [
+      "MQOM"
+    ],
+    "kind": "code-metadata",
+    "role": "Post-Round-3 upstream commit clearing stale libhash.a members and including HEADERS_INCLUDE in CFLAGS_FINGERPRINT in sha3/Makefile (MQOM-20)",
+    "required_text": [
+      "libhash.a",
+      "HEADERS_INCLUDE"
+    ]
+  },
+  {
+    "id": "mqom-v3-commit-640f367",
+    "title": "mqom/mqom-v3 commit 640f367: sha3: add the missing ARMv7-A NEON Keccak permutation",
+    "url": "https://github.com/mqom/mqom-v3/commit/640f367",
+    "schemes": [
+      "MQOM"
+    ],
+    "kind": "code-metadata",
+    "role": "Post-Round-3 upstream commit adding missing sha3/arm32_neon/KeccakP-1600-armv7a-le-neon-gcc.s listed in sha3/Makefile (MQOM-20)",
+    "required_text": [
+      "KeccakP-1600-armv7a-le-neon-gcc.s",
+      "ARMv7-A"
+    ]
   }
 ]

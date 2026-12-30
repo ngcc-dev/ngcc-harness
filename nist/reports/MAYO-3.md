@@ -3,7 +3,7 @@
 Severity: Low
 Status: Lead
 Layer: Design
-Affected: On-Ramp Round 3 MAYO2 concrete Category-1 estimate
+Affected: MAYO-2 Category 1 concrete security estimate
 Discovery: Non-trivial
 Exploitation: Published heuristic direct-forgery cost model; no attack execution or experiments
 Remediation: Moderate

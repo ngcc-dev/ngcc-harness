@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Side-channel
-Affected: Both constant-time Round 3 signing cores when built with clang: all 18 `Optimized_Implementation` directories (`snova_opt_16.c:1184-1189` and `snova_opt_16_5.c:1206-1211`, observed at `-O3` and `-Os` on `SNOVA_I_K` and `-O3` on `SNOVA_V_S`) and all 36 `Additional_Implementations/AVX2` and `GFNI` directories under the documented portable backends `ARCH=ref` and `ARCH=portable_opt` (`src/platforms/x86_avx2/rct_sign_gfni.h:87-90`, `src/snova_core/snova_rect.h:124`, plus the shipped `wasm`/`build_wasmapi` targets which lack `__AVX2__` and build with LLVM-based `emcc`); `gcc 15.2` builds of the same sources and `ARCH=x86_avx2` SIMD builds showed no such branch, and native submitted Makefiles default to `gcc`; upstream `SNOVA` `main` (`bad3360841`) removed the AVX2/GFNI `rct` core while the frozen Round 3 submission remains affected
+Affected: Clang/LLVM builds of Optimized and portable or WebAssembly AVX2/GFNI backends, all 18 parameter sets (GCC and x86 AVX2 SIMD unaffected)
 Discovery: Moderate
-Exploitation: Compiled-code taint and disassembly witness of a conditional jump on the secret Gaussian-elimination pivot in `Optimized_Implementation` and in `Additional_Implementations/{AVX2,GFNI}`'s portable backends (failing the authors' own zero-suppression `test/ct_test.c` Valgrind gate); no timing measurement or key recovery
+Exploitation: Disassembly and Valgrind taint witness of secret-dependent pivot branches in Clang builds of Optimized and portable AVX2/GFNI signers; no timing measurement or key recovery
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; `Additional_Implementations/{AVX2,GFNI}` portable-backend extension (`ARCH=ref`, `ARCH=portable_opt`, and `wasm32`/`aarch64`/`ppc64le` observations) by Bhabani Sankar Das (@007bsd), with AI assistance
 Date: 2026-12-19
@@ -28,26 +28,26 @@ clang:
 1. **`Optimized_Implementation` (18 directories):**
    The optimized signer builds its pivot mask from `ct_is_not_zero`, which is
    `return val != 0;`
-   (`snova_opt_16.c:69-72` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_I_K/snova_opt_16.c#L69`),
+   (`snova_opt_16.c:69-72`,
    used at
-   `snova_opt_16.c:1184-1189` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_I_K/snova_opt_16.c#L1184`);
+   `snova_opt_16.c:1184-1189`;
    `snova_opt_16_5.c:1206-1211` for `l = 5`). clang 21 turns the mask into a
    conditional jump that skips the row addition (`test %r15b,%r15b; jne`).
    The gcc 15.2 builds tested emit a branch-free mask.
 2. **`Additional_Implementations/AVX2` and `GFNI` portable backends (36 directories):**
-   `README.md:3-6` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/README.md#L3`)
+   `README.md:3-6`
    documents *"C11 compiler (gcc/clang)"* and instructs users on every
    non-AVX2 platform to build with `ARCH=ref` (or `ARCH=portable_opt`). Because
    `RCT_USE_SIMD` and `RCT_SIGN_JOG` are enabled only when `__AVX2__` is
    defined
-   (`snova_rect.h:146-170` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect.h#L146`)),
+   (`snova_rect.h:146-170`),
    `ARCH=ref`, `ARCH=portable_opt`, and the shipped LLVM/`emcc` `wasm` and
    `build_wasmapi` targets
-   (`makefile:410-490` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/makefile#L410`),
+   (`makefile:410-490`,
    exporting `signWithSkx` in
-   `wasmapi.c:39` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/wasmapi.c#L39`))
+   `wasmapi.c:39`)
    all compile the scalar elimination loop in `rct_sign_gauss_q16`
-   (`rct_sign_gfni.h:87-91` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/platforms/x86_avx2/rct_sign_gfni.h#L87`)):
+   (`rct_sign_gfni.h:87-91`):
    ```c
    for (int j = i + 1; j < RCT_OLR; ++j) {
        uint32_t need = (1u - ct_gf_nz((uint32_t)gauss[i][i])) & ct_gf_nz((uint32_t)gauss[j][i]);
@@ -56,16 +56,16 @@ clang:
    }
    ```
    where `ct_gf_nz(v)` is `(0u - v) >> 31`
-   (`snova_rect.h:124` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect.h#L124`)).
+   (`snova_rect.h:124`).
    Despite this bit-mask construction and the tree's own zero-suppression
    constant-time gate
-   (`test/ct_test.c` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/test/ct_test.c`)
+   (`test/ct_test.c`
    and intentionally empty
-   `test/ct/ct.supp` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/test/ct/ct.supp`)),
+   `test/ct/ct.supp`),
    clang 21 optimizes `need` into a conditional jump (`setne; and; cmp $1; jne`)
    that skips the row addition whenever `need == 0`. (The odd-`q` elimination
    helpers in
-   `rct_sign_oddq.h:57,134` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/platforms/x86_avx2/rct_sign_oddq.h#L57`)
+   `rct_sign_oddq.h:57,134`
    use the identical `ct_gf_nz` expression.)
 
 ## Evidence

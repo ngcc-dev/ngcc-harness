@@ -155,6 +155,36 @@ class DispatcherTests(unittest.TestCase):
                 SYNC.validate_tracked_inputs(Path("/source"), manifest, True)
             SYNC.validate_tracked_inputs(Path("/source"), manifest, False)
 
+    def test_normalize_report_formats_submission_links_and_preserves_code(self) -> None:
+        sample = (
+            "Range `[0..blocksize/8)` and `Pr[Game4](1 - Qs B)` and `[2^126](P, Q, P-Q)`.\n"
+            "File [`sha3/KeccakSponge.inc:188-206`](submission/pkg/sha3/KeccakSponge.inc#L188-L206),\n"
+            "call ([`gluing_compute`](submission/pkg/gluing.c#L407)),\n"
+            "prose [signer](submission/pkg/snova_ref.c#L876),\n"
+            "note [constant_time.md](constant_time.md), and\n"
+            "script [`reproduce_mqom_18.py`](reproduce_mqom_18.py).\n"
+        )
+        rendered = SYNC.normalize_report(
+            sample,
+            "MQOM",
+            "https://csrc.nist.gov/example.pdf",
+            "MQOM-18",
+            True,
+            {"MQOM/reproduce_mqom_18.py"},
+        )
+        self.assertIn("`Pr[Game4](1 - Qs B)`", rendered)
+        self.assertIn("`[2^126](P, Q, P-Q)`", rendered)
+        self.assertIn("`[0..blocksize/8)`", rendered)
+        self.assertIn("File `sha3/KeccakSponge.inc:188-206`,", rendered)
+        self.assertNotIn("submission/pkg", rendered)
+        self.assertIn("call (`gluing_compute`, `gluing.c:407`),", rendered)
+        self.assertIn("prose signer (`snova_ref.c:876`),", rendered)
+        self.assertIn("note `MQOM/constant_time.md`, and", rendered)
+        self.assertIn(
+            "[`reproduce_mqom_18.py`](https://github.com/ngcc-dev/ngcc-harness/blob/main/nist/MQOM/reproduce_mqom_18.py)",
+            rendered,
+        )
+
     def test_snova_children_use_isolated_python(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

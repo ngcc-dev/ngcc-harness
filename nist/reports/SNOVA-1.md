@@ -3,7 +3,7 @@
 Severity: High
 Status: Confirmed
 Layer: Design
-Affected: Six odd-characteristic alternative v3.0 sets; the nine recommended q=16 sets are unaffected by this bias
+Affected: Six odd-characteristic Table 6 alternative parameter sets A–F (recommended q = 16 sets unaffected)
 Discovery: Non-trivial
 Exploitation: Published end-to-end signing-key recovery for alternatives A–D; root-cause and exact-distribution witness reproduced locally; E–F remain estimates
 Remediation: Moderate
@@ -50,7 +50,7 @@ The six tuples and categories are [specification Table 6, physical p.30](https:/
 
 ## Local source evidence
 
-snova_ref.c (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_S/snova_ref.c#L298`) implements `expand_gf`. It loads a little-endian integer from a fixed byte block, emits successive base-q digits with `val % SNOVA_q` and `val /= SNOVA_q`, and returns the leftover quotient. The signer (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_S/snova_ref.c#L876`) fills a byte buffer from SHAKE256, passes it to this function for the vinegar variables, and discards its return value. This is the path prescribed by specification Algorithm 14 → Algorithm 2, physical pp.23 and 16. In contrast, `expand_T12` already uses bytewise rejection for secret coefficient generation over odd fields.
+`snova_ref.c:298` implements `expand_gf`. It loads a little-endian integer from a fixed byte block, emits successive base-q digits with `val % SNOVA_q` and `val /= SNOVA_q`, and returns the leftover quotient. The signer (`snova_ref.c:876`) fills a byte buffer from SHAKE256, passes it to this function for the vinegar variables, and discards its return value. This is the path prescribed by specification Algorithm 14 → Algorithm 2, physical pp.23 and 16. In contrast, `expand_T12` already uses bytewise rejection for secret coefficient generation over odd fields.
 
 For b bytes and g field elements, let R=256^b and Q=q^g. A uniform byte block maps to its residue modulo Q. When Q does not divide R, some residue tuples have more preimages. The most significant base-q digit has exact counts
 

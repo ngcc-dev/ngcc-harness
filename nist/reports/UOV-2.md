@@ -3,7 +3,7 @@
 Severity: Low
 Status: Lead
 Layer: Design
-Affected: uov-Ip in classic, PKC and PKC+SKC formats
+Affected: uov-Ip in classic, PKC, and PKC+SKC formats
 Discovery: Non-trivial
 Exploitation: Cost/model check for a public-key-only direct forgery; no attack execution
 Remediation: Moderate

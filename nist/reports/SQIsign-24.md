@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: Specification Section 4.1.4 (Algorithm 4.24 SampleFromInterval), Sections 4.3.2–4.3.4 (Algorithms 4.48, 4.68, 4.73, 4.75, 4.77), Section 4.3.3 (Algorithms 4.52, 4.55, 4.59, 4.63), Section 4.6 (Algorithm 4.148 LoopTwo, Algorithm 3.16 / 4.151), Section 4.7 Table 10, Section 5.2 (p_{500.27} hex literal), and Appendix P Table 20 for p324_3, p500_27, and p664_17; all three submitted C trees and NIST KATs use the corrected formulas and constants
+Affected: Specification KeyGen/Sign algorithms, Section 4.7/5.2 parameters, and Appendix P Table 20 for p324_3, p500_27, and p664_17
 Discovery: Moderate
-Exploitation: Literal-specification interoperability and KAT-reproducibility failure: live `p324_3` signing KAT switches (8 seeds, vs. `8/8` unmodified control) confirm `0/8` verifying signatures (aborts, `>3 s` hangs, and signing failures) under printed `Alg. 4.68` and `Alg. 4.73`/`4.75` and `5/8` `pk` KAT / `1/8` verify under printed `Alg. 4.148` (`-mu*N`), while Section 5.2's `p_{500.27}` 126-`'f'` hex literal evaluates to a 509-bit composite divisible by `13` (`27*2^504 - 1`); pure-Python sampling and algebraic witnesses additionally show biased `D_mix` sampling (`Alg. 4.24`, TVD `0.06`–`0.17`) and subroutine defects in `Alg. 4.48`, `4.52`, `4.55`, `4.59` (evaluated directly at `t_{01} = 0`), `4.63`, and `4.77` (not run through C signing), while Table 10, Appendix P Table 20, `M_j`, and `Alg. 3.16` prose have no direct interoperability consequence; no forgery, false acceptance, or key recovery against the submitted C implementations
+Exploitation: Literal-specification interoperability and KAT failures from printed KeyGen/Sign errata and Section 5.2's composite p500_27 hex literal; no forgery against submitted C code
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
@@ -33,12 +33,12 @@ consequence.
   in the prose directly above the box) and loops `until`
   $x < m \cdot \lceil 2^n / m \rceil$. Because
   $m \cdot \lceil 2^n / m \rceil \ge 2^n > x$ holds identically for every
-  $n$-bit integer $x \in 0, 2^n)$, the rejection test is a tautology and the
+  $n$-bit integer $x \in [0, 2^n)$, the rejection test is a tautology and the
   algorithm returns $a + (x \bmod m)$ directly. For $m = D_{\mathrm{mix}}$,
   this yields exact total variation distances of **$0.1667$** (`p324_3`),
   **$0.1273$** (`p500_27`), and **$0.0551$** (`p664_17`) from uniform, and
   diverges from KAT streams. Submitted
-  [`mp.c:1711-1748` (`SQIsign/submission/SQIsign/Reference_Implementation/src/mp/ref/lvlx/mp.c#L1711-L1748`)
+  `mp.c:1711-1748`
   samples `b->bitlen + 64` bits and rejects when `t + bma` exceeds `numbits`
   (bias $\le 2^{-65}$).
 
@@ -46,35 +46,35 @@ consequence.
 
 | Algorithm (physical page) | Printed specification | Submitted C implementation | Effect of literal spec |
 |---|---|---|---|
-| **Alg. 4.48** `GaussGCD` (p. 35) | Lines 8–9: $\kappa, \rho \leftarrow \text{GaussDiv}(\kappa, \rho)$; `return GaussGCD`($\kappa, \rho$) — recurses on `(quotient, remainder)` | `dim2.c:318-323` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/dim2.c#L318-L323`) recurses on `(divisor, remainder)` | Returns non-divisors of wrong norm (`1/200` valid vs `200/200` fixed) |
-| **Alg. 4.68** `InertGenToIdealPowTwo` (p. 47) | Line 10: $X \leftarrow t(ys + zy + yz) \bmod 2^e$ | `ideal.c:255-263` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/ideal.c#L255-L263`) computes $s(yt + xz + yz) \bmod 2^e$ | `0/200` valid ideals (`200/200` fixed); breaks `100%` of signatures (`0/8` verifying) |
-| **Alg. 4.73** `MulIdealBasis` & **Alg. 4.75** `MulIdealDualReduction` (p. 49) | Writes $(Y_1 - Y_2)/2 \cdot i + (i+j)/2$ and $-(Y_1+Y_2)/2 + \dots + (1+k)/2$, with $B = Y_1 - Y_2 + 1$, $C = 1 - Y_1 - Y_2$ in Alg. 4.75 line 2 | `ideal.c:553-557` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/ideal.c#L553-L557`) puts $Y_2 - Y_1$ and $-(Y_1 + Y_2)$ over denominator 2 (no $+1$ shift) | Since $Y_1, Y_2$ have opposite parity, $B, C$ are even and basis vectors leave $\mathcal{O}_0$ (norm numerator $\equiv 3 \pmod 4$, denominator-4 norms); breaks `100%` of signatures (`0/8` verifying) |
-| **Alg. 4.77** `Intersect` (p. 50) | Line 2 reduces `ModO_0(..., N_2)` modulo odd $N_2$ before exact halvings $X_2 / 2$ and $(Y_2 - u^2 - v^2)/2$ (lines 4–5) | `ideal.c:462-484` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/ideal.c#L462-L484`) reduces modulo $2 N_2$ | `747/1000` (`74.7%`) non-integer halvings vs `0/1000` mod $2 N_2$ |
+| **Alg. 4.48** `GaussGCD` (p. 35) | Lines 8–9: $\kappa, \rho \leftarrow \text{GaussDiv}(\kappa, \rho)$; `return GaussGCD`($\kappa, \rho$) — recurses on `(quotient, remainder)` | `dim2.c:318-323` recurses on `(divisor, remainder)` | Returns non-divisors of wrong norm (`1/200` valid vs `200/200` fixed) |
+| **Alg. 4.68** `InertGenToIdealPowTwo` (p. 47) | Line 10: $X \leftarrow t(ys + zy + yz) \bmod 2^e$ | `ideal.c:255-263` computes $s(yt + xz + yz) \bmod 2^e$ | `0/200` valid ideals (`200/200` fixed); breaks `100%` of signatures (`0/8` verifying) |
+| **Alg. 4.73** `MulIdealBasis` & **Alg. 4.75** `MulIdealDualReduction` (p. 49) | Writes $(Y_1 - Y_2)/2 \cdot i + (i+j)/2$ and $-(Y_1+Y_2)/2 + \dots + (1+k)/2$, with $B = Y_1 - Y_2 + 1$, $C = 1 - Y_1 - Y_2$ in Alg. 4.75 line 2 | `ideal.c:553-557` puts $Y_2 - Y_1$ and $-(Y_1 + Y_2)$ over denominator 2 (no $+1$ shift) | Since $Y_1, Y_2$ have opposite parity, $B, C$ are even and basis vectors leave $\mathcal{O}_0$ (norm numerator $\equiv 3 \pmod 4$, denominator-4 norms); breaks `100%` of signatures (`0/8` verifying) |
+| **Alg. 4.77** `Intersect` (p. 50) | Line 2 reduces `ModO_0(..., N_2)` modulo odd $N_2$ before exact halvings $X_2 / 2$ and $(Y_2 - u^2 - v^2)/2$ (lines 4–5) | `ideal.c:462-484` reduces modulo $2 N_2$ | `747/1000` (`74.7%`) non-integer halvings vs `0/1000` mod $2 N_2$ |
 
 ### 3. Lattice-reduction subroutines (§4.3.3)
 
 | Algorithm (physical page) | Printed specification | Submitted C implementation | Effect of literal spec |
 |---|---|---|---|
-| **Alg. 4.52** `SumOfSquares` (p. 38) | Line 3 returns `|C|, |D|` from `A, B, C, D <- LehmerEEAZ(m, r, 1, M)` | `lehmer_xgcd.c:347-348` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/lll/lehmer_xgcd.c#L347-L348`) returns `|B|, |D|` (`basis.m[0][1]`, `basis.m[1][1]`) | `0/100` primes satisfy $C^2 + D^2 = m$ vs `100/100` for $B^2 + D^2 = m$; breaks `Cornacchia` |
-| **Alg. 4.55** `LatReduction2DZ` (p. 39) | Line 4 calls `LehmerSizeReduction(B, D, A, C, 1)` | `lehmer_xgcd.c:292` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/lll/lehmer_xgcd.c#L292`) calls `sizered_lehmer(B, A, D, C, 1)` | Transposes basis coordinates out of the lattice (`0/100` in lattice vs `100/100` fixed) |
-| **Alg. 4.59** `LehmerGLZi` (p. 42) | Long-division branch ($\rho \ge 27$): line 10 sets $s_0 \leftarrow \max(s_1 - (\text{Zi\_window} - \text{Zi\_thresh} + 1), 0)$ (`s_1` for $\beta_0$); line 19 updates $B, D$ with $t_{01}$ instead of $t_{10}$ | `gaussian_xgcd.c:124` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/lll/gaussian_xgcd.c#L124`), `:351-360` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/lll/gaussian_xgcd.c#L351-L360`) shifts by `bits_v2` and applies the long-division multiplier to the larger vector | Overshifts $(A, C)$ to $(0, 0)$ when $s_0 \ge \beta_0$; in Alg. 4.58 (`InnerGLZi`, p. 41, lines 2, 11, 20), $t_{01}$ is initialized to $0$ and never modified when `eea = false`, so line 19 becomes a no-op (standalone witness evaluates lines 10 and 19 directly with $t_{01} = 0$ rather than executing full `InnerGLZi`) |
-| **Alg. 4.63** `UpdateLDL` (p. 44) | Line 8 sets $U = \begin{pmatrix} t_{11} & -t_{10} \\ -t_{01} & t_{00} \end{pmatrix}$ (transpose of the adjugate) for $d U = [t_{ij}]^{-1}$ | `lll_dim4.c:250-291` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/lll/lll_dim4.c#L250-L291`) uses the true adjugate $\begin{pmatrix} t_{11} & -t_{01} \\ -t_{10} & t_{00} \end{pmatrix}$ | Violates $T'(L'D'L'^t)T'^t = LDL^t$ at block indices $i \in \{0, 1\}$ whenever $t_{01} \ne t_{10}$ |
+| **Alg. 4.52** `SumOfSquares` (p. 38) | Line 3 returns `|C|, |D|` from `A, B, C, D <- LehmerEEAZ(m, r, 1, M)` | `lehmer_xgcd.c:347-348` returns `|B|, |D|` (`basis.m[0][1]`, `basis.m[1][1]`) | `0/100` primes satisfy $C^2 + D^2 = m$ vs `100/100` for $B^2 + D^2 = m$; breaks `Cornacchia` |
+| **Alg. 4.55** `LatReduction2DZ` (p. 39) | Line 4 calls `LehmerSizeReduction(B, D, A, C, 1)` | `lehmer_xgcd.c:292` calls `sizered_lehmer(B, A, D, C, 1)` | Transposes basis coordinates out of the lattice (`0/100` in lattice vs `100/100` fixed) |
+| **Alg. 4.59** `LehmerGLZi` (p. 42) | Long-division branch ($\rho \ge 27$): line 10 sets $s_0 \leftarrow \max(s_1 - (\text{Zi\_window} - \text{Zi\_thresh} + 1), 0)$ (`s_1` for $\beta_0$); line 19 updates $B, D$ with $t_{01}$ instead of $t_{10}$ | `gaussian_xgcd.c:124`, `:351-360` shifts by `bits_v2` and applies the long-division multiplier to the larger vector | Overshifts $(A, C)$ to $(0, 0)$ when $s_0 \ge \beta_0$; in Alg. 4.58 (`InnerGLZi`, p. 41, lines 2, 11, 20), $t_{01}$ is initialized to $0$ and never modified when `eea = false`, so line 19 becomes a no-op (standalone witness evaluates lines 10 and 19 directly with $t_{01} = 0$ rather than executing full `InnerGLZi`) |
+| **Alg. 4.63** `UpdateLDL` (p. 44) | Line 8 sets $U = \begin{pmatrix} t_{11} & -t_{10} \\ -t_{01} & t_{00} \end{pmatrix}$ (transpose of the adjugate) for $d U = [t_{ij}]^{-1}$ | `lll_dim4.c:250-291` uses the true adjugate $\begin{pmatrix} t_{11} & -t_{01} \\ -t_{10} & t_{00} \end{pmatrix}$ | Violates $T'(L'D'L'^t)T'^t = LDL^t$ at block indices $i \in \{0, 1\}$ whenever $t_{01} \ne t_{10}$ |
 
 ### 4. Ideal-to-isogeny and kernel-to-ideal (§4.6, §3.4)
 
 - **Algorithm 4.148 (`LoopTwo`, physical p. 89):**
   1. Line 10 sets $d \leftarrow 2^e - 2\mu^2 r_0 - \mu N$ instead of
      $2^e - 2\mu^2 r_0 - \delta N$ (contradicting its own line 11 comment and
-     `qlapoty.c:504` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/qlapoty.c#L504`),
-     `:540` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/qlapoty.c#L540`)).
+     `qlapoty.c:504`,
+     `:540`).
      Whenever odd $\mu \not\equiv \delta \pmod 4$ (~50% of odd $\mu$),
      $(k - 1)/2$ flips parity and yields an **even** $d_1$, breaking
      $\text{ModularInverse}(d_1, 2^f)$ in `IdealToIsogeny`.
   2. Line 19 calls `Cornacchia(z)` without an `IsPrime(z)` guard (unlike
-     `qlapoty.c:643` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/qlapoty.c#L643`)
+     `qlapoty.c:643`
      and Algorithm 4.49's precondition `m : Int, prime`).
   3. Line 6 bounds $\mu < \sqrt{2^{e-2}/r_0}$ vs $\sqrt{2^e / r_0}$ at
-     `qlapoty.c:524-525` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/qlapoty.c#L524-L525`).
+     `qlapoty.c:524-525`.
 - **Algorithm 3.16 (`KernelDecomposedToIdeal`, p. 21) vs Algorithm 3.23 line 12
   (p. 24) and Algorithm 4.151 (p. 91) (prose/documentation discrepancy):**
   Algorithm 3.16 states $c_1, c_2$ both divisible by $2^{f-e}$, contradicting
@@ -84,7 +84,7 @@ consequence.
   Algorithm 4.151 line 1 also references $M_j$, which is omitted from the three
   precomputed matrices $M_i, M_{(i+j)/2}, M_{(1+k)/2}$ listed in §4.6.0.1
   (p. 82) and §4.7 (p. 92); C provides `ACTION_J` at
-  `id2iso.c:144` (`SQIsign/submission/SQIsign/Reference_Implementation/src/id2iso/ref/lvlx/id2iso.c#L144`)
+  `id2iso.c:144`
   (and $M_j = 2 M_{(i+j)/2} - M_i \bmod 2^f$ is uniquely determined, so neither
   item causes an interoperability failure on its own).
 
@@ -94,7 +94,7 @@ consequence.
   hex digits (`0x1afff...fff`), which evaluates to $27 \cdot 2^{504} - 1$ — a
   **509-bit composite divisible by 13** — instead of the 125 `'f'` digits
   defining the true 505-bit prime $27 \cdot 2^{500} - 1$ in
-  `p500_27/include/quaternion_constants.h:12` (`SQIsign/submission/SQIsign/Reference_Implementation/src/precomp/ref/p500_27/include/quaternion_constants.h#L12`).
+  `p500_27/include/quaternion_constants.h:12`.
 - **§4.7 Table 10 (physical p. 95; documentation/table errata without direct
   interoperability impact):**
   - `BitLenSkChall` prints `463 / 641 / 805` — evaluating $\lambda + \log_2(p) + 2\log_2(\text{EIBox})$
@@ -107,7 +107,7 @@ consequence.
     at Level I with $\lfloor \log_2 p \rfloor$ at Levels III and V).
   - `TORSION_2POWER_BYTES` prints `83` ($\lceil 664 / 8 \rceil$) at Level V vs
     `84` ($\lceil 665 / 8 \rceil$, the byte width of $2^{664}$) at
-    `p664_17/include/torsion_constants.h:2` (`SQIsign/submission/SQIsign/Reference_Implementation/src/precomp/ref/p664_17/include/torsion_constants.h#L2`);
+    `p664_17/include/torsion_constants.h:2`;
     `TORSION_2POWER_BYTES` is never referenced in any C file, so this table
     discrepancy has no interoperability consequence.
 - **Appendix P Table 20 (physical p. 130; non-shipped alternate primes):**

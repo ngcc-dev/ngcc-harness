@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: Internal helpers normalise (mp.c), ec_is_equal (ec.c), and ec_normalize_montgomery (normalize.c) in the reference, broadwell, and arm64 trees for p324_3, p500_27, and p664_17, together with Algorithm 4.99 (TwoIsogenyChain) of the specification
+Affected: Reference, Broadwell, and ARM64 internal helpers and specification Algorithm 4.99 for p324_3, p500_27, and p664_17
 Discovery: Moderate
-Exploitation: None through the submitted NIST API: all three defects are confirmed on direct helper calls, but top-level keygen, sign, and verify callers leave bitlen headroom, test truthiness rather than full 32-bit masks, and pass no points to TwoIsogenyChain or ec_normalize_montgomery
+Exploitation: None through the submitted NIST API: all three arithmetic, mask, and point-transport bugs are confirmed in direct helper calls but unreached by top-level keygen, sign, and verify
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-11
@@ -13,11 +13,12 @@ Date: 2026-12-11
 ## Defects
 
 Three confirmed implementation and pseudocode defects affect internal helpers
-shared across all three trees and security levels, without changing top-level
-`crypto_sign_*` behavior on current call paths:
+shared across all three trees (`Reference_Implementation`, `broadwell`, and
+`arm64`) and security levels (`p324_3`, `p500_27`, and `p664_17`), without
+changing top-level `crypto_sign_*` behavior on current call paths:
 
 1. **Dead `-2^(bitlen - 1)` boundary check in `normalise`
-   (`mp.c:108-130` (`SQIsign/submission/SQIsign/Reference_Implementation/src/mp/ref/lvlx/mp.c#L108`)).**
+   (`mp.c:108-130`).**
    Definition 4.1.1 ([Section 4.1.2](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/sqisign_specification.pdf), physical page 28)
    requires $|a| < 2^{b - 1}$ for `b = a->bitlen`, and `normalise` documents
    *"if a is equal to `-2^(bitlen-1)`, a is set to zero."* Its scan writes
@@ -27,7 +28,7 @@ shared across all three trees and security levels, without changing top-level
    via `ibz_set_bound` leaves $-2^{b - 1}$ intact, on which `ibz_abs` and
    `ibz_neg` overflow back to $-2^{b - 1} < 0$.
 2. **Operator typo (`*` for `&`) in `ec_is_equal`
-   (`ec.c:120-138` (`SQIsign/submission/SQIsign/Reference_Implementation/src/ec/ref/lvlx/ec.c#L120`)).**
+   (`ec.c:120-138`).**
    `ec_is_equal` documents `Returns 0xFFFFFFFF (true) if P=Q, 0 (false) otherwise`,
    matching the `0xFFFFFFFF` constant-time mask convention of `fp_is_equal`,
    `fp2_is_equal`, and `ec_is_zero`. Line 137 computes
@@ -37,8 +38,8 @@ shared across all three trees and security levels, without changing top-level
    only when both points are $\mathcal{O}$.
 3. **Untransported / mismatched point normalization in Algorithm 4.99 and
    `ec_normalize_montgomery`
-   (`normalize.c:124-137` (`SQIsign/submission/SQIsign/Reference_Implementation/src/ec/ref/lvlx/normalize.c#L124`),
-   `isog.c:130` (`SQIsign/submission/SQIsign/Reference_Implementation/src/ec/ref/lvlx/isog.c#L130`)).**
+   (`normalize.c:124-137`,
+   `isog.c:130`).**
    In [Algorithm 4.99](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/sqisign_specification.pdf) (`TwoIsogenyChain`, physical page 62),
    Line 24 evaluates `pts` onto the un-normalized codomain of the last
    4-isogeny, and Line 26 sets `(A'_{24} : C'_{24}) <- NormalizeMontgomery(Q)`—

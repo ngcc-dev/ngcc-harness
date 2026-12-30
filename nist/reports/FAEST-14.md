@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: `FAEST-spec.pdf` (Section 2.1, Section 7.5.2 / Figure 7.12, Section 8.1/Section 8.2/Figure 8.2, Appendix B.3/B.8) and deterministic-signing `rho` handling across all 36 submitted directories (`Reference_Implementation` 12 dirs `faest_impl.c:181-183` and `faest_<set>.c:90,128-138`; `Additional_Implementations/{avx2,aarch64}` 24 dirs `faest.inc:61-62` and `faest.hpp:22`) for all twelve On-Ramp Round 3 FAEST and FAEST-EM parameter sets (live witnesses executed on `faest_128f` Reference and AVX2; submitted C/C++ packages ship precomputed `tables/tables_*.h` and `Reference_Implementation/table_generator/vole_mult_tables.py` and agree internally on `H_3` inputs)
+Affected: Specification (Sections 2.1, 7.5.2, 8, Appendix B) and Reference, AVX2, and AArch64 optional-rho signing APIs, all 12 parameter sets
 Discovery: Moderate
-Exploitation: Literal-specification interoperability failures (0/8 bidirectional cross-verification under an Appendix B.6-valid alternate CRT table; 0/8 verifier acceptance and 0/200 `bavc_open` acceptance under §2.1 contiguous BAVC leaf order), 8/8 QuickSilver zero-constraint invariant failures (`639/640` encryption constraints with non-zero top coefficient) under literal Fig. 7.12 `DegLift` prose, and 0/8 KAT signature byte matches under §8.1 `H_3(x || k || mu || rho)` encoding (while still verifying 8/8); signing the same `(pk, msg, rho)` under two distinct Appendix B.6-valid CRT tables opens the same BAVC tree under two distinct challenges (17/17 differing repetitions); separately, a deterministic-mode convention divergence (`rho = NULL, rho_len = 0` omits `rho` from `H_3` rather than absorbing Fig. 8.2's `0^lambda`, yielding `5,019`–`5,151 / 5,170` differing bytes across 8/8 `faest_128f` trials with distinct `iv_pre` and BAVC trees that still mutually verify 8/8 across Reference and AVX2, while official KAT paths always pass a random `lambda`-bit `rho` and passing an explicit `0^lambda` buffer matches Fig. 8.2) and inconsistent `(!rho && rho_len)` null-with-nonzero-length validation (unpacked Reference `faest_<set>_unpacked_sign_with_randomness` and AVX2/AArch64 `faest_sign` accept `(NULL, 16)` identically to `(NULL, 0)` 8/8, whereas packed `faest_<set>_sign_with_randomness` returns `-1`) carry no shown security or KAT consequence; no forgery or key recovery against the submitted packages
+Exploitation: Specification-vs-code witnesses showing literal-spec cross-verification, QuickSilver constraint, and KAT mismatches (plus deterministic-rho API divergence); no forgery or key recovery
 Remediation: Local
 Credit: Anthropic crypto-notes (000006-faest, AMBIGUITIES.md) (Items 1–4); independent verification, Appendix B.6 basis check, Item 5 deterministic-rho and null-length validation analysis, and clean-checkout interoperability witnesses by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
@@ -36,7 +36,7 @@ Figure 8.2's suggested deterministic output:
    `rho_z(X) <- X^{d-d_1} rho_x(X) + X^{d-d_2} rho_y(X)`), which **preserves**
    the round-key byte's top coefficient `k_1 X^7`. The submitted C reference
    code
-   (`faest_aes_128.c:474-485` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_aes_128.c#L474`))
+   (`faest_aes_128.c:474-485`)
    follows Fig. 7.12 line 3 (`Add`), adding `k_deg[1]` to `in_deg[7]` and
    `k_deg[0]` to `in_deg[6]`. Applying literal `Signer.DegLift` to the
    non-zero round-key byte violates Fig. 7.3's `z = 0` precondition, breaks the
@@ -69,7 +69,7 @@ Figure 8.2's suggested deterministic output:
    - integer-vs-tuple lexicographic ordering of irreducible coefficient vectors.
 
    In the submission, these choices are fixed only by the code of
-   `vole_mult_tables.py:468-680` (`FAEST/submission/nist_submission_round3/Reference_Implementation/table_generator/vole_mult_tables.py#L468`)
+   `vole_mult_tables.py:468-680`
    and the shipped `tables/tables_*.h` headers. Notably, §6.2 (p. 37),
    Appendix B (p. 145), and Remark B.1 (p. 149) do point implementers to the
    shipped `tables` folder and `vole_mult_tables.py` as an offline verification
@@ -87,9 +87,9 @@ Figure 8.2's suggested deterministic output:
    `sk = (x || k)`. Figure 8.2 line 2 (p. 65) then writes
    `(r, iv_pre) := H_3(sk || mu || rho)` without specifying whether `sk` is `k`
    or `x || k`. Both `Reference_Implementation`
-   (`faest_impl.c:172-188` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_impl.c#L172`),
+   (`faest_impl.c:172-188`,
    identical across all 12 sets) and `Additional_Implementations/{avx2,aarch64}`
-   (`faest.inc:58-66` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/faest.inc#L58`),
+   (`faest.inc:58-66`,
    identical across all 12 sets) hash `k` only (`owf_key` / `sk.sk`). Hashing
    `x || k` breaks KAT byte reproducibility (`0/8` byte matches on fixed-`rho`
    trials, and identically on randomized NIST KATs) even though emitted
@@ -99,7 +99,7 @@ Figure 8.2's suggested deterministic output:
    `tau` consecutive blocks of size `N`, so that the `j`-th entry of the `i`-th
    committed vector is the leaf at index `i * N + j`."* By contrast, normative
    Figure 5.2 (`BAVC.PosInTree`, p. 27) and
-   `bavc.c:103-112` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/bavc.c#L103`)
+   `bavc.c:103-112`
    interleave leaves across the `tau` repetitions
    (`L - 1 + tau * j + i` for `j < 2^(k-1)`). Normative Fig. 5.2 itself is
    unambiguous, and the overview contradiction is not merely cosmetic: placing
@@ -116,21 +116,21 @@ Figure 8.2's suggested deterministic output:
    line 2 computes `(r, iv_pre) := H_3(sk || mu || rho)` — absorbing `lambda`
    zero bits into `H_3`. Official NIST KAT signing is unaffected because
    `crypto_sign` always generates a random `lambda`-bit `rho` via `rand_bytes`
-   (`faest_<set>.c:111-114` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_128f.c#L111`),
-   `api.hpp:58-60` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/api.hpp#L58`)),
+   (`faest_<set>.c:111-114`,
+   `api.hpp:58-60`),
    and calling the lower-level signing API with an explicit `(0^lambda, lambda/8)`
    buffer reproduces Figure 8.2's `rho := 0^lambda` output. By contrast, every
    submitted implementation documents a null or zero-length `rho` pointer as a
    deterministic-signing shorthand that **omits** `rho` from `H_3` altogether
    (computing `H_3(k || mu)` instead of `H_3(k || mu || 0^lambda)`):
    - across all 12 `Reference_Implementation` directories,
-     `faest_impl.c:181-183` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_impl.c#L181`)
+     `faest_impl.c:181-183`
      absorbs `rho` only inside `if (rho && rho_size) { H3_update(&h3_ctx, rho, rho_size); }`;
    - across all 24 `Additional_Implementations/{avx2,aarch64}` directories,
-     `faest.hpp:22` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/faest.hpp#L22`)
+     `faest.hpp:22`
      explicitly states `random_seed can be set to null for deterministic signatures`,
      and
-     `faest.inc:61-62` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/faest.inc#L61`)
+     `faest.inc:61-62`
      executes `if (random_seed) hasher.update(random_seed, random_seed_len);`
      (noting in an inline comment `NB: spec assumes rho is always given and \lambda bit long`).
 
@@ -143,10 +143,10 @@ Figure 8.2's suggested deterministic output:
    differing `c_1..c_{16}`), emitting both causes no key recovery. In
    addition, input validation for a null `rho` with a nonzero length is
    inconsistent across entry points: in all 12 Reference directories,
-   `faest_<set>.c:90` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_128f.c#L90`)
+   `faest_<set>.c:90`
    (`faest_<set>_sign_with_randomness`) checks `(!rho && rho_len)` and rejects
    `(NULL, 16)` with `-1`, whereas
-   `faest_<set>.c:128-138` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_128f.c#L128`)
+   `faest_<set>.c:128-138`
    (`faest_<set>_unpacked_sign_with_randomness`, guard at `:129`) omits
    `(!rho && rho_len)`, silently returns `0` on `(NULL, 16)`, and outputs a
    signature byte-identical to `(NULL, 0)`. Likewise, across all 24

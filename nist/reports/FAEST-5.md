@@ -3,7 +3,7 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: All twelve parameter sets of the reference and AVX2 trees (AArch64 by identical source) in builds that use the operating-system randomness path; KAT builds are not affected
+Affected: Reference, AVX2, and AArch64 OS-randomness builds across all 12 parameter sets
 Discovery: Trivial
 Exploitation: Environment-fault witness: with getrandom failing, key generation returns success and the secret key is the caller's buffer contents
 Remediation: Local
@@ -13,10 +13,10 @@ Date: 2026-11-15
 ## Defect
 
 `rand_bytes` calls `getrandom(..., GRND_NONBLOCK)` and returns −1 when it
-fails (`randomness.c:38-44` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/randomness.c#L38`);
+fails (`randomness.c:38-44`;
 the AVX2 `randomness_os.c` is the same). Every caller ignores the result: key
 generation and signing in
-`faest_128f.c:40,44,112,123` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/faest_128f.c#L40`)
+`faest_128f.c:40,44,112,123`
 and the AVX2 `api.hpp:32,34,46,59`. With `GRND_NONBLOCK`, `getrandom` fails
 with `EAGAIN` before the kernel entropy pool is initialised, for example early
 in boot.
@@ -45,7 +45,8 @@ preloaded `getrandom` that fails with `EAGAIN`.
 Low / Confirmed / Implementation: an ignored randomness failure with a
 demonstrated consequence through the submitted API in the default build. The
 trigger is an operating-system condition, not attacker input. The AArch64 tree
-and the other parameter sets were not run; KAT builds use a deterministic
+(identical `randomness_os.c` and `api.hpp`) and the other parameter sets across
+all twelve directories were not run; KAT builds use a deterministic
 `randombytes` and do not take this path.
 
 Propagate the `rand_bytes` result and fail key generation and signing, or use

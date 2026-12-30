@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: Three C11 alignment-UB sites across all 24 Reference_Implementation and Optimized_Implementation directories: (1) first-party `verif_delta0` mapping in `src/sdith_signature.c` (`src/ggm.c:124`) on all 8 of 12 odd-`tau` parameter sets; (2) upstream XKCP `lib/sha3/opt64/KeccakP-1600-opt64.c` (all 12 sets, Reference) and `lib/sha3/avx2/KeccakP-1600-times4-SIMD256.c` (all 12 sets, Optimized); and (3) first-party AVX2 `Optimized_Implementation/*/src/matrix_vector_products_f2_avx2.c` (all 12 sets, Optimized only; Reference `src/matrix_vector_products_f2.c` is unaffected)
+Affected: Reference and Optimized implementations across all 12 parameter sets (odd-tau verifier on 8 sets, bundled Keccak, and Optimized AVX2)
 Discovery: Moderate
-Exploitation: Alignment undefined behavior under C11 §6.3.2.3p7 and §6.5.3.2p4 tripping `-fsanitize=alignment` on honest signing and verification across Categories I, III, and V: `verif_delta0` at `4 mod 8` (`src/ggm.c:124`), split BAVC Keccak absorption at `7 mod 8` (`KeccakP-1600-opt64.c:150,156,160,535` even under `-DNO_MISALIGNED_ACCESSES`, and `KeccakP-1600-times4-SIMD256.c:117`), and AVX2 consistency-check `B_ptr` casts at `2 mod 8` / `2 mod 4` from row 0 and `A_ptr` casts from row 1 (`matrix_vector_products_f2_avx2.c:145-146,159-160`); ordinary x86-64 Release builds (`-O3 -DNDEBUG` and non-SDitH-9 `-Os -DNDEBUG`) pass cleanly without faults or wrong output
+Exploitation: Deterministic C11 pointer-alignment UB across three GGM, Keccak, and AVX2 sites trips -fsanitize=alignment on honest sign/verify; ordinary x86-64 Release builds run without fault
 Remediation: Local
 Credit: Freeman Slaughter; 24-directory audit, B_ptr row-0 misalignment check, Release-build controls, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
@@ -22,9 +22,9 @@ files across all 24 directories, and byte-identical AVX2 files across all 12
 
 1. **Odd-`tau` `verif_delta0` misalignment (`src/sdith_signature.c:528-529, 585-586` -> `src/ggm.c:124`, first-party):**
    In `sdith_verify_tmp_bytes` and `sdith_verify`
-   (`src/sdith_signature.c:528-529` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L528`)
+   (`src/sdith_signature.c:528-529`
    and
-   `src/sdith_signature.c:585-586` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L585`)),
+   `src/sdith_signature.c:585-586`),
    `verif_hidden_leaves_idx` (`4 * tau` bytes, aligned to 4 after 32-byte-aligned
    `verif_hash_piop` of size `32 / 48 / 64` bytes) immediately precedes
    unaligned `verif_delta0`:
@@ -39,47 +39,48 @@ files across all 24 directories, and byte-identical AVX2 files across all 12
    are unaffected), `verif_delta0` lands at **`4 mod 8`**. Calling
    `hidden_leaves_indexes2(..., verif_delta0)` (`src/sdith_signature.c:636`)
    violates SDitH's own documented 8-byte alignment precondition in
-   `src/vole_private.h:155-156` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/vole_private.h#L155`)
+   `src/vole_private.h:155-156`
    (`"data must be 8-byte aligned and its size must be a multiple of 8"`) and
    dereferences `const uint64_t*` at
-   `src/ggm.c:124` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/ggm.c#L124`)
+   `src/ggm.c:124`
    (`extract_kappabit_uint_inline`) in both Reference and Optimized builds.
    (By contrast, `sdith_sign` places `delta0` after 32-byte-aligned
    `cchk_res_v` and places `hidden_leaves_idx` afterward.)
 
 2. **Split BAVC commitment absorption in Keccak (`src/vole_expansion.c:434, 493, 512` [and prover `:176, 220, 238`] -> `lib/sha3/opt64/KeccakP-1600-opt64.c:150, 156, 160, 535` and `lib/sha3/avx2/KeccakP-1600-times4-SIMD256.c:117`, upstream XKCP):**
    In BAVC leaf hashing and final commitment hashing
-   (`src/vole_expansion.c:434,493,512` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/vole_expansion.c#L434`)),
+   (`src/vole_expansion.c:434,493,512`),
    absorbing the 1-byte `HASH_BAVC_PREFIX` leaves the sponge queue at offset
    `1 mod 8`. Subsequent `32 / 48 / 64`-byte leaf commitments (and the
    `2 * tau * lambda_bytes` `subhashes` buffer following `global_salt`) split
-   across the `168`-byte (SHAKE128) or `136`-byte (SHAKE256) rate boundary,
-   advancing `curData` to **`7 mod 8`** before entering whole-lane XOR loops:
+   across the `168`-byte (SHAKE128) or `136`-byte (SHAKE256) rate boundary on
+   all 12 parameter sets, advancing `curData` to **`7 mod 8`** before entering
+   whole-lane XOR loops:
    - In Reference (`opt64`), `KeccakP1600_AddLanes` casts `data` to `uint64_t*`
      at
-     `lib/sha3/opt64/KeccakP-1600-opt64.c:150,156,160` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/lib/sha3/opt64/KeccakP-1600-opt64.c#L150`)
+     `lib/sha3/opt64/KeccakP-1600-opt64.c:150,156,160`
      (`:156` on Category I, `:150` on Category V, and `:160` on Category III
      once `verif_delta0` is aligned).
    - Even compiling Reference with **`-DNO_MISALIGNED_ACCESSES`** — which guards
      `KeccakP1600_AddLanes` — still trips
-     `lib/sha3/opt64/KeccakP-1600-opt64.c:535` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/lib/sha3/opt64/KeccakP-1600-opt64.c#L535`)
+     `lib/sha3/opt64/KeccakP-1600-opt64.c:535`
      (`addInput(A, inDataAsLanes, laneCount)` in `KeccakF1600_FastLoop_Absorb`)
      on `subhashes` because `KeccakF1600_FastLoop_Absorb` is enabled
      unconditionally by
-     `lib/sha3/opt64/KeccakP-1600-SnP.h:30` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/lib/sha3/opt64/KeccakP-1600-SnP.h#L30`)
+     `lib/sha3/opt64/KeccakP-1600-SnP.h:30`
      and omits any `NO_MISALIGNED_ACCESSES` guard.
    - In Optimized (`avx2`), `KeccakP1600times4_AddBytes` copies the initial 7
      bytes with `memcpy`, advances `curData` to `7 mod 8`, and loads
      `*((const uint64_t*)curData)` at
-     `lib/sha3/avx2/KeccakP-1600-times4-SIMD256.c:117` (`SDitH/submission/submission_package/Optimized_Implementation/cat1_fast/lib/sha3/avx2/KeccakP-1600-times4-SIMD256.c#L117`).
+     `lib/sha3/avx2/KeccakP-1600-times4-SIMD256.c:117`.
 
-3. **Optimized consistency-matrix row and tail casts (`Optimized_Implementation/*/src/matrix_vector_products_f2_avx2.c:145-146, 159-160`, first-party AVX2 only):**
+3. **Optimized consistency-matrix row and tail casts (`Optimized_Implementation/*/src/matrix_vector_products_f2_avx2.c:145-146, 159-160`, all 12 sets, first-party AVX2 only):**
    `prover_vole_consistency_check`
-   (`src/vole_expansion.c:813` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/vole_expansion.c#L813`))
+   (`src/vole_expansion.c:813`)
    calls `matrix_vector_product_f2(cchk_nrows, cchk_ncols, chk_u, chk_matrix, uu + cchk_nrows_bytes)`
    with `cchk` dimensions `144 x 1000` (Category I), `208 x 1456` (Category III),
    and `272 x 1912` (Category V). In
-   `matrix_vector_products_f2_avx2.c:145-146,159-160` (`SDitH/submission/submission_package/Optimized_Implementation/cat1_fast/src/matrix_vector_products_f2_avx2.c#L145`),
+   `matrix_vector_products_f2_avx2.c:145-146,159-160`,
    the 256-bit and 128-bit loops use unaligned intrinsics (`_mm256_loadu_si256`,
    `_mm_loadu_si128`), but the 64-bit and 32-bit tail loops dereference
    `*(const uint64_t*)A_ptr`, `*(const uint64_t*)B_ptr`,

@@ -3,9 +3,9 @@
 Severity: Medium
 Status: Confirmed
 Layer: Implementation
-Affected: Cold-start concurrent calls in all 18 Reference_Implementation sets (snova_ref.c:227-247), all 18 Optimized_Implementation sets (snova_opt_16.c:237-241 and snova_opt_16_5.c:133,237-241, with P22=0 keygen on the six Category V l=5 sets), Additional_Implementations/generic, and Additional_Implementations/AVX2 and GFNI (snova_rect.h:465,761)
+Affected: All five C implementations across all parameter sets under cold-start concurrent execution
 Discovery: Moderate
-Exploitation: Overlapping first calls race on unsynchronized lazy initialization (clearing first_time before populating field, S-matrix, and ABQ tables); concurrent cold-start key generation in Reference_Implementation and Category V Optimized_Implementation outputs P22 = 0 public keys under which any message can be signed from pk alone without the secret key
+Exploitation: Concurrent cold-start key generation races unsynchronized table initialization to emit P22 = 0 public keys signable on any message from pk alone; single-threaded calls do not race
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; cold-start and concurrent-keygen race patterns in NGCC by Bhabani Sankar Das (@007bsd), with AI assistance
 Date: 2026-12-11
@@ -20,7 +20,7 @@ synchronization:
 
 1. **`Reference_Implementation` (all 18 directories) and
    `Additional_Implementations/generic/snova_ref.c`:** `snova_init`
-   (`snova_ref.c:227-247` (`SNOVA/submission/SNOVA_Round3/Reference_Implementation/SNOVA_I_K/snova_ref.c#L227`))
+   (`snova_ref.c:227-247`)
    clears `first_time = 0` at line 228 *before* populating the zero-initialized
    globals `gf_multtab`, `gf_invtab`, `gf_addtab` (`init_gf_tables`), `gf_S`
    (`gen_S_array`), and `fixed_abq` (`gen_fixed_ABQ`):
@@ -34,9 +34,9 @@ synchronization:
    ```
 2. **`Optimized_Implementation` (all 18 directories) and
    `Additional_Implementations/generic/snova_opt_*.c`:** the `SNOVA_INIT` macro
-   (`snova_opt_16.c:237-241` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_I_K/snova_opt_16.c#L237`)
+   (`snova_opt_16.c:237-241`
    and
-   `snova_opt_16_5.c:237-241` (`SNOVA/submission/SNOVA_Round3/Optimized_Implementation/SNOVA_V_K/snova_opt_16_5.c#L237`);
+   `snova_opt_16_5.c:237-241`;
    likewise `snova_opt_16_2.c:315,339`, `snova_opt_q_r.c:156,164`, and
    `snova_opt_q_s.c:156,164`) clears `first_time = 0` before calling
    `snova_init()`. On the twelve Category I and III `l = 4` sets
@@ -47,10 +47,10 @@ synchronization:
    zero-initialized at startup and populated at runtime inside `snova_init()`.
 3. **`Additional_Implementations/AVX2` and `GFNI` (all 18 directories each):**
    `rct_init`
-   (`snova_rect.h:738-762` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect.h#L738`))
+   (`snova_rect.h:738-762`)
    tests `if (rct_inited) return;` without atomic or mutex synchronization,
    rewrites global lookup tables including `memset(rct_S, 0, sizeof(rct_S))` at
-   `snova_rect.h:465` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect.h#L465`),
+   `snova_rect.h:465`,
    and sets `rct_inited = 1` at line 761.
 
 ### Keyless-forgeable `P22 = 0` public keys from cold-start key generation

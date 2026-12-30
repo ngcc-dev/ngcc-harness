@@ -3,7 +3,7 @@
 Severity: Critical
 Status: Confirmed
 Layer: Design
-Affected: Pinned HAWK v1.1; HAWK-256 attacked practically; HAWK-512 and HAWK-1024 security margins invalidated by the structural result
+Affected: Withdrawn Round 2 HAWK v1.1 parameter sets HAWK-256, HAWK-512, and HAWK-1024
 Discovery: Hard
 Exploitation: Published public-key-only end-to-end equivalent-key recovery for HAWK-256; local reproduction covers algebra and cost-model controls
 Remediation: Architectural

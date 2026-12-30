@@ -3,9 +3,9 @@
 Severity: Medium
 Status: Confirmed
 Layer: Side-channel
-Affected: All 12 parameter sets; the Reference_Implementation tree, and the Optimized_Implementation tree whenever its run-time dispatch falls back to the reference division helper (including x86-64 CPUs without AVX2 or without AES-NI/PCLMULQDQ, builds with -DUSE_REFERENCE_CODE_ONLY=ON, and non-x86 targets if ported)
+Affected: Reference key generation, and Optimized key generation without AVX2/AES-NI/PCLMULQDQ or in reference-only builds, all 12 parameter sets
 Discovery: Moderate
-Exploitation: Measured fixed-vs-random timing channel in shipped CMake Release key generation isolating rsd.c:264 (and emulated ideal branch trace plus public key recovers the witness for 9 of 9 keys); no key recovery from timings alone
+Exploitation: Measured fixed-vs-random timing channel at rsd.c:264 in CMake Release key generation and 9/9 witness recovery from emulated branch traces; no key recovery from timings alone
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; measured timing channel and shipped-build verification by Bhabani Sankar Das (@007bsd), with AI assistance (upstream sdith/sdith#20)
 Date: 2026-12-16
@@ -14,11 +14,11 @@ Date: 2026-12-16
 
 [SDitH-1](/nist/reports/SDitH-1.html) records that the reference helper
 `div_rem_u32_ct_ref` branches on `rem >= public_d`
-(`ct_utils.c:33` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/ct_utils.c#L33`)) and cites its use while sampling
+(`ct_utils.c:33`) and cites its use while sampling
 witness positions (`rsd.c:46-64`), where the branch outcomes are the quotient
 of a random 32-bit draw. Key generation also calls the same helper on the
 secret witness positions themselves while encoding the solution
-(`rsd.c:264` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/rsd.c#L264`)). At that call site the first-level outcomes
+(`rsd.c:264`). At that call site the first-level outcomes
 equal `pos // mu_1` for each secret position.
 
 Both call sites reach `div_rem_u32_ct_ref` through the `vole_params->ct`
@@ -124,20 +124,24 @@ measured channel, or material rewrite; no recovery"):
   requires at most one gap between oracle and recovery).
 - **Coverage:** ideal-trace recovery exercises `cat1_fast`, `cat3_fast`, and
   `cat5_fast`; timing is measured on `cat1_fast` (`ct_utils.c` and `rsd.c` are
-  byte-identical across all 12 parameter directories). The AVX2 helper
+  byte-identical across all 24 `Reference_Implementation` and
+  `Optimized_Implementation` directories, and `Optimized_Implementation`
+  dispatches to `div_rem_u32_ct_ref` whenever AVX2, AES-NI, or PCLMULQDQ is
+  absent, under `-DUSE_REFERENCE_CODE_ONLY=ON`, or on non-x86-64 targets). The
+  AVX2 helper
   `div_rem_u32_ct_avx` uses `cmp`/`sbbq` masks and has no secret branch (source
   check).
 
 **Optimized-tree signing/verification availability note:** Although
 `README.txt:10-12` and
-`Optimized_Implementation/cat1_fast/CMakeLists.txt:21-27` (`SDitH/submission/submission_package/Optimized_Implementation/cat1_fast/CMakeLists.txt#L21`)
+`Optimized_Implementation/cat1_fast/CMakeLists.txt:21-27`
 state that `Optimized_Implementation` binaries run on x86-64 machines without
 AVX2 via `__builtin_cpu_supports`, only `vole_parameters_init_with_variant`
-(`vole_parameters.c:156-170` (`SDitH/submission/submission_package/Optimized_Implementation/cat1_fast/src/vole_parameters.c#L156`))
+(`vole_parameters.c:156-170`)
 performs run-time dispatch;
-`lib/sha3/CMakeLists.txt:46-49` (`SDitH/submission/submission_package/Optimized_Implementation/cat1_fast/lib/sha3/CMakeLists.txt#L46`)
+`lib/sha3/CMakeLists.txt:46-49`
 unconditionally links
-`lib/sha3/avx2/KeccakP-1600-AVX2.s` (`SDitH/submission/submission_package/Optimized_Implementation/cat1_fast/lib/sha3/avx2/KeccakP-1600-AVX2.s#L34`)
+`lib/sha3/avx2/KeccakP-1600-AVX2.s`
 (starting with `vpxor %ymm0,%ymm0,%ymm0` at `KeccakP1600_Initialize`, byte-identical
 across all 12 `Optimized_Implementation` directories) whenever `X86_LINUX` is
 set and `USE_REFERENCE_CODE_ONLY` is not enabled

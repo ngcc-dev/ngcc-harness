@@ -3,9 +3,9 @@
 Severity: Medium
 Status: Confirmed
 Layer: Design
-Affected: Specification Section 4.3 prose recommendation on custom presignature masking (physical p.67 / printed p.63) across all 18 On-Ramp Round 3 parameter sets (Categories 1, 3, and 5; correlated-tree and one-tree). Algorithm 44 (physical p.68 / printed p.64) and all 36 shipped C directories (sign_pre.c:199-222) mask presig_id by default and are not vulnerable.
+Affected: Specification Section 4.3 custom pre-signature masking guidance, all 18 parameter sets (Algorithm 44 and shipped C builds unaffected)
 Discovery: Non-trivial
-Exploitation: Offline birthday forgery complexity 50 to 112 bits below 2^lambda AES calls (58 to 122 bits below 2^lambda hash calls) from a single honest FinalizeSign query with zero presignature reuse against any custom implementation following Section 4.3's mseed-only masking advice; verified by live reduced-challenge-space (256-state) CT and OT forgery witnesses passing unmodified Verify_default and Verify_memopt, alongside unmodified full-scale CT and OT controls confirming shipped code masks presig_id
+Exploitation: One-query offline birthday forgery 50-112 bits below 2^lambda AES calls under Section 4.3's mseed-only masking remark (verified on 256-state CT/OT witnesses); shipped C code masks presig_id
 Remediation: Local
 Credit: Anthropic crypto-notes (000008-threshold-mpc-in-the-head); extension across Categories 3 and 5, 36-directory sign_pre.c audit, and live reduced-challenge birthday-forgery witness by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-22
@@ -55,7 +55,7 @@ pre-signature reuse):
 3. **Forgery on `M_2`:** the attacker outputs
    `sig_2 = (sig_id_2, salt, nonce_2, opening_{i^*})`, replacing only the
    `2 lambda`-bit `sig_id` and 4-byte `nonce`. In every MQOM verifier
-   (`Verify_default` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign.c#L219-L355`),
+   (`Verify_default`, `sign.c:219-355`,
    `Verify_memopt`, `StreamedVerify`, and `Reference_Implementation_Python`),
    `DeriveChallenge(sig_id_2, nonce_2)` validates the grinding check and
    outputs the exact same `i^*`; `BLC_Eval`, `RecomputePAlpha`, `Hash_1`, and
@@ -69,7 +69,7 @@ pre-signature reuse):
 `data = Serialize(presig_id, salt, alpha_1, ckey)` with
 `mask = XOF(sk || rnd, 3*lambda + |alpha_1| + |ckey|)`, and all 36 shipped C
 directories (`18 Reference_Implementation` and `18 Optimized_Implementation`,
-`sign_pre.c:199-222` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.c#L199-L222`))
+`sign_pre.c:199-222`)
 implement Algorithm 44 faithfully, masking all `MQOM3_PRESIG_DATA_SIZE` bytes
 past `rnd` including `presig_id`. Shipped MQOM builds are therefore not
 vulnerable; the finding is specific to §4.3's false explicit guidance for

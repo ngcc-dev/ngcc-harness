@@ -3,7 +3,7 @@
 Severity: Low
 Status: Proof gap
 Layer: Design
-Affected: ROM and QROM security claims for all twelve On-Ramp Round 3 FAEST and FAEST-EM parameter sets
+Affected: Specification Section 10 ROM and QROM security claims at the NIST signing-query baseline, all 12 parameter sets
 Discovery: Moderate
 Exploitation: Cost/model gap in the concrete reduction; no forgery or key-recovery attack
 Remediation: Moderate

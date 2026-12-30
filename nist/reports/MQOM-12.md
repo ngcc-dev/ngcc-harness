@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: Streaming verification contexts (`OT_stream_verify_ctx_t` and `CT_stream_verify_ctx_t`) across all 18 parameter sets and all 36 `Reference_Implementation` and `Optimized_Implementation` directories (byte-identical per variant) under default AVX-512 builds (`KECCAK_PLATFORM=avx512`, `_Alignof == 64`); hardware `SIGSEGV` crashes trigger on `mqom3_cat5_gf16_short_ot` (default native AVX-512 on Intel AVX-512 and AMD Zen 4 GCC 15.2) and `mqom3_cat5_gf16_fast_ot` (`-mprefer-vector-width=256` / Intel AVX-512), while UBSan catches the 64-byte alignment UB on both OT and CT AVX-512 builds; non-AVX-512 builds (`avx2`, `opt64`, `aarch64`, `armv7m`, `arm32_neon`, `plain32`, all `_Alignof == 8`) and other `mqom_malloc` sites are unaffected
+Affected: Reference and Optimized C default x86-64 AVX-512 builds (streaming verification API), all 18 parameter sets
 Discovery: Moderate
-Exploitation: Unauthenticated denial-of-service crash on AVX-512 streaming verifiers: a 100-byte publicly crafted header (`sig_id`, zero `salt`, valid grinding `nonce`, zero `pk`, no secret key, no signature body) terminates unmodified `OT_StreamedVerify_Update` with `SIGSEGV` on `mqom3_cat5_gf16_short_ot` even under stock unhooked glibc `malloc` whenever the context lands at `16` or `48 mod 64` (and identically on `mqom3_cat5_gf16_fast_ot` under `-mprefer-vector-width=256`); no memory corruption or key disclosure was shown
+Exploitation: Unauthenticated SIGSEGV crash in AVX-512 OT_StreamedVerify_Update on a 100-byte public header when malloc misaligns the 64-byte context; one-shot verifiers unaffected and no key leak
 Remediation: Local
 Credit: Freeman Slaughter; independent AVX-512/AVX2/CT scope audit, natural-allocator and residue-matrix verification, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
@@ -15,26 +15,26 @@ Date: 2026-12-14
 Across all 36 submitted C directories (18 `Reference_Implementation` and 18
 `Optimized_Implementation`, byte-identical per variant), the default `Makefile`
 enables `-march=native`
-(`Makefile:35-51` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_short_ot/Makefile#L35-L51`))
+(`Makefile:35-51`)
 and auto-selects `KECCAK_PLATFORM=avx512` on any x86-64 host advertising
 AVX-512F and AVX-512VL
-(`Makefile:744-799` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_short_ot/Makefile#L744-L799`)).
+(`Makefile:744-799`).
 In that backend, XKCP declares 64-byte state alignment at
-`sha3/avx512/KeccakP-1600-SnP.h:34` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_short_ot/sha3/avx512/KeccakP-1600-SnP.h#L34`)
+`sha3/avx512/KeccakP-1600-SnP.h:34`
 (`#define KeccakP1600_stateAlignment 64`), which propagates upward through the
 struct hierarchy:
 
-1. `sha3/KeccakSponge.h:27-33,65` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_short_ot/sha3/KeccakSponge.h#L27-L33`)
+1. `sha3/KeccakSponge.h:27-33,65`
    applies `ALIGN(KeccakP1600_stateAlignment)` (`__attribute__((aligned(64)))`)
    to `KeccakWidth1600_SpongeInstance`.
-2. `sha3/KeccakHash.h:36-40` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_short_ot/sha3/KeccakHash.h#L36-L40`)
+2. `sha3/KeccakHash.h:36-40`
    and
-   `xof.h:437-440` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_short_ot/xof.h#L437-L440`)
+   `xof.h:437-440`
    embed `KeccakWidth1600_SpongeInstance` inside `Keccak_HashInstance` and
    `xof_context`.
-3. `verify_stream_ot.h:55-88` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_short_ot/verify_stream_ot.h#L55-L88`)
+3. `verify_stream_ot.h:55-88`
    and
-   `verify_stream_ct.h:30-59` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_fast_ct/verify_stream_ct.h#L30-L59`)
+   `verify_stream_ct.h:30-59`
    embed `xof_context com2_ctx` and `xof_context presigid_ctx` directly inside
    `OT_stream_verify_ctx_t` and `CT_stream_verify_ctx_t`, giving both structs
    `_Alignof == 64` across all 18 AVX-512 parameter sets.
@@ -42,11 +42,11 @@ struct hierarchy:
 Both streaming verifier initializers nevertheless allocate their over-aligned
 context using `mqom_malloc`, which wraps standard `malloc` (only 16-byte
 aligned on x86-64 glibc;
-`common.h:123-124,211,222` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_short_ot/common.h#L123-L124`)),
+`common.h:123-124,211,222`),
 followed by `memset(ctx, 0, sizeof(*ctx))` (fused to `calloc` by GCC `-O3`):
 
 - `OT_StreamedVerify_Init` at
-  `verify_stream_ot.c:148-154` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_short_ot/verify_stream_ot.c#L148-L154`):
+  `verify_stream_ot.c:148-154`:
   ```c
   ctx = mqom_malloc(sizeof(OT_stream_verify_ctx_t));
   if (ctx == NULL) {
@@ -55,7 +55,7 @@ followed by `memset(ctx, 0, sizeof(*ctx))` (fused to `calloc` by GCC `-O3`):
   memset(ctx, 0, sizeof(*ctx));
   ```
 - `CT_StreamedVerify_Init` at
-  `verify_stream_ct.c:129-135` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_fast_ct/verify_stream_ct.c#L129-L135`):
+  `verify_stream_ct.c:129-135`:
   ```c
   ctx = mqom_malloc(sizeof(CT_stream_verify_ctx_t));
   if (ctx == NULL) {
@@ -72,7 +72,7 @@ In `mqom3_cat5_gf16_short_ot` (`TAU = 25`) and `mqom3_cat5_gf16_fast_ot`
 (`TAU = 36`), the field `i_star` lies at `offsetof(OT_stream_verify_ctx_t,
 i_star) == 0x160` (`352` bytes, which is `0 mod 32` and `32 mod 64`). When GCC
 auto-vectorizes the header post-processing loop in `process_header` at
-`verify_stream_ot.c:48-50` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_short_ot/verify_stream_ot.c#L48-L50`):
+`verify_stream_ot.c:48-50`:
 
 ```c
 for (e = 0; e < MQOM3_PARAM_TAU; e++) {
@@ -100,8 +100,8 @@ the compiler trusts `_Alignof(OT_stream_verify_ctx_t) == 64` and concludes that
 
 No other `mqom_malloc`-allocated MQOM struct exceeds 16-byte alignment, and all
 six non-AVX-512 Keccak backends
-(`sha3/avx2/KeccakP-1600-SnP.h:34` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_short_ot/sha3/avx2/KeccakP-1600-SnP.h#L34`),
-`sha3/opt64/KeccakP-1600-SnP.h:77` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_short_ot/sha3/opt64/KeccakP-1600-SnP.h#L77`),
+(`sha3/avx2/KeccakP-1600-SnP.h:34`,
+`sha3/opt64/KeccakP-1600-SnP.h:77`,
 `aarch64`, `armv7m`, `arm32_neon`, and `plain32`) define
 `KeccakP1600_stateAlignment 8`, giving `_Alignof == 8`.
 
@@ -194,13 +194,13 @@ memset(ctx, 0, sizeof(*ctx));
 ```
 
 Apply the same aligned allocation in both `OT_StreamedVerify_Init`
-(`verify_stream_ot.c:148-152` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_short_ot/verify_stream_ot.c#L148-L152`))
+(`verify_stream_ot.c:148-152`)
 and `CT_StreamedVerify_Init`
-(`verify_stream_ct.c:129-133` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_fast_ct/verify_stream_ct.c#L129-L133`)),
+(`verify_stream_ct.c:129-133`),
 and pair with a matching aligned free in `OT_StreamedVerify_Clean`
-(`verify_stream_ot.c:309` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_short_ot/verify_stream_ot.c#L309`))
+(`verify_stream_ot.c:309`)
 and `CT_StreamedVerify_Clean`
-(`verify_stream_ct.c:260` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat5_gf16_fast_ct/verify_stream_ct.c#L260`)).
+(`verify_stream_ct.c:260`).
 
 ## Reproduction
 

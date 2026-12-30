@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: Public-key and signature parsing in the reference, broadwell, and arm64 trees for p324_3, p500_27, and p664_17 (shared encode_public.c; reference build run)
+Affected: Reference, Broadwell, and ARM64 public-key and signature parsing for p324_3, p500_27, and p664_17
 Discovery: Moderate
-Exploitation: None shown: distinct byte strings parse to the same key only when a coefficient part is zero, which honest keys and signatures have with negligible probability (about p^(-1/2)); no accepted alias of an honest key or signature was produced
+Exploitation: None shown for honest inputs: out-of-range field limbs decode to zero without rejection, aliasing only zero-component curves (~p^(-1/2) honest probability); no accepted honest alias
 Remediation: Local
 Credit: Freeman Slaughter; independent reproduction and runtime witness by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-11
@@ -22,11 +22,11 @@ unsigned integer between 0 and `p - 1`, and says nothing about larger values.
 The reference decoders handle them as follows:
 
 - The base-field decoder, for example
-  `fp_decode` (`SQIsign/submission/SQIsign/Reference_Implementation/src/gf/ref/p324_3/fp_p324_3_64.inc#L676`),
+  `fp_decode` (`fp_p324_3_64.inc:676`),
   stores zero and returns a failure flag when the value is `p` or more.
-- `fp2_decode` (`SQIsign/submission/SQIsign/Reference_Implementation/src/gf/ref/lvlx/fp2.c#L304`)
+- `fp2_decode` (`fp2.c:304`)
   combines the flags of the two components.
-- `fp2_from_bytes` (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/encode_public.c#L53`)
+- `fp2_from_bytes` (`encode_public.c:53`)
   discards the result:
 
 ```c
@@ -37,7 +37,7 @@ return enc + FP2_ENCODED_BYTES;
 The public-key curve and the auxiliary curve of a signature are both parsed
 through this helper, and the callers in `sqisign.c` have no status to check.
 The challenge hash is computed over a
-re-encoding of the parsed key (`SQIsign/submission/SQIsign/Reference_Implementation/src/verification/ref/lvlx/common.c#L27`),
+re-encoding of the parsed key (`common.c:27`),
 not over the received bytes. So two byte strings that parse to the same key
 also hash the same.
 

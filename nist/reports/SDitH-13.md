@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Evaluation
-Affected: All 12 Optimized_Implementation/<set> directories on x86-64 Linux (byte-identical lib/sha3/CMakeLists.txt and lib/sha3/avx2/KeccakP-1600-AVX2.s, plus matching CMakeLists.txt dispatch comments and top-level README.txt) when built without -DUSE_REFERENCE_CODE_ONLY=ON and executed on x86-64 CPUs lacking AVX2; Reference_Implementation directories are unaffected, and sdith_keygen does not invoke SHAKE
+Affected: Optimized default x86-64 Linux builds on CPUs without AVX2 (signing and verification), all 12 parameter sets
 Discovery: Trivial
-Exploitation: Build/portability and documentation defect with no attacker trigger or security consequence: default Optimized_Implementation binaries unconditionally execute AVX2 Keccak (vpxor %ymm0,%ymm0,%ymm0 at KeccakP1600_Initialize) on entering signing or verification and fault with SIGILL on x86-64 CPUs without AVX2, while sdith_keygen makes zero Keccak calls
+Exploitation: Build/portability defect: default Optimized x86-64 Linux binaries execute unconditional AVX2 Keccak and fault with SIGILL in sign/verify on non-AVX2 CPUs; no security consequence
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd); independent build, symbol, and disassembly verification by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
@@ -13,9 +13,9 @@ Date: 2026-12-14
 ## Defect
 
 Both the top-level submission documentation
-(`README.txt:10-12` (`SDitH/submission/submission_package/README.txt#L10`)) and every
+(`README.txt:10-12`) and every
 `Optimized_Implementation/<set>/CMakeLists.txt`
-(`CMakeLists.txt:21-27` (`SDitH/submission/submission_package/Optimized_Implementation/cat1_fast/CMakeLists.txt#L21`))
+(`CMakeLists.txt:21-27`)
 claim that `Optimized_Implementation` binaries use runtime CPU feature dispatch
 so a single compiled binary also runs on x86-64 machines without AVX2:
 
@@ -27,9 +27,9 @@ so a single compiled binary also runs on x86-64 machines without AVX2:
   __builtin_cpu_supports, so one binary still runs on machines without it."`
 
 In the submitted code, runtime dispatch via `CPU_SUPPORTS` (`__builtin_cpu_supports`,
-`src/commons.h:15` (`SDitH/submission/submission_package/Optimized_Implementation/cat1_fast/src/commons.h#L15`))
+`src/commons.h:15`)
 is implemented **only** in `vole_parameters_init_with_variant`
-(`src/vole_parameters.c:156-170` (`SDitH/submission/submission_package/Optimized_Implementation/cat1_fast/src/vole_parameters.c#L156`)),
+(`src/vole_parameters.c:156-170`),
 which selects between the AVX2/AES-NI/PCLMULQDQ and portable C arithmetic/AES
 backends (both compiled under distinct symbol names in `libsdith.a` and
 `libaes.a`). That dispatch does **not** cover SHA-3 / Keccak
@@ -37,7 +37,7 @@ backends (both compiled under distinct symbol names in `libsdith.a` and
 
 1. `Optimized_Implementation/<set>/CMakeLists.txt:23-27` sets `X86_LINUX ON`
    for every x86 / x86-64 Linux host.
-2. `lib/sha3/CMakeLists.txt:46-49` (`SDitH/submission/submission_package/Optimized_Implementation/cat1_fast/lib/sha3/CMakeLists.txt#L46`)
+2. `lib/sha3/CMakeLists.txt:46-49`
    (byte-identical across all 12 `Optimized_Implementation` directories) then
    unconditionally builds `libsha3` with `${SHA3_AVX2_SRCS}`
    (`avx2/KeccakP-1600-AVX2.s` and `avx2/KeccakP-1600-times4-SIMD256.c`), with
@@ -56,7 +56,7 @@ else()
 endif()
 ```
 
-3. `lib/sha3/avx2/KeccakP-1600-AVX2.s:34-45` (`SDitH/submission/submission_package/Optimized_Implementation/cat1_fast/lib/sha3/avx2/KeccakP-1600-AVX2.s#L34`)
+3. `lib/sha3/avx2/KeccakP-1600-AVX2.s:34-45`
    starts `KeccakP1600_Initialize` directly with `vpxor %ymm0,%ymm0,%ymm0` and
    `vmovdqu %ymm0, ...`.
 

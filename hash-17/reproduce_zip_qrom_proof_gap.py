@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """hash-17-7: MasterCube Section 4.6 applies invertible-permutation quantum sponge
-bounds to the non-invertible 1536-bit ZIP transformation Cube-f, certifying at
-most 2^87.6 queries at MasterCube-1024.
+bounds to the 1536-bit two-branch ZIP function Cube-f, with a unit-constant
+displayed-term crossover at 2^87.6 queries for MasterCube-1024 (under an
+unspecified big-O leading constant).
 
-Pure Python 3 stdlib witness inspecting the submitted MasterCube implementations
-under hash-17/MasterCube/Implementations/ directly (no spec PDF required):
+Pure Python 3 stdlib witness inspecting the archived Round-1 MasterCube
+implementations under hash-17/MasterCube/Implementations/ directly (no spec PDF
+required; does not evaluate or witness the 2026-12-29 UTC proposed Section 4.6
+revision):
   1. Parses MasterCube-{512,768,1024}.c in Reference_Implementation and
      Optimized_Implementation to verify:
      - 1536-bit state (uint16_t row[12][8] = 12*8*16 = 1536 bits in Reference;
@@ -12,16 +15,20 @@ under hash-17/MasterCube/Implementations/ directly (no spec PDF required):
        description of Cube-f as "the XOR of two independent 512-bit PRPs".
      - N_ROUNDS = 18 (9 forward rounds XOR 9 inverse rounds) in zip_prf
        (:279-299 Reference) and zip_prf_avx2 (:333-351 Optimized), confirming
-       Cube-f is a non-invertible ZIP transformation P_1(A) XOR P_2(A) rather
-       than an invertible permutation in S_{2^1536} with inverse oracle Cube-f^-1.
+       Cube-f is assembled as a two-branch 1536-bit ZIP construction P_1(A) XOR
+       P_2(A) with no inverse-oracle interface (these source pattern checks
+       verify the two-branch ZIP structure rather than proving non-invertibility
+       of an arbitrary XOR of permutations).
      - Exact (n, r, c) parameters and squeeze block counts ceil(n/r) = 1, 2, 3
        (confirming Corollary 2's single-block y in {0,1}^r mismatches -768 and -1024).
-  2. Evaluates Corollaries 1-2's printed bound O(q^5 * n * 2^-min(r,c)) in
-     arbitrary-precision Decimal arithmetic, showing it becomes vacuous at:
+  2. Evaluates Corollaries 1-2's displayed term q^5 * n * 2^-min(r,c) from the
+     printed O(q^5 * n * 2^-min(r,c)) bound (whose big-O constant is unspecified,
+     so these are unit-constant displayed-term crossovers rather than concrete
+     certified query ceilings) in arbitrary-precision Decimal arithmetic:
      - MasterCube-512:  2^113.40 queries (2^115.20 without n),
      - MasterCube-768:  2^138.88 queries (2^140.80 without n),
-     - MasterCube-1024: 2^87.60  queries (2^89.60  without n) — strictly weaker
-       than MasterCube-512 by 25.80 bits and far below generic quantum targets.
+     - MasterCube-1024: 2^87.60  queries (2^89.60  without n) — 25.80 bits lower
+       than MasterCube-512 and far below generic quantum targets.
   3. Quantifies Theorem 1's capacity zero-preimage target (~2^r solutions,
      Grover complexity O(2^(c/2)) = 2^288, 2^416, 2^544) vs Theorem 2's
      full-state fixed-point / differential confusion.
@@ -106,7 +113,7 @@ def inspect_implementations(impl_root: Path) -> list[dict[str, int | str]]:
         if state_bits != exp_b:
             fail(f"{ref_path}: struct mc_state width {state_bits} != expected {exp_b}")
 
-        # Verify non-invertible ZIP transformation zip_prf (_core XOR _core_inverse)
+        # Verify two-branch ZIP transformation zip_prf (_core XOR _core_inverse)
         zip_start = line_of(ref_lines, "static inline void zip_prf(struct mc_state *state)", ref_path)
         zip_call = line_of(ref_lines, "    zip_prf(state);", ref_path)
         zip_block = "\n".join(ref_lines[zip_start - 1 : zip_call + 2])
@@ -246,14 +253,16 @@ def main() -> int:
     q512, q768, q1024 = ceilings[0][1], ceilings[1][1], ceilings[2][1]
     q512_0, q768_0, q1024_0 = ceilings[0][2], ceilings[1][2], ceilings[2][2]
     print(
-        f"CONFIRMED {ID}: MasterCube Reference/Optimized code implements a 1536-bit "
-        f"non-invertible 18-round ZIP transformation (9 fwd XOR 9 inv, not two 512-bit PRPs "
-        f"and not an invertible permutation in S_(2^1536) with inverse oracle Cube-f^-1); "
+        f"PROOF-GAP {ID}: MasterCube Reference/Optimized code implements the 1536-bit "
+        f"18-round two-branch ZIP structure (9 fwd XOR 9 inv, with no inverse-oracle "
+        f"interface, rather than two 512-bit PRPs; pattern checks verify the ZIP source "
+        f"structure rather than proving non-invertibility); "
         f"Section 4.6 Corollaries 1-2's displayed O(q^5 * n * 2^-min(r,c)) term (unspecified leading constant) "
         f"has unit-constant crossovers at 2^{q512:.2f} / 2^{q768:.2f} / 2^{q1024:.2f} queries "
         f"(without n: 2^{q512_0:.2f} / 2^{q768_0:.2f} / 2^{q1024_0:.2f}) — "
         f"2^{q1024:.1f} at MasterCube-1024 (25.80b lower than MasterCube-512), "
-        f"and Corollary 2's single-block y in {{0,1}}^r mismatches 2-block -768 and 3-block -1024 squeezing"
+        f"and Corollary 2's single-block y in {{0,1}}^r mismatches 2-block -768 and 3-block -1024 squeezing "
+        f"(archived Round-1 checks only; proposed Section 4.6 draft not evaluated by this script)"
     )
     return 0
 

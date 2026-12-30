@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Side-channel
-Affected: src/quaternion/ref/lvlx/lll/ (shared across Reference_Implementation, broadwell, and arm64 for p324_3, p500_27, and p664_17) under x86-64 gcc -Os (including stock CMake MinSizeRel, measured on p324_3) and 32-bit x86 gcc -m32 (freestanding codegen); default x86-64 gcc Release (-O2) and clang 21 (-O2/-Os) are unaffected
+Affected: Shared LLL module in Reference, Broadwell, and ARM64 for p324_3, p500_27, and p664_17 under x86-64 GCC -Os (MinSizeRel) and 32-bit x86 GCC -m32
 Discovery: Moderate
-Exploitation: Compiled-code disassembly and Valgrind Memcheck taint witness of a secret-dependent branch in libgcc __clrsbdi2 called from sizered_msb inside the lll package claimed constant-time (1-bit predicate d in {-1, -2} at x86-64 -Os; 32-bit word-zero branch on __builtin_clzll at -m32); no timing channel or key recovery is shown
+Exploitation: Disassembly and Valgrind taint witness of secret-dependent branches in constant-time-claimed lll builtins under GCC -Os and -m32; no timing measurement or key recovery shown
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd), with AI assistance (upstream SQISign/the-sqisign#40); independent verification by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-19
@@ -21,10 +21,10 @@ codegen checks confirm the finding below.
 
 [Chapter 7](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/sqisign_specification.pdf) (physical page 100),
 [Section 8.5](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/sqisign_specification.pdf) (physical page 112), and
-`README.md:122` (`SQIsign/submission/SQIsign/Reference_Implementation/README.md#L122`)
+`README.md:122`
 explicitly identify `src/quaternion/ref/lvlx/lll` as a *"deliberately
 constant-time"* lattice-reduction package. Inside that package,
-`sizered_msb` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/lll/lehmer_xgcd.c#L186`)
+`sizered_msb` (`lehmer_xgcd.c:186`)
 computes:
 
 ```c
@@ -34,14 +34,14 @@ int32_t v1_shift = ct_min((int32_t)__builtin_clzll(b | 1) - 1, (int32_t)__builti
 on secret-derived lattice entries reached via `sizered_lehmer` (`:237`) $\to$
 `quat_lll_dim2_short_basis` (`:290`–`:292`) $\to$
 `quat_qlapoty_dim2_ct_reduce`
-(`qlapoty.c:104` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/qlapoty.c#L104`))
+(`qlapoty.c:104`)
 during key generation and signing.
 
 Although the C source is branch-free, GCC lowers these builtins to branching
 machine code in two configurations:
 
 1. **x86-64 `gcc -Os`, including stock CMake `MinSizeRel`:**
-   `.cmake/flags.cmake:31` (`SQIsign/submission/SQIsign/Reference_Implementation/.cmake/flags.cmake#L31`)
+   `.cmake/flags.cmake:31`
    appends `-O2` to `CMAKE_C_FLAGS`, which holds for `Release` and
    `RelWithDebInfo`, but CMake's stock `MinSizeRel` appends `-Os` after
    `CMAKE_C_FLAGS`, so the effective flags are `['-O2', '-Os']` and `-Os` wins.
@@ -54,13 +54,13 @@ machine code in two configurations:
    testing whether the upper 32-bit word is zero (affecting every
    `__builtin_clzll` site in `lehmer_xgcd.c:35-36`, `lll_lg2.c:58,110-111`,
    `gaussian_xgcd.c:137-138,187-190`, and `mp_ct.h:86`). While
-   `mp_ct.h:1` (`SQIsign/submission/SQIsign/Reference_Implementation/src/mp/ref/include/mp_ct.h#L1`)–7
+   `mp_ct.h:1`–7
    explicitly restricts its constant-time claim to `RADIX_64` and warns of
    32-bit `clz` lowering, `README.md`'s `lll` section does not repeat that
    caveat.
 
 Two testing gaps also keep this hidden from the package's own CT suites:
-`lll_ct_ctgrind.c` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/lll/lll_ct_ctgrind.c#L1`)
+`lll_ct_ctgrind.c`
 (`sqisign_test_ct_lattice_<variant>`) never exercises
 `quat_lll_dim2_short_basis`, and `test/ct-quaternion.supp` suppresses
 quaternion frames by name (the `-Os` taint report surfaces only because the
@@ -101,7 +101,10 @@ constant-time under stock CMake `MinSizeRel` (`-Os`) and 32-bit x86 `-m32`,
 with a clean local repair.
 
 - Default `Release` and `RelWithDebInfo` builds on x86-64 GCC use `-O2` and
-  inline branchless `bsrq`; x86-64 `clang 21` at `-Os` also avoids branches.
+  inline branchless `bsrq`; x86-64 `clang 21` avoids branches at both `-O2` and
+  `-Os`. Runtime and disassembly builds were executed on `p324_3`; `p500_27`,
+  `p664_17`, `broadwell`, and `arm64` share byte-identical
+  `src/quaternion/ref/lvlx/lll/` sources.
 - The 32-bit x86 check is freestanding codegen only (no 32-bit libc link or
   runtime Valgrind run), and ARMv7e-M (Cortex-M4) / AArch64 toolchains were
   not run.

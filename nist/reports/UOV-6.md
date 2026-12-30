@@ -3,7 +3,7 @@
 Severity: Medium
 Status: Confirmed
 Layer: Side-channel
-Affected: Reference and amd64 trees, all parameter sets, when built with clang at -O2 or -O3 (clang 21 tested; Ip and Is run for taint and signing timing); gcc builds, clang -O1, clang with pqov PR #70 value barriers, and the AVX2 tree are not affected
+Affected: Reference and Optimized amd64 implementations across all 12 parameter-set variants in Clang -O2/-O3 builds
 Discovery: Moderate
 Exploitation: Compiled-code, Valgrind taint, and measured one-attempt signing timing channel (Ip and Is under clang -O3, excluding UOV-1 retries); key generation unconfirmed and no key recovery
 Remediation: Local
@@ -14,9 +14,10 @@ Date: 2026-12-16
 
 `gf256v_mul_u32` and `gf16v_mul_u32` are branch-free C of the form
 `r32 ^= a32 * ((b32 >> k) & 1)`
-(`gf16.h:255-285` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/gf16.h#L255`),
-`gf16.h:187-197` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/gf16.h#L187`); the amd64
-tree's `gf16_u64.h` forms are the same). clang 21 at `-O2` and `-O3` compiles
+(`gf16.h:255-285`,
+`gf16.h:187-197` across all 12
+`Reference_Implementation` directories; the 12 `Optimized_Implementation/amd64`
+directories' `gf16_u64.h` forms are the same). clang 21 at `-O2` and `-O3` compiles
 them into conditional jumps on single bits of the multiplier `b`: bits 0 to 6
 of a GF(256) multiplier and 0 to 2 of a GF(16) one, the top bit going through
 a vector multiply. During signing `b` is a vinegar element or an elimination

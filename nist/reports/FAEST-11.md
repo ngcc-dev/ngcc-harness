@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Side-channel
-Affected: Additional_Implementations/avx2 (local clang++ 21 objdump and Valgrind Memcheck witness across all 12 parameter sets) and Additional_Implementations/aarch64 (verified locally by pinned source/Makefile byte-identity across all 12 dirs; AArch64 tbz static object-code census reported upstream in faest-sign/faest-arch-opt#1, not cross-compiled locally) across all 24 directories sharing byte-identical crt_vole_helpers.inc:215 when compiled with clang (Linux Makefile default g++ across all 24 dirs and Reference_Implementation are unaffected)
+Affected: AVX2 and AArch64 Clang builds across all 12 parameter sets
 Discovery: Moderate
-Exploitation: Local AVX2 witness under clang++: objdump branch census (19 bt+jae branches covering all 12 sets) and Valgrind Memcheck taint (10 secret-dependent branch contexts in faest_128f signing), plus 24-directory AVX2/AArch64 pinned source/Makefile verification (AArch64 tbz static object-code census is from upstream faest-sign/faest-arch-opt#1, not disassembled locally); no robustly replicated end-to-end timing channel or key recovery
+Exploitation: AVX2 Clang object-code and Valgrind taint witness confirming secret-dependent VOLE-mask branches (AArch64 static census upstream); no measured timing channel or key recovery
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd), with AI assistance (upstream faest-sign/faest-arch-opt#1); independent verification by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-16
@@ -14,7 +14,7 @@ Date: 2026-12-16
 
 In `Additional_Implementations/avx2` and `Additional_Implementations/aarch64`,
 `matrix_multiply_row_xor`
-(`crt_vole_helpers.inc:202-222` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/crt_vole_helpers.inc#L202`))
+(`crt_vole_helpers.inc:202-222`)
 is written in masked constant-time C++ style to XOR a row of a constant table
 `W[j]` into `row_xor_out` whenever bit `j` of `row_in` is set:
 
@@ -27,9 +27,9 @@ for (size_t i = 0; i < (COLUMNS + 7) / 8; ++i)
 
 During signing, `compute_v_gate` calls `F_lift_row_xor<P>(..., u_mask[m])` for
 `m = 0 .. N_MASK - 1` (`N_MASK = 10`,
-`vole_commit.inc:470-476` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/vole_commit.inc#L470`)),
+`vole_commit.inc:470-476`),
 which forwards directly to `matrix_multiply_row_xor`
-(`crt_vole_helpers.inc:248-253` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/crt_vole_helpers.inc#L248`))
+(`crt_vole_helpers.inc:248-253`)
 with the secret VOLE mask `u_mask[m]` (`10 * lambda` secret bits per signature:
 `1280`, `1920`, or `2560` bits).
 
@@ -46,12 +46,12 @@ locally.
 
 `Reference_Implementation` is unaffected: it implements the corresponding
 matrix multiplication via branchless `bf2_matrix_mul_tbl` / `parity64`
-(`fields.c:1181-1192` (`FAEST/submission/nist_submission_round3/Reference_Implementation/faest_128f/fields.c#L1181`)),
+(`fields.c:1181-1192`),
 and compiling `Reference_Implementation/faest_128f` with `clang -O3
 -DWITH_VALGRIND` produces `0` Valgrind Memcheck contexts (the separate upstream
 report `faest-sign/faest-ref#36` does not reproduce on the pinned Round 3
 reference code). Every Linux
-`Makefile` (`FAEST/submission/nist_submission_round3/Additional_Implementations/avx2/faest_128f/Makefile#L1`)
+`Makefile`
 across all 24 `Additional_Implementations/{avx2,aarch64}` directories is
 byte-identical and defaults to `CC?=gcc` / `CXX?=g++`, which keeps
 `matrix_multiply_row_xor` branch-free.

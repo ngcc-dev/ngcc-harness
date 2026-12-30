@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Design
-Affected: Specification §4.4 (physical p.70 / printed p.66) and all 18 On-Ramp Round 3 CT and OT parameter sets across all 36 C directories (Reference_Implementation and Optimized_Implementation: byte-identical sign.c, sign_pre.c, sign_memopt.c, sample_challenge_sign.h, sample_challenge_verify.h, verify_stream_ct.c, verify_stream_ot.c) and Reference_Implementation_Python (mqom/mqom.py); runtime witnesses run on mqom3_cat1_gf16_fast_ct and mqom3_cat1_gf16_fast_ot
+Affected: Specification Section 4.4 signature-identifier statement across all 18 CT and OT parameter sets
 Discovery: Moderate
-Exploitation: Signer-side witness with no SHAKE collision: choosing a second valid grinding nonce on the same (sk, msg, salt, mseed) produces two byte-distinct valid signatures accepted by unmodified crypto_sign_verify, Verify_memopt, and StreamedVerify with identical sig_id and salt; honest signers never emit a second nonce, third parties cannot forge one, publishing both exposes the secret vector x via MQOM-2, and EUF-CMA and honest-signer SUF-CMA remain intact
+Exploitation: Signer-side witness emitting two distinct valid signatures with identical sig_id via a second grinding nonce; honest signers deterministic and EUF-CMA/SUF-CMA remain intact
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd); independent verification across CT and OT modes and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
@@ -27,36 +27,36 @@ specification (Algorithm 3 lines 8–14, physical p.26 / printed p.22;
 Algorithm 4 lines 2–4 and 8–11, physical p.27 / printed p.23; Algorithms 9–10,
 physical p.31 / printed p.27; Algorithm 45 lines 6–11, physical p.68 / printed
 p.64) and all submitted implementations (byte-identical across all 36
-`Reference_Implementation` and `Optimized_Implementation` C directories, plus
+`Reference_Implementation` and `Optimized_Implementation` C directories covering all 18 CT and OT parameter sets, plus
 `Reference_Implementation_Python`):
 
 1. **`sig_id` omits `nonce` and `opening`:** signing computes
    `presig_id = Hash_2(pk, com_1, com_2)`, `msg_hash = Hash_3(msg)`, and
    `sig_id = Hash_4(presig_id, msg_hash)`
-   (`sign.c:159-185` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign.c#L159-L185`),
-   `sign_pre.c:312-322` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.c#L312-L322`),
-   `sign_memopt.c:332-356` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_memopt.c#L332-L356`),
-   `mqom.py:145-148` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/mqom.py#L145-L148`))
+   (`sign.c:159-185`,
+   `sign_pre.c:312-322`,
+   `sign_memopt.c:332-356`,
+   `mqom.py:145-148`)
    **before** choosing the 32-bit proof-of-work grinding `nonce` via
    `SampleChallenge(sig_id)`
-   (`sign.c:191` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign.c#L191`),
-   `sign_pre.c:327` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.c#L327`),
-   `sign_memopt.c:361` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_memopt.c#L361`),
-   `mqom.py:149` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/mqom.py#L149`)).
+   (`sign.c:191`,
+   `sign_pre.c:327`,
+   `sign_memopt.c:361`,
+   `mqom.py:149`).
 2. **Verifiers accept any valid grinding `nonce`, not only the minimal one:**
    every verifier path (`Verify_default` via `crypto_sign_verify` /
    `crypto_sign_open` at
-   `sign.c:283` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign.c#L283`),
+   `sign.c:283`,
    `Verify_memopt` at
-   `sign_memopt.c:484` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_memopt.c#L484`),
+   `sign_memopt.c:484`,
    `CT_StreamedVerify` at
-   `verify_stream_ct.c:40` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/verify_stream_ct.c#L40`),
+   `verify_stream_ct.c:40`,
    `OT_StreamedVerify` at
-   `verify_stream_ot.c:42` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/verify_stream_ot.c#L42`),
+   `verify_stream_ot.c:42`,
    and Python `MQOM3.verify` at
-   `mqom.py:169` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/mqom.py#L169`))
+   `mqom.py:169`)
    invokes `DeriveChallenge(sig_id, nonce)`
-   (`sample_challenge_verify.h:85-99` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sample_challenge_verify.h#L85-L99`)),
+   (`sample_challenge_verify.h:85-99`),
    which accepts any 32-bit `nonce` passing `Truncate_{w-1}(c_0 XOR c_1) = 0`
    and `BLC_IsValidChallenge(i*)`. Checking that `nonce` is minimal would force
    verifiers to repeat the signer's grinding search.
@@ -121,9 +121,9 @@ is demonstrated (matching specification-statement precedents
 
 - **Honest signers never trigger this:** every submitted grinding path
   (scalar, AES x2, and XOF x4/x8 in
-  `sample_challenge_sign.h` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sample_challenge_sign.h`)
+  `sample_challenge_sign.h`
   and `_sample_challenge` in
-  `mqom.py:119-124` (`MQOM/submission/submission_package_v3/Reference_Implementation_Python/mqom/mqom.py#L119-L124`))
+  `mqom.py:119-124`)
   deterministically returns the smallest valid `nonce` from `ctr = 0`, so an
   honest signer never chooses a second nonce for the same `(salt, mseed)`.
 - **Third parties cannot forge a second signature with the same `sig_id`:**

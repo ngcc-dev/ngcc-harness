@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Side-channel
-Affected: ec_theta_to_montgomery (normalize.c and fp_select in fp.c / fp_generic.c) under host clang default Release (ThinLTO): Reference_Implementation p324_3 and Additional_Implementations/broadwell p324_3, p500_27, and p664_17; gcc Release and non-LTO builds are unaffected
+Affected: Reference p324_3 and Broadwell p324_3, p500_27, and p664_17 in Clang ThinLTO Release builds
 Discovery: Moderate
-Exploitation: Compiled-code disassembly and Valgrind Memcheck taint witness of loads from secret-selected addresses inside ec/gf modules claimed constant-time; pre-registered execution-time tests were null, cache-state observation was not tested, and no key recovery is shown
+Exploitation: Disassembly and Valgrind taint witness of secret-selected address loads in constant-time-claimed ec/gf under Clang ThinLTO; timing tests were null and no key recovery is shown
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd), with AI assistance (upstream SQISign/the-sqisign#37); independent verification by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-19
@@ -20,25 +20,25 @@ value-barrier repair verification confirm the finding below.
 
 [Chapter 7](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/sqisign_specification.pdf) (physical page 100),
 [Section 8.5](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/sqisign_specification.pdf) (physical page 111), and
-`README.md:100` (`SQIsign/submission/SQIsign/Reference_Implementation/README.md#L100`)
+`README.md:100`
 explicitly claim constant-time execution for the `gf`, `ec`, and `hd` modules
 ("the modules that do promise constant time ... and are therefore fully
 checked are `hd`, `ec` and `gf`"). However,
-`.cmake/flags.cmake:52` (`SQIsign/submission/SQIsign/Reference_Implementation/.cmake/flags.cmake#L52`)
+`.cmake/flags.cmake:52`
 enables link-time optimization (`CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE`,
 which passes `-flto=thin` under clang) for every non-Debug, non-coverage build
 *except* `ENABLE_CT_TESTING`, so the package's ctgrind CI job never checks the
 shipped `Release` codegen.
 
-In `normalize.c:99` (`SQIsign/submission/SQIsign/Reference_Implementation/src/ec/ref/lvlx/normalize.c#L99`),
+In `normalize.c:99`,
 `ec_theta_to_montgomery` computes a secret-derived model index
 `max = ec_find_max_coefficient_in_list(&E->A, Montgomery_coefs, 6)` in
 $\{0, \dots, 5\}$ (only `coef_is_zero` is declassified at lines 85–87; `max`
 remains tainted) and selects the $2 \times 2$ coordinate-change matrix entries
 `M->a`, `M->b`, `M->c`, `M->d` via six masked `fp2_select` calls at lines
-110–117. Both `fp.c:9` (`SQIsign/submission/SQIsign/Reference_Implementation/src/gf/ref/lvlx/fp.c#L9`)
+110–117. Both `fp.c:9`
 (`d->fp[i] = a0->fp[i] ^ (cw & (a0->fp[i] ^ a1->fp[i]))`) and the Broadwell
-backend `fp_generic.c:141` (`SQIsign/submission/SQIsign/Reference_Implementation/src/gf/sat64/lvlx/fp_generic.c#L141`)
+backend `fp_generic.c:141`
 compute the masked select without an optimization barrier on the mask.
 
 When built with host `clang` (`Ubuntu clang 21.1.8`) in the submission's
@@ -56,7 +56,7 @@ lea    0x540(%rsp),%rsi | cmove  0x178(%rsp),%rsi | mov    (%rsi),%rax
 
 The function is called during both key generation (`protocols_keygen` $\to$
 `dim2id2iso_arbitrary_isogeny_evaluation` $\to$ `splitting_to_elliptic_product`,
-`splitting.c:104` (`SQIsign/submission/SQIsign/Reference_Implementation/src/hd/ref/lvlx/splitting.c#L104`),
+`splitting.c:104`,
 `:115`) and signing (`protocols_sign` commitment, challenge, and auxiliary
 2D isogenies).
 
@@ -109,7 +109,7 @@ it stays Low rather than Medium.
 **Remediation (Local):** place an optimization barrier on the mask inside
 `fp_select` in both `src/gf/ref/lvlx/fp.c` and `src/gf/sat64/lvlx/fp_generic.c`
 (for example reusing the `CT_BARRIER_BODY` idiom already present in
-`mp_ct.h:20` (`SQIsign/submission/SQIsign/Reference_Implementation/src/mp/ref/include/mp_ct.h#L20`)),
+`mp_ct.h:20`),
 verify disassembly under `Release` + ThinLTO, and extend CI constant-time
 checks to cover LTO builds.
 

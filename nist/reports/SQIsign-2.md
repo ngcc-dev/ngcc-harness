@@ -3,9 +3,9 @@
 Severity: Medium
 Status: Confirmed
 Layer: Side-channel
-Affected: Reference p324_3, p500_27, and p664_17 signing (measured on shipped ref Release GCC -O2 LTO build of p324_3)
+Affected: Reference implementation signing for p324_3, p500_27, and p664_17
 Discovery: Moderate
-Exploitation: Source-confirmed variable-time multiprecision arithmetic (ibz_invmod retains 211 conditional jumps after LTO) and measured per-signature secret-state timing variance in shipped Release signing (hundreds-fold variance ratio vs A/A); whole-call timing mixes ibz_invmod with rejection sampling and does not isolate the long-term key
+Exploitation: Measured per-signature secret-state timing channel in shipped Release crypto_sign (variable-time ibz_invmod and rejection sampling); no long-term key leakage or recovery shown
 Remediation: Moderate
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; measured signing timing channel by Bhabani Sankar Das (@007bsd), with AI assistance
 Date: 2026-12-16
@@ -23,9 +23,9 @@ to the program's control-flow and memory trace in every submitted parameter set.
 
 During response generation, `quat_response_element` derives `ideal_skchall`
 from the secret ideal, challenge ideal, and randomized response work at
-`sign.c:266` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/sign.c#L266`).
+`sign.c:266`.
 The signer passes `ideal_skchall.norm` to `ibz_invmod` at
-`sign.c:331` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/sign.c#L331`).
+`sign.c:331`.
 It also branches on GCD/sampling results at lines 276–313. A second inverse at
 line 359 uses `deg_odd`; that value is the response degree `q_rsp` disclosed by
 the signature representation (specification physical pp. 8 and 105), so it does
@@ -35,7 +35,7 @@ inverse and the surrounding variable-time signing helpers.
 `ibz_invmod` labels itself variable time and uses the secret operand to choose
 initial ordering, trim limb lengths, control the outer Lehmer loop, select
 Lehmer versus division steps, size temporary arrays/copies, and terminate at
-`mp.c:2446` (`SQIsign/submission/SQIsign/Reference_Implementation/src/mp/ref/lvlx/mp.c#L2446`).
+`mp.c:2446`.
 Representative secret-dependent sites include the comparison at line 2467,
 length scans at lines 2479–2485 and 2549–2555, loop termination at lines
 2488–2491, and the division/Lehmer choice at lines 2495–2508.
@@ -43,9 +43,9 @@ length scans at lines 2479–2485 and 2549–2555, loop termination at lines
 This is not an accidental contradiction in the documentation. The
 [specification](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/sqisign_specification.pdf), §8.5 (physical PDF page 111), states that the
 supplied implementation is not constant time overall. The submitted
-`README.md:100` (`SQIsign/submission/SQIsign/Reference_Implementation/README.md#L100`)
+`README.md:100`
 and
-`ct-quaternion.supp:1` (`SQIsign/submission/SQIsign/Reference_Implementation/test/ct-quaternion.supp#L1`)
+`ct-quaternion.supp:1`
 deliberately exclude the multiprecision, quaternion, and `id2iso` layers from
 the general ctgrind result. Those disclosures correctly limit the implementation
 claim; they do not remove the secret-dependent execution behavior from the

@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Design
-Affected: Specification §2.5.6 (physical p.43 / printed p.39) and §4.3 Algorithms 44–45 (physical p.68 / printed p.64), together with `sign_pre.c`, `sign_pre.h`, `keygen.c`, `sign.c`, and `domain_separation.h` (byte-identical across all 36 `Reference_Implementation` and `Optimized_Implementation` directories covering all 18 On-Ramp Round 3 CT and OT parameter sets); live witness run on `mqom3_cat1_gf16_fast_ct`
+Affected: Specification Sections 2.5.6 and 4.3 and Reference and Optimized C pre-signature masking, all 18 parameter sets
 Discovery: Moderate
-Exploitation: Domain-overlap witness with no security break: for an honest keypair whose public byte `sk[0] == pk[0] == 0x03` (`1/256` of keys), the untagged pre-signature mask `XOF(sk || rnd)` equals `XOF_3(sk[1:] || rnd)` (prefix `Hash_3(sk[1:] || rnd)`) byte-for-byte; exploiting the overlap requires knowing `sk` or getting an honest signer to sign `sk[1:] || rnd`, and the mask never enters a signature
+Exploitation: Live domain-overlap witness: untagged pre-signature mask XOF(sk || rnd) equals XOF_3(sk[1:] || rnd) for 1/256 of keys (sk[0] == 0x03), but requires knowing sk with no security break
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd), with AI assistance (upstream mqom/mqom-v3#13); independent verification by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-19
@@ -33,25 +33,25 @@ mask <- XOF(sk || rnd, 3*lambda + |alpha_1| + |ckey|)
 The submitted C codebase implements Algorithms 44 and 45 literally and notes
 the omission as deliberate:
 
-- `sign_pre.c:207-222` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.c#L207-L222`)
+- `sign_pre.c:207-222`
   (`Sign_Prepare`) and
-  `sign_pre.c:258-272` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.c#L258-L272`)
+  `sign_pre.c:258-272`
   (`Sign_Finalize`) call `xof_init` followed immediately by
   `xof_update(..., sk, MQOM3_SK_SIZE)` and `xof_update(..., mask_rnd, 32)` with
   no leading domain-separation byte (`sign_pre.c:207-208` and
-  `sign_pre.h:84-86` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign_pre.h#L84-L86`)
+  `sign_pre.h:84-86`
   comment that the specification explicitly uses `XOF`, not `Hash_i/XOF_i`).
   Across all `51` `xof_init` / `xof_init_x4` / `xof_init_x8` sites in the C
   source tree, `sign_pre.c:210` and `sign_pre.c:262` are the **only two**
   untagged invocations (`49 / 51` absorb a 1-byte `DOMAIN_SEP_*` tag first).
-- `keygen.c:67-72` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/keygen.c#L67-L72`)
+- `keygen.c:67-72`
   serializes `pk = mseed_eq || y` and `sk = mseed_eq || y || x`, so the first
   byte of `sk` is `sk[0] == pk[0] == mseed_eq[0]`, a public uniformly random
   byte.
-- `sign.c:103-110` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/sign.c#L103-L110`)
+- `sign.c:103-110`
   (and `sign_pre.c:302-310`) computes `Hash_3(msg)` by absorbing
   `DOMAIN_SEP_MSGDIGEST = "\x03"`
-  (`domain_separation.h:14` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ct/domain_separation.h#L14`))
+  (`domain_separation.h:14`)
   followed directly by the raw message bytes with no length prefix or other
   framing.
 

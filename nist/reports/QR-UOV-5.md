@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: (1) `Optimized_Implementation/opt` key generation across all 30 instances by shared source (`1q127L3` SHAKE run; `ref` and `avx2` wipe the corresponding arrays); (2) signing (`qruov_common_sig_s` -> `fql_dot` in `qruov_common.c` and `fql.h`, byte-identical across `ref`, `opt`, and `avx2`) when built with `gcc -O2` (tested on `1q127L3` and `1q127L10`; shipped `gcc -O3` and `clang -O2` are clean)
+Affected: Optimized key generation, and Reference, Optimized, and AVX2 signing in GCC -O2 builds, across all 15 parameter sets
 Discovery: Moderate
-Exploitation: Residue witnesses: after `opt` key generation (`-O2` and `-O3`), the dead stack holds `S^T * P1` of the last equation, from which all of `S` was recomputed; after `gcc -O2` signing (`ref`, `opt`, `avx2`), the dead stack holds the folded, unreduced `fql_dot` accumulator of the single last vinegar row `V - 1` of `sd * oil` (`20` B for `L = 3`, `76` B for `L = 10`, bounded to one block row of `sd` rather than the whole key). Reading either residue needs an in-process memory-disclosure primitive, and both residues were located using the known secret key
+Exploitation: Dead-stack residue witnesses (located with known sk): opt keygen residue recovers full S, while gcc -O2 signing leaves one sd*oil row accumulator; requires in-process stack disclosure
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance (keygen residue); sign-path extension by Bhabani Sankar Das (@007bsd), with AI assistance, independently verified by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-19
@@ -14,23 +14,25 @@ Date: 2026-12-19
 
 1. **Optimized key generation (`opt` tree, `-O2` and `-O3`).**
    Optimized key generation declares four secret-derived arrays
-   (`opt/qruov.c:149-152` (`QR-UOV/submission/QR_UOV - Round3/Optimized_Implementation/opt/qruov.c#L149`))
+   (`opt/qruov.c:149-152`)
    but wipes only `sdt` and `sdt_eval`
-   (`opt/qruov.c:184-185` (`QR-UOV/submission/QR_UOV - Round3/Optimized_Implementation/opt/qruov.c#L184`)).
+   (`opt/qruov.c:184-185`).
    The reference tree wipes `sdt`, `sdt_pi1`, and `sdt_pi2`
-   (`ref/qruov.c:74-76` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/qruov.c#L74`))
+   (`ref/qruov.c:74-76`)
    and the AVX2 tree wipes its corresponding arrays
-   (`avx2/qruov.c:212-218` (`QR-UOV/submission/QR_UOV - Round3/Optimized_Implementation/avx2/qruov.c#L212`)).
+   (`avx2/qruov.c:212-218`).
 2. **Sign-path extension (`ref`, `opt`, and `avx2` trees, `gcc -O2` only).**
-   Extended on 2026-12-19 to include the sign-path accumulator residue:
-   `qruov_common_sig_s` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/qruov_common.c#L75`)
+   `qruov_common_sig_s` (`qruov_common.c:75`)
    computes `sd_o = sd * oil` via `fql_mul_VxM_M` -> inline
-   `fql_dot` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/fql.h#L74`)
+   `fql_dot` (`fql.h:74`)
    and calls `secure_zero(sd_o, sizeof(sd_o))` at line 85, but `fql_dot` keeps
    the polynomial coefficients in a local `uint32_t acc[2 * QRUOV_L - 1]`
    (`fql.h:76`) that is never wiped. Both `qruov_common.c` and `fql.h` are
    byte-identical across `ref`, `opt`, and `avx2`, and all three trees call
    `qruov_common_sig_s` (`qruov_common.c:154`, `avx2/qruov.c:234`).
+
+Both defects reside in parameter-independent source files shared across all 15
+parameter sets and both PRG options (30 instances).
 
 ## Evidence
 

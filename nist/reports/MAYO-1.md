@@ -4,7 +4,7 @@
 **Status:** Confirmed
 **Layer:** Side-channel
 **Discovery:** Moderate
-**Affected:** submitted On-Ramp Round 3 C implementations (all five trees: Reference, Optimized, AVX2, GFNI, and NEON), MAYO-1, MAYO-2, MAYO-3 and MAYO-5
+**Affected:** All five C implementations (Reference, Optimized, AVX2, GFNI, and NEON) across MAYO-1, MAYO-2, MAYO-3, and MAYO-5
 **Remediation:** Local
 **Credit:** Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 **Exploitation:** pinned-source data-flow witness plus AVX2 timing measurement of the retry count (64 keys showed no key dependence); no key recovery or forgery
@@ -17,7 +17,7 @@ The finding applies to all five submitted C trees (`Reference_Implementation`,
 which share byte-identical `src/` and `include/` directories, for MAYO-1,
 MAYO-2, MAYO-3 and MAYO-5 (confirmed by taint runs on reference, optimized, and
 AVX2 builds and source reading of GFNI and NEON; see
-constant_time.md (`MAYO/constant_time.md`)). The retained evaluation builds the common code once
+`MAYO/constant_time.md`). The retained evaluation builds the common code once
 per parameter set. The On-Ramp Round 3 specification, §3, says the C implementations
 “avoid secret-dependent data indexing and secret-dependent control flow.”  It
 also says, more narrowly, that revealing whether the solver must restart is
@@ -31,7 +31,7 @@ restart probability by
 `B = (q^(k-(n-o)) + q^(m-ko))/(q-1)`.  For the submitted parameters this is
 1/15 (6.67%) for MAYO1, 1/240 (0.417%) for MAYO2, and 1/3840 (0.0260%, about
 2^-11.9) for both MAYO3 and MAYO5.  In the follow-up timing measurement
-recorded in constant_time.md (`MAYO/constant_time.md`), AVX2 MAYO1 signing time was
+recorded in `MAYO/constant_time.md`, AVX2 MAYO1 signing time was
 quantized by the retry count (median 268k, 476k, and 683k cycles for 0, 1, and
 2 retries across 6,000 signatures on one key), and 64 keys × 20,000 signatures
 gave an empirical rejection rate of 0.066652 with no detected key dependence
@@ -61,7 +61,7 @@ No secret-indexed table was found in the portable GF(16) path.
 ## Impact and classification
 
 This is a confirmed source-level branch whose retry count is observable by
-plain timing on AVX2 (constant_time.md (`MAYO/constant_time.md`)).  The number of
+plain timing on AVX2 (`MAYO/constant_time.md`).  The number of
 attempts is not serialized in the signature.  The specification deliberately
 discusses the retry probability, accounts for its information-theoretic
 leakage in the proof, and states that revealing whether the solver restarts is
@@ -95,7 +95,7 @@ files by SHA-256, checks that the same three source files are byte-identical
 across all five submitted C trees, verifies the ordered secret-to-branch
 source trace, and checks the rank-predicate branch model.  It reports PASS
 only for that root-cause witness; the AVX2 retry-timing measurement is
-recorded separately in constant_time.md (`MAYO/constant_time.md`) and is not rerun
+recorded separately in `MAYO/constant_time.md` and is not rerun
 by this script.
 
 The functional control is:

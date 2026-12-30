@@ -3,7 +3,7 @@
 Severity: Low
 Status: Lead
 Layer: Design
-Affected: uov-V in classic, PKC and PKC+SKC formats; uov-Ip is not affected by the admissible construction
+Affected: uov-V in classic, PKC, and PKC+SKC formats
 Discovery: Hard
 Exploitation: Conditional public-key key-recovery cost/model path; the required partial-tower rank is not validated at scale
 Remediation: Moderate

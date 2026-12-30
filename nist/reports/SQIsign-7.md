@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: Reference field conditional swap for p324_3, p500_27, and p664_17 (64-bit and 32-bit generated field files, which Section 7.3 also designates as the optimized implementation), and shared mp/ref/lvlx/modqx.c in the reference, broadwell, and arm64 trees
+Affected: Multi-threaded Reference 64-bit/32-bit field arithmetic and shared modular arithmetic in Broadwell and ARM64 for p324_3, p500_27, and p664_17
 Discovery: Moderate
-Exploitation: ThreadSanitizer witness through the submitted API: concurrent crypto_sign_keypair, crypto_sign, or pure concurrent crypto_sign_open calls race on unsynchronized static R in modcsw; no single-threaded corruption or key disclosure
+Exploitation: ThreadSanitizer C11 data-race witness on static R in modcsw during concurrent NIST API calls (including pure crypto_sign_open); no corruption or key disclosure shown
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-11
@@ -14,23 +14,23 @@ Date: 2026-12-11
 
 The submission explicitly supports and tests multi-threaded execution: PRNG
 globals are declared `SQISIGN_THREAD_LOCAL`
-(`prng.c:28-30` (`SQIsign/submission/SQIsign/Reference_Implementation/src/common/generic/prng.c#L28`)),
+(`prng.c:28-30`),
 and the test suite includes a parallel regression test
-(`test_threadsafety.c:1-26` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/test/test_threadsafety.c#L1`)).
+(`test_threadsafety.c:1-26`).
 However, the sanitizer configuration
-(`sanitizers.cmake:1-32` (`SQIsign/submission/SQIsign/Reference_Implementation/.cmake/sanitizers.cmake#L1`))
+(`sanitizers.cmake:1-32`)
 defines ASan, LSan, MSan, and UBSan builds without ThreadSanitizer.
 
 In the reference finite-field layer—which [Section 7.3](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/sqisign_specification.pdf)
 (physical page 101) also designates as the submission's optimized
 implementation—all six generated conditional-swap routines (`modcsw` in
-`fp_p324_3_64.inc:427-445` (`SQIsign/submission/SQIsign/Reference_Implementation/src/gf/ref/p324_3/fp_p324_3_64.inc#L427`),
-`fp_p324_3_32.inc:693-711` (`SQIsign/submission/SQIsign/Reference_Implementation/src/gf/ref/p324_3/fp_p324_3_32.inc#L693`),
-`fp_p500_27_64.inc:567-585` (`SQIsign/submission/SQIsign/Reference_Implementation/src/gf/ref/p500_27/fp_p500_27_64.inc#L567`),
-`fp_p500_27_32.inc:1088-1106` (`SQIsign/submission/SQIsign/Reference_Implementation/src/gf/ref/p500_27/fp_p500_27_32.inc#L1088`),
-`fp_p664_17_64.inc:653-671` (`SQIsign/submission/SQIsign/Reference_Implementation/src/gf/ref/p664_17/fp_p664_17_64.inc#L653`),
+`fp_p324_3_64.inc:427-445`,
+`fp_p324_3_32.inc:693-711`,
+`fp_p500_27_64.inc:567-585`,
+`fp_p500_27_32.inc:1088-1106`,
+`fp_p664_17_64.inc:653-671`,
 and
-`fp_p664_17_32.inc:1561-1579` (`SQIsign/submission/SQIsign/Reference_Implementation/src/gf/ref/p664_17/fp_p664_17_32.inc#L1561`))
+`fp_p664_17_32.inc:1561-1579`)
 declare an unsynchronized, non-thread-local, non-atomic mutable `static spint R = 0;`
 and increment it on every call:
 
@@ -54,11 +54,11 @@ undefined behavior break that cancellation.
 
 The same unsynchronized `static spint R` pattern appears in `modcmv` and
 `modcsw` of the shared dynamic-modulus Montgomery module
-(`modqx.c:465-505` (`SQIsign/submission/SQIsign/Reference_Implementation/src/mp/ref/lvlx/modqx.c#L465`)),
+(`modqx.c:465-505`),
 compiled into the reference, broadwell, and arm64 trees and reached through
 `ibz_pow_mod`, `modqx_modcipolla`, and `modqx_modxpowe*`. By contrast, the
 submitted Cortex-M4 field generator
-(`code_p324_3_mont.c:866-893` (`SQIsign/submission/SQIsign/Reference_Implementation/src/gf/armv7e-m/p324_3/code_p324_3_mont.c#L866`))
+(`code_p324_3_mont.c:866-893`)
 uses an automatic local constant `spint r = 0x5aa5a55a;`.
 
 ## Evidence

@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: Private-seed expansion `Expand_sk` (`qrop.c:133-156`, specification §4.6 Algorithm 4 and §4.8 `PRG_sk`), byte-identical across `Reference_Implementation/ref`, `Optimized_Implementation/opt`, and `Optimized_Implementation/avx2`; all 15 parameter sets (6 main `q = 127` sets and 9 Appendix B `q = 31` / `q = 7` sets) and both `PRG_pk` options (AES and SHAKE) when one raw 32-byte `seed_sk` is reused across variants
+Affected: All 15 parameter sets (AES and SHAKE variants) when a raw 32-byte private key seed is shared across variants
 Discovery: Trivial
-Exploitation: Conditional on private-seed reuse across variants: public keys of different parameter sets or PRG options are linkable from `seed_pk` alone; disclosing `S'` of one key yields 100% of `S'` for the opposite PRG option (verified live by signing a fresh `1q127L3-shake` message from `1q127L3-aes`'s `S'` and `seed_pk` without `seed_sk`) and matches ~99.2% / ~97.0% / ~89.3% of common coefficients across same-`q` parameter sets (`q = 127 / 31 / 7`), though no cross-parameter completion attack is built
+Exploitation: Under raw seed_sk reuse across variants, shared seed_pk links public keys and disclosing S' enables live cross-PRG (AES/SHAKE) forgery; partial same-q S' overlap has no completion solver
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd), with AI assistance; independent verification by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-19
@@ -14,10 +14,10 @@ Date: 2026-12-19
 
 QR-UOV derives both private-key products from a single raw 32-byte seed
 `seed_sk` (`QRUOV_SK_LEN = SEED_SK_LEN = 32` across all 15 parameter sets,
-`qruov.h:30-31,63` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/qruov.h#L30`))
+`qruov.h:30-31,63`)
 using `SHAKE256` with two 16-bit big-endian purpose tags (specification §4.6
 Algorithm 4, p. 24; §4.8 `PRG_sk`, p. 28;
-`qrop.c:133-156` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/qrop.c#L133`),
+`qrop.c:133-156`,
 byte-identical across `ref`, `opt`, and `avx2`):
 
 - `seed_pk = SHAKE256(seed_sk || BE16(1))[0:16]` (`prepare_seed_pk_from_seed`, `qrop.c:133-143`);

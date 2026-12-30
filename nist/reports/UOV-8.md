@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: All 60 directories across Reference_Implementation and Optimized_Implementation (amd64, avx2, gfni, and neon), including unwiped heap sk_t buffers in all 20 _pkc_skc directories (utils_malloc.h:14-17)
+Affected: Reference and Optimized implementations (amd64, avx2, gfni, and neon) across all 12 parameter-set variants (heap residue in PKC+SKC)
 Discovery: Trivial
-Exploitation: Residue witness: ov_free frees the heap-allocated expanded secret key sk_t (272 KiB to 2.67 MiB, holding sk_seed, O, P1, and S) without clearing it in all _pkc_skc variants, and key generation and signing leave sk_seed, O, vinegar, and x_o1 on the dead stack across all variants; reading the residue requires an in-process memory-disclosure primitive
+Exploitation: Heap and dead-stack residue witness after keypair and signing calls enables full signing-key reconstruction from unwiped sk_seed; requires an in-process memory-disclosure primitive
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-11
@@ -19,7 +19,7 @@ directories; byte-identical `utils_malloc.h`, `sign.c`, `ov.c`, and
 `ov_keypair.c`):
 
 1. **Unwiped heap secret-key buffers in all 20 `*_pkc_skc` directories.**
-   `utils_malloc.h:14-17` (`UOV/submission/UOV-R3/Reference_Implementation/Ip_pkc_skc/utils_malloc.h#L14-L17`)
+   `utils_malloc.h:14-17`
    defines a length-parameterized deallocator that discards its `len` argument
    and calls `free(ptr)` directly:
    ```c
@@ -29,9 +29,9 @@ directories; byte-identical `utils_malloc.h`, `sign.c`, `ov.c`, and
    }
    ```
    Both `generate_keypair_pkc_skc`
-   (`ov_keypair.c:216-228` (`UOV/submission/UOV-R3/Reference_Implementation/Ip_pkc_skc/ov_keypair.c#L216-L228`))
+   (`ov_keypair.c:216-228`)
    and `ov_expand_and_sign`
-   (`ov.c:240-255` (`UOV/submission/UOV-R3/Reference_Implementation/Ip_pkc_skc/ov.c#L240-L255`))
+   (`ov.c:240-255`)
    allocate `sk_t *sk = ov_malloc(sizeof(sk_t))` (`278,087` bytes = `271.6 KiB`
    in `Ip_pkc_skc`, `348,704` bytes = `340.5 KiB` in `Is_pkc_skc`, `1,167,440`
    bytes = `1.11 MiB` in `III_pkc_skc`, and `2,801,024` bytes = `2.67 MiB` in
@@ -43,13 +43,13 @@ directories; byte-identical `utils_malloc.h`, `sign.c`, `ov.c`, and
 2. **Unwiped stack secrets across all 60 directories (`classic`, `_pkc`, and
    `_pkc_skc`).**
    `crypto_sign_keypair` leaves `sk_seed[32]` on the stack
-   (`sign.c:28` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/sign.c#L28`)),
+   (`sign.c:28`),
    and `generate_keypair`, `derive_sk_from_seed`, and `generate_keypair_pkc`
    leave `buf[LEN_PKSEED + sizeof(sk->O)]` (`pk_seed || O`, e.g., `16 + 3,330`
    bytes in `Ip`) on the stack
-   (`ov_keypair.c:34,117,174` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov_keypair.c#L34`)).
+   (`ov_keypair.c:34,117,174`).
    During signing, `ov_sign_core`
-   (`ov.c:97-189` (`UOV/submission/UOV-R3/Reference_Implementation/Ip/ov.c#L97-L189`))
+   (`ov.c:97-189`)
    leaves `vinegar`, `x_o1`, `y` (whose first `_V_BYTE` bytes hold `O * x_o1`),
    and `mat_l1` unwiped on the stack; in `_pkc_skc` signing,
    `derive_sk_from_seed` additionally leaves `pk_seed || O` on the stack.

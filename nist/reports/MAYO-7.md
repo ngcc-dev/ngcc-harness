@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Design
-Affected: Key-generation seed expansion in all five submitted C trees (Reference_Implementation, Optimized_Implementation, and Additional_Implementations/{AVX2,GFNI,NEON}; byte-identical src/mayo.c): MAYO1 and MAYO2 under a shared 24-byte seed, and MAYO3 under a shared 32-byte seed with UOV (Is/Ip/III/V) or recommended q = 16 SNOVA keys
+Affected: MAYO-1 and MAYO-2 under shared 24-byte key seeds, and MAYO-3 under 32-byte seeds shared with UOV (Is/Ip/III/V) or recommended q = 16 SNOVA
 Discovery: Non-trivial
-Exploitation: Conditional cross-parameter and cross-scheme signing-key transfer under shared raw private seeds: MAYO1 and MAYO2 share a 24-byte SHAKE256(seed_sk) prefix so MAYO2's oil matrix directly yields 100% of MAYO1's oil matrix and forges fresh MAYO1 signatures; under a shared 32-byte seed, MAYO3's public key alone exposes 128 bits (first 16 bytes) of a same-seed SNOVA key's secret T12, and recovering MAYO3's oil space (from any basis) transfers fresh-message signing across UOV Is/Ip/III/V and all nine recommended SNOVA profiles (and vice versa from UOV to MAYO3)
+Exploitation: Conditional on shared raw seeds: MAYO3 public keys leak 128 bits of same-seed SNOVA T12, and leaked oil bases transfer signing across MAYO1/2 and MAYO3/UOV/SNOVA; single-key EUF-CMA intact
 Remediation: Local
 Credit: Freeman Slaughter; arbitrary-basis systematic-form uniqueness, public-key-only 128-bit SNOVA T12 exposure, within-MAYO MAYO2-to-MAYO1 direct oil transfer, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-12
@@ -30,13 +30,12 @@ the exact original `O` bytes from any oil-space basis (such as a
 
 ## Defect
 
-All five submitted MAYO C trees (`Reference_Implementation`,
-`Optimized_Implementation`, and `Additional_Implementations/{AVX2,GFNI,NEON}`)
-ship byte-identical
-`src/mayo.c` (`MAYO/submission/MAYO/Reference_Implementation/src/mayo.c#L367-L369`)
-(`SHA-256` `d57c77dff3bafad3e063e000544eedb4390197e56762cb8b10d5758cede54645`).
-Both `expand_sk_internal` (`mayo.c:367-369`) and `mayo_keypair_compact`
-(`mayo.c:671-677`) expand `seed_sk` directly through unlabelled `SHAKE256`:
+In `src/mayo.c`
+(byte-identical across all five submitted MAYO C trees:
+`Reference_Implementation`, `Optimized_Implementation`, and
+`Additional_Implementations/{AVX2,GFNI,NEON}`), both `expand_sk_internal`
+(`mayo.c:367-369`) and `mayo_keypair_compact` (`mayo.c:671-677`) expand
+`seed_sk` directly through unlabelled `SHAKE256`:
 
 ```c
 shake256(S, param_pk_seed_bytes + param_O_bytes, seed_sk, param_sk_seed_bytes);
@@ -55,7 +54,7 @@ and SNOVA, though not across `QR-UOV`'s own parameter sets or PRG options; see
 
 Because `pk_seed_bytes = 16` across all four MAYO sets while `sk_seed_bytes` is
 `24` for `MAYO1` and `MAYO2`, `32` for `MAYO3`, and `40` for `MAYO5`
-(`mayo_constants.h:138-238` (`MAYO/submission/MAYO/Reference_Implementation/include/mayo_constants.h#L138-L238`)):
+(`mayo_constants.h:138-238`):
 
 1. **Within-MAYO 24-byte overlap (`MAYO1` and `MAYO2`):** For a shared 24-byte
    seed `K24` (`X24 = SHAKE256(K24)`), `MAYO1` (`O_bytes = 320`) and `MAYO2`

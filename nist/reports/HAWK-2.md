@@ -4,7 +4,7 @@
 **Status:** Confirmed
 **Layer:** Side-channel
 **Discovery:** Moderate
-**Affected:** withdrawn HAWK v1.1 portable reference signer, HAWK-256, HAWK-512 and HAWK-1024
+**Affected:** Withdrawn Round 2 HAWK v1.1 portable reference signer across HAWK-256, HAWK-512, and HAWK-1024
 **Remediation:** Moderate
 **Credit:** Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 **Exploitation:** pinned-source ordered-statement witness; no measured channel, basis recovery, or forgery

@@ -3,7 +3,7 @@
 Severity: Low
 Status: Confirmed
 Layer: Side-channel
-Affected: Secret-operand field reductions `gf_reduce(x) = x % QRUOV_q` (`gf.h:7-10`), `fql.h`, `fastop.h`, `qruov_common.c`, `qruov.c`, and `opt/emi_transform.c` outside the `linsys.c` solver (`QR-UOV-1` surface) across all 15 parameter sets (`Reference_Implementation/ref`, `Optimized_Implementation/opt`, and `Optimized_Implementation/avx2`). Triggered at shipped `GNUmakefile` `-O3` on `aarch64` (`udiv`/`sdiv`) and `ppc64le` (`divwu`) under `gcc 15.2` as reported by `@007bsd` (not cross-compiled locally), and locally verified on `x86-64` under `gcc 15.2 -Os` (`div`/`idiv` across all three trees and `opt` `evaluate()` conditional branches on `S`) and `clang-21 -O0`
+Affected: Reference, Optimized, and AVX2 implementations across all 15 parameter sets (AArch64/ppc64le GCC -O3, x86-64 GCC -Os, or Clang -O0)
 Discovery: Moderate
 Exploitation: Compiled-code witness only; no timing channel measured on `aarch64` or `POWER`, no key recovery claimed, and `@007bsd`'s pre-registered `x86-64` `-Os` timing test on Intel Kaby Lake was negative
 Remediation: Local
@@ -14,10 +14,10 @@ Date: 2026-12-19
 
 Every modular reduction in QR-UOV's scalar and glue arithmetic passes through
 `gf_reduce(uint32_t x) { return x % QRUOV_q; }`
-(`gf.h:7-10` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/gf.h#L7`),
+(`gf.h:7-10`,
 byte-identical across `ref`, `opt`, and `avx2`) or direct `% QRUOV_q`
 expressions in `fastop.h`, `avx2/qruov.c:71,138`, and
-`opt/emi_transform.c:75,77,94` (`QR-UOV/submission/QR_UOV - Round3/Optimized_Implementation/opt/emi_transform.c#L75`).
+`opt/emi_transform.c:75,77,94`.
 Although `%` by a compile-time constant (`q` in `{7, 31, 127}`) has no C
 branch, whether the compiled binary avoids variable-latency hardware division
 instructions depends entirely on the compiler, optimization level, and target

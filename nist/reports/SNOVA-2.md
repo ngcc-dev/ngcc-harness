@@ -3,7 +3,7 @@
 Severity: Informational
 Status: Confirmed
 Layer: Design
-Affected: Legacy Round-2 parameters; current On-Ramp Round 3 applicability is not established
+Affected: Eight of eleven Round 2 parameter sets (six below claimed levels, two with improved attack estimates; Round 3 applicability not established)
 Discovery: Non-trivial
 Exploitation: Published candidate-specific cost estimates; no local full attack or current-key recovery
 Remediation: None

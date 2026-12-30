@@ -3,25 +3,24 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: All nine One-Tree (-ot) parameter sets across the 18 OT Reference_Implementation and Optimized_Implementation directories (the affected sources blc/blc_ot_default.c, blc/blc_ot_default.h, common.h, sign.c, and crypto_sign.c are shipped byte-identical across all 36 C directories) on default Sign_default / crypto_sign / crypto_sign_signature paths with default in-tree Rijndael backends (both default BLC_KEEP_ALL_TREES_IN_MEMORY and -DBLC_DEFAULT_NO_KEEP_TREES); the 18 correlated-tree (-ct) directories, SIGN_MEMOPT=1, MEMORY_EFFICIENT_BLC=1, and Sign_Prepare/Sign_Finalize are unaffected (disjoint from MQOM-7)
+Affected: Reference and Optimized C default one-shot signing, nine one-tree (OT) parameter sets (memory-optimized and pre-sign modes unaffected)
 Discovery: Moderate
-Exploitation: Environment-fault witness on default One-Tree signing (in-tree Rijndael backends, no external backend needed): when lseed_e allocation fails in OT_BLC_Commit_default, crypto_sign_signature and crypto_sign return 0 with a non-verifying signature (verify == -1) emitting uninitialized heap (key->ls_com, key->delta_x) and stack (u1 via alpha1) bytes verbatim — 1,360 / 3,316 B on cat1_gf16_fast_ot (272 B stack under -DBLC_DEFAULT_NO_KEEP_TREES), 680 / 2,492 B on cat1_gf2_shorter_ot, 2,280 / 6,556 B on cat3_gf16_short_ot, and 5,760 / 13,380 B on cat5_gf16_fast_ot (up to 43.0% of signature bytes); no secret key x is exposed directly unless heap/stack residue holds secrets, and a 1-line ret = -1 fix fails closed with zero uninitialized bytes emitted
+Exploitation: Allocation-fault witness on default OT signing: lseed_e OOM makes crypto_sign return 0 with an invalid signature emitting up to 43% uninitialized heap/stack bytes; sk not directly exposed
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
 
 ## Defect
 
-In `blc/blc_ot_default.c` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ot/blc/blc_ot_default.c`)
-(SHA-256 `d0ffdbf9d06439bd51de2d194c9856bbcebec5f4904340cf37cd775e3b1cb602`,
-active in the 18 One-Tree `Reference_Implementation` and
-`Optimized_Implementation` directories and shipped byte-identical across all
-36 C directories), `OT_BLC_Commit_default()` initializes
-`int ret = -1;` (line 24), checks its first allocation(s) with `ERR_NULL`,
-then expands the large GGM tree — overwriting `ret` with `0` — before
-allocating the per-execution leaf buffer `lseed_e` and checking it with
+In `blc/blc_ot_default.c`,
+used by default One-Tree signing across all 18 One-Tree
+`Reference_Implementation` and `Optimized_Implementation` directories (and
+shipped identically in all 36 C directories), `OT_BLC_Commit_default()`
+initializes `int ret = -1;` (line 24), checks its initial allocation(s) with
+`ERR_NULL`, and expands the large GGM tree — overwriting `ret` with `0` —
+before allocating the per-execution leaf buffer `lseed_e` and checking it with
 `ERR_NULL` at
-`blc/blc_ot_default.c:63-74` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ot/blc/blc_ot_default.c#L63-L74`):
+`blc/blc_ot_default.c:63-74`:
 
 ```c
 	__BENCHMARK_START__(BS_BLC_EXPAND_TREE);
@@ -38,7 +37,7 @@ allocating the per-execution leaf buffer `lseed_e` and checking it with
 	ERR_NULL(lseed_e, err);
 ```
 
-`common.h:252` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ot/common.h#L252`)
+`common.h:252`
 defines `#define ERR_NULL(r, e) if(r == NULL) { goto e; }` without setting
 `ret = -1`. Because `LargeGGMTree_Expand*()` has just set `ret = 0`, an
 allocation failure on `lseed_e` (`4`–`128` KiB depending on `N` and `lambda`)
@@ -47,7 +46,7 @@ NULL`, and **returns `0` (success)** without executing the `BLC_ConvertToLine`
 or `Hash_7` loops.
 
 Control then returns to `Sign_default()`
-(`sign.c:42-194` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ot/sign.c#L42-L194`)),
+(`sign.c:42-194`),
 where `ERR(ret, err)` at line 123 sees `ret == 0` and finishes signing over
 unwritten buffers:
 
@@ -58,7 +57,7 @@ unwritten buffers:
    Because `OT_BLC_Commit_default()` skips `BLC_ConvertToLine()`, `x0` remains
    all zero while `u1` (`sign.c:64`, aliased to `alpha1` at line 67) remains
    **uninitialized stack memory**. Inside `ComputePAlpha_default()`
-   (`piop/piop_default.c:46-63,124-137` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ot/piop/piop_default.c#L46-L63`)),
+   (`piop/piop_default.c:46-63,124-137`),
    `x0[e] == 0` makes `t0 = A_i * x0[e] = 0`, hence `z_0 = 0` and
    `z_1 = t_0^T x + t_1^T x0[e] = 0`, so `alpha1[e] = Gamma * z_1 + u1[e] =
    u1[e]` copies the uninitialized stack buffer `u1` **verbatim** into the
@@ -67,7 +66,7 @@ unwritten buffers:
    (default `BLC_KEEP_ALL_TREES_IN_MEMORY`):** at `sign.c:42`,
    `blc_key_t *key = mqom_malloc(sizeof(*key))` allocates `279` KiB–`11.5` MiB
    of uninitialized heap memory (`OT_blc_key_default_t`,
-   `blc/blc_ot_default.h:30-42` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ot/blc/blc_ot_default.h#L30-L42`)).
+   `blc/blc_ot_default.h:30-42`).
    `LargeGGMTree_Expand()` populates `key->node`, so `LargeGGMTree_Open()` in
    `OT_BLC_Open_default()` (`blc/blc_ot_default.c:160-165`) succeeds, and
    `OT_BLC_Open_default()` then copies the unwritten heap fields
@@ -83,7 +82,7 @@ unwritten buffers:
    8` stack bytes verbatim while returning `0`.
 
 Both `crypto_sign_signature()` and `crypto_sign()`
-(`crypto_sign.c:67-115` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ot/crypto_sign.c#L67-L115`))
+(`crypto_sign.c:67-115`)
 therefore return `0` with full-length signatures that fail verification
 (`crypto_sign_verify == -1`, `crypto_sign_open == -1`) and carry up to `43.0%`
 raw process heap and stack bytes.
@@ -96,7 +95,7 @@ which affects only `-ct` memopt/presign paths under optional
 `RIJNDAEL_EXTERNAL=1` with a fallible external key-schedule backend), and
 **`blc/blc_ot_default.c:73`** is the **sole** fail-open `ERR_NULL` site on the
 default NIST `crypto_sign` / `crypto_sign_signature` signing path with default
-in-tree Rijndael backends.
+in-tree Rijndael backends. The 18 correlated-tree (`-ct`) directories, `SIGN_MEMOPT=1`, `MEMORY_EFFICIENT_BLC=1`, and `Sign_Prepare`/`Sign_Finalize` do not invoke `OT_BLC_Commit_default()` and are unaffected.
 
 ## Leaked byte counts across all nine One-Tree parameter sets
 
@@ -170,7 +169,7 @@ precedent of [MQOM-7](/nist/reports/MQOM-7.html), [FAEST-3](/nist/reports/FAEST-
 ## Remediation
 
 Replace `ERR_NULL(lseed_e, err);` at
-`blc/blc_ot_default.c:73` (`MQOM/submission/submission_package_v3/Reference_Implementation/mqom3_cat1_gf16_fast_ot/blc/blc_ot_default.c#L73`)
+`blc/blc_ot_default.c:73`
 with:
 
 ```c

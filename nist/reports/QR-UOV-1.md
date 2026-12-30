@@ -3,7 +3,7 @@
 **Severity:** Medium
 **Status:** Confirmed
 **Layer:** Side-channel
-**Affected:** On-Ramp Round 3 reference, optimized, and AVX2 signing implementations; all parameter sets
+**Affected:** Reference, Optimized, and AVX2 signing implementations across all 15 parameter sets
 **Discovery:** Moderate
 **Exploitation:** source-only; no measured timing/cache channel or key recovery
 **Remediation:** Moderate
@@ -14,21 +14,21 @@
 
 The vinegar vector `y` and secret transformation `sdt` build the signing
 matrix at
-`qruov_common.c:39-66` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/qruov_common.c#L39`),
+`qruov_common.c:39-66`,
 and `qruov_common_sign_solve_oil` passes that matrix to
 `linsys_lu_decompose` at line 104.
 The submitted solver then:
 
 - searches until a nonzero secret-derived pivot is found, with early exits and
   secret loop counts at
-  `linsys.c:29-45` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/linsys.c#L29`);
+  `linsys.c:29-45`;
 - swaps row pointers according to that pivot at line 47;
 - indexes `gf_inv_table` by the pivot at lines 50–54 and
-  `gf.h:27-53` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/gf.h#L27`);
+  `gf.h:27-53`;
 - uses the derived rank and pivot structure to set later iteration bounds and
   sample a solution at `linsys.c:68-168`; and
 - retries salt generation according to rank and consistency at
-  `qruov_common.c:104-124` (`QR-UOV/submission/QR_UOV - Round3/Reference_Implementation/ref/qruov_common.c#L104`).
+  `qruov_common.c:104-124`.
 
 The `linsys.c` and `qruov_common.c` files are respectively byte-identical in
 the reference, optimized, and AVX2 directories. No alternate constant-time

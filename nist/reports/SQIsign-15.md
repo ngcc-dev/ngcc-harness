@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: Algorithms 4.94 and 4.95 against basis.c in the reference, broadwell, and arm64 trees; p324_3, p500_27, and p664_17
+Affected: Reference, Broadwell, and ARM64 basis-hint fallback and specification Algorithms 4.94 and 4.95 for p324_3, p500_27, and p664_17
 Discovery: Moderate
-Exploitation: None for honest use at practical volumes: the bytes differ only when no search index below 128 works, with estimated probability 2^-62 to 2^-67 per square-branch basis; the reference rejects a signature whose hint is replaced by 0x00, which Algorithm 4.95 decodes to the same basis
+Exploitation: None at practical volumes: spec and C fallback hint rules diverge only when all search indices < 128 fail (~2^-62 to 2^-67 per square-branch basis); no forgery or honest failure shown
 Remediation: Local
 Credit: Freeman Slaughter; independent reproduction, runtime witness and fallback-probability estimate by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-11
@@ -24,7 +24,7 @@ as specified. Algorithms 4.94 and 4.95 are on physical page 59.
 
 The two sides agree while `h` is below 128. They differ when it is not:
 
-| | Specification | Reference code (`basis.c` (`SQIsign/submission/SQIsign/Reference_Implementation/src/ec/ref/lvlx/basis.c#L321`)) |
+| | Specification | Reference code (`basis.c`) |
 |---|---|---|
 | Generation, no index below 128 | Algorithm 4.94 lines 27–28: the hint is `0` | the index bits are `0` and the branch bit is kept: `0x00` or `0x01` |
 | Decoding `0x00` | Algorithm 4.95 lines 1–3: generate again, recomputing the branch and searching from 1 | non-square branch, search from 128 |
@@ -79,6 +79,8 @@ for honest use was shown:
 - The rejected `0x00` signatures are not ones an honest signer emits.
 - The specification's decoder is read from the pinned text; it was not
   implemented or run.
+- Only the reference tree is built; `broadwell` and `arm64` contain
+  byte-identical `basis.c`.
 
 The reporter proposed Low. The point in favour is the probability: with
 about `2^64` square-branch bases among the signatures NIST allows per key, the

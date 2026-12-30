@@ -3,7 +3,7 @@
 Severity: Informational
 Status: Confirmed
 Layer: Side-channel
-Affected: MAYO1, MAYO2, MAYO3 and MAYO5; a property of the On-Ramp Round 3 Algorithm 7 shared by all submitted trees (reference build run)
+Affected: All five C implementations (Reference, Optimized, AVX2, GFNI, and NEON) across MAYO-1, MAYO-2, MAYO-3, and MAYO-5
 Discovery: Moderate
 Exploitation: Software-simulated fault: valid signatures from a vinegar-zeroing fault give the secret oil space from one to three signatures; no physical fault was performed
 Remediation: Moderate
@@ -39,8 +39,8 @@ after signing does not detect the fault. In the Round 2 design, without the
 linear term, the same system is zero and the attempt fails.
 
 The vinegar is derived at
-`mayo.c:496-497` (`MAYO/submission/MAYO/Reference_Implementation/src/mayo.c#L496`) and folded into the system through
-`m_calculate_M_and_VPV` (`arithmetic.h:262` (`MAYO/submission/MAYO/Reference_Implementation/src/arithmetic.h#L262`)).
+`mayo.c:496-497` and folded into the system through
+`m_calculate_M_and_VPV` (`arithmetic.h:262`). Because this follows from Algorithm 7 and `src/mayo.c` is byte-identical across all five submitted C trees (`Reference_Implementation`, `Optimized_Implementation`, and `Additional_Implementations/{AVX2,GFNI,NEON}`), the property is shared by all submitted trees.
 
 ## Evidence
 

@@ -34,8 +34,20 @@ CANDIDATE_FIELDS = (
 )
 ID = re.compile(r"(FAEST|HAWK|MAYO|MQOM|QR-UOV|SDitH|SNOVA|SQIsign|UOV)-([1-9][0-9]*)")
 HASH = re.compile(r"[0-9a-f]{64}")
+FENCED_CODE = re.compile(r"(?m)(^[ \t]*`{3,}[^\n]*\n[\s\S]*?^[ \t]*`{3,}[ \t]*$)")
+INLINE_CODE_OR_LINK = re.compile(
+    r"(`+[^`\n]+`+)|\[(?:`+[^`\n]+`+|[^\[\]`])+\]\(((?:[^()\s]|\([^()\s]*\))+)\)"
+)
 PRIVATE_PROJECT_NAME = "nist" + "-sig3"
 PRIVATE_HTTP = re.compile(r"https?://[^\s)\]>'\"]*" + re.escape(PRIVATE_PROJECT_NAME), re.IGNORECASE)
+# Construct tokens in pieces so this checker does not match its own source.
+PRIVATE_TEXT_TOKENS = (
+    "nist" + "-sig3",
+    "/home" + "/",
+    "/tmp" + "/",
+    "/mnt" + "/",
+    "_audit" + ".pdf",
+)
 TRUSTED_PYTHON = {
     "reproduce.py",
     "tools/check.py",
@@ -100,6 +112,17 @@ def official(url: str) -> bool:
 def field(text: str, name: str) -> str:
     match = re.search(rf"(?m)^\*{{0,2}}{re.escape(name)}:\*{{0,2}}\s*(.+?)\s*$", text)
     return match.group(1) if match else ""
+
+
+def markdown_link_targets(text: str) -> list[str]:
+    targets: list[str] = []
+    for index, chunk in enumerate(FENCED_CODE.split(text)):
+        if index % 2 == 1:
+            continue
+        for match in INLINE_CODE_OR_LINK.finditer(chunk):
+            if match.group(1) is None and match.group(2) is not None:
+                targets.append(match.group(2))
+    return targets
 
 
 def main() -> int:
@@ -226,7 +249,7 @@ def main() -> int:
             problems.append(f"reports/{identifier}.md: incomplete metadata")
         if f"python3 nist/reproduce.py {identifier}" not in text:
             problems.append(f"reports/{identifier}.md: missing stable harness reproduction command")
-        for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", text):
+        for target in markdown_link_targets(text):
             if not target.startswith(("https://", "http://", "mailto:", "#", "/nist/")):
                 problems.append(f"reports/{identifier}.md: unresolved relative link {target!r}")
         for command_path in re.findall(
@@ -376,6 +399,10 @@ def main() -> int:
         relative = path.relative_to(ROOT)
         if PRIVATE_HTTP.search(text):
             problems.append(f"{relative}: URL exposes private analysis repository")
+        lowered = text.lower()
+        for token in PRIVATE_TEXT_TOKENS:
+            if token.lower() in lowered:
+                problems.append(f"{relative}: forbidden private path or audit reference {token!r}")
 
     for path in [ROOT / "data/submissions.json", *(ROOT / scheme / "provenance.json" for scheme in SCHEMES)]:
         try:

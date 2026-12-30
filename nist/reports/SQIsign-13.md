@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Side-channel
-Affected: Signing in Reference_Implementation, Additional_Implementations/broadwell, and Additional_Implementations/arm64 for p324_3, p500_27, and p664_17 (shared sign.c, quaternion/ref, and mp/ref; p500_27 isolated arithmetic physically measured by CPA)
+Affected: Reference, Broadwell, and ARM64 signing for p324_3, p500_27, and p664_17
 Discovery: Non-trivial
-Exploitation: Published multi-trace Cortex-M4 CPA extraction of M_sk and I_sk = (N_sk, x_sk, y_sk) on isolated Round-3 p500_27 matrix/CRT routines (~3,136 traces across 1,024 challenges) coupled with classical polynomial-time signing-key reconstruction; local reproduction verifies all five C leakage targets across ref/broadwell/arm64 and executes end-to-end key reconstruction and fresh-message forgery from (pk, I_sk) and from 2-saturated I_sk cap I_chl on unmodified p324_3
+Exploitation: Published Cortex-M4 CPA secret-ideal extraction on isolated p500_27 signing routines (no power-resistance claim) plus locally verified poly-time key reconstruction from I_sk
 Remediation: Architectural
 Credit: Power analysis and polynomial-time quaternion ideal-reconstruction algorithms by Won Kim, Jaeho Jeon, JeongHwan Lee, Suseong Lee, Young-Sik Kim, and Changmin Lee (ePrint 2026/2508); three-tree source verification and local ideal-to-key reconstruction reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-12
@@ -26,10 +26,10 @@ key by correlation power analysis (CPA) on an ARM Cortex-M4 target.
 only `gf`, `ec`, `hd`, and the lattice-reduction routines are designated as
 constant-time work, while `mp`, `quaternion`, and `id2iso` are excluded (and
 suppressed in
-`ct-quaternion.supp:1` (`SQIsign/submission/SQIsign/Reference_Implementation/test/ct-quaternion.supp#L1`),
+`ct-quaternion.supp:1`,
 as documented in
-`README.md:100` (`SQIsign/submission/SQIsign/Reference_Implementation/README.md#L100`)
-and constant_time.md (`SQIsign/constant_time.md`)), and no power or electromagnetic
+`README.md:100`
+and `SQIsign/constant_time.md`), and no power or electromagnetic
 masking is claimed. Because the submitted implementation includes no physical
 power-analysis countermeasures and makes no claim beyond partial digital
 constant-time execution, this finding is rated **Informational** under the
@@ -44,7 +44,7 @@ the Cortex-M4 `pqm4` export noted in Section 7.6). Unlike
 [SQIsign-2](/nist/reports/SQIsign-2.html) (`Low / Confirmed / Side-channel`), which records an
 unmeasured digital control-flow trace through variable-time `ibz_invmod` on the
 randomized per-signature response norm `ideal_skchall.norm` at
-`sign.c:331` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/sign.c#L331`),
+`sign.c:331`,
 this report covers physical Hamming-weight/value power leakage of long-term and
 per-signature quaternion operands together with polynomial-time algebraic
 signing-key reconstruction.
@@ -56,20 +56,20 @@ scalar `a_chl` with long-term secret-key components:
 
 1. **Secret basis-change matrix evaluation:**
    `compute_challenge_ideal_signature`
-   (`sign.c:46` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/sign.c#L46`))
+   (`sign.c:46`)
    calls `ibz_mat_2x2_eval(&vec, &sk->mat_BAcan_to_BA0_two, &vec)`
-   (`dim2.c:42-58` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/dim2.c#L42`)),
+   (`dim2.c:42-58`),
    multiplying the static secret matrix `M_sk` by `(1, a_chl)^T` via unmasked
    limb additions and schoolbook multiplications in `ibz_add`, `ibz_sub`, and
    `ibz_mul`
-   (`mp.c:383-466` (`SQIsign/submission/SQIsign/Reference_Implementation/src/mp/ref/lvlx/mp.c#L383`)).
+   (`mp.c:383-466`).
 2. **Secret-ideal CRT recombination:**
    `quat_response_element`
-   (`protocol.c:29` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/protocol.c#L29`))
+   (`protocol.c:29`)
    calls `quat_ideal_intersect_O0`
-   (`ideal.c:497-498` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/ideal.c#L497`)),
+   (`ideal.c:497-498`),
    which invokes `ibz_crt`
-   (`mp.c:2367-2391` (`SQIsign/submission/SQIsign/Reference_Implementation/src/mp/ref/lvlx/mp.c#L2367`))
+   (`mp.c:2367-2391`)
    to combine the challenge-derived residue `r_chl mod q` (`q = 2^lambda` or
    `2^(lambda-1)`) with `r_sk in {x_sk, y_sk}` modulo `N_sk` from the static
    secret inert ideal `I_sk = (N_sk, x_sk, y_sk)` as
@@ -107,10 +107,10 @@ for `Vuln 4`–`5`), none of which achieved physical key recovery:
 
 | Surface | Submitted C target | Algebraic recovery path | Physical Cortex-M4 outcome |
 |---|---|---|---|
-| `Vuln 2` (§§3.2.1, 4.1, 5.2.1): intersection `I_sk cap I_chl` | `quat_ideal_intersect_O0` (`ideal.c:466-502` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/ideal.c#L466`)) | `Algorithm 4` 2-saturation `Sat_2(I_sk cap I_chl; O_0)` (multiplying by `1 - i` if `v_2(nrd) = lambda - 1`) recovers `I_sk` in classical poly-time; `Algorithm 8` completes partial MSBs | Materialized `(x, y)` showed no value SNR (`z < 1.5`, `GE ~ 128`); bit-linear templates on `setter` Gaussian multiply (`ideal.c:466`) recovered only 1 low byte (8 bits, `GE = 0.5` at `N = 40` for 16-bit `-O0`, `1.3` for 32-bit `-O0`, `6.3` for 16-bit `-Os`); `0` keys |
-| `Vuln 3` (§§3.2.2, 5.2.2): prime-norm `J_t ~ I_sk cap I_chl` | `quat_ideal_create_O0_inert_odd` (`ideal.c:115-128` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/ideal.c#L115`)) and `ibz_probab_prime` (`mp.c:2830-2855` (`SQIsign/submission/SQIsign/Reference_Implementation/src/mp/ref/lvlx/mp.c#L2830`)) | `Algorithm 5` composes `phi_{J_t}` with dual public challenge `hat{phi}_chl` (`ker(hat{phi}_chl o phi_{J_t})`) to recover a signing-equivalent ideal `~ I_sk` in classical poly-time | 1-cycle generator-parity shift (`|r| = 0.82-0.83`), `ibz_probab_prime` top-limb bit-length leak (`|r| = 0.60`, low limbs `|r| <= 0.11`), and `~11.0-11.5` of 32 low bits on 40 artificially repeated `J_t` traces (`nrd(J_t)` unrecovered); `0` keys |
-| `Vuln 4` (§§3.3.1, 4.2.1, 5.3.1): conjugated witness `alpha_t` | `quat_alg_conj` (`algebra.c:168-175` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/algebra.c#L168`)) -> `ibz_neg` (`mp.c:469-480` (`SQIsign/submission/SQIsign/Reference_Implementation/src/mp/ref/lvlx/mp.c#L469`)) | `Algorithm 6` (`N_sk = odd(nrd(alpha_t)/nrd(J_t))`, `InertGenToIdealOdd`) + `Algorithm 9` partial-MSB completion; additionally requires `nrd(J_t)` or Shor's quantum factoring of `nrd(alpha_t)` | Single-trace `p324_3` TVLA `max |t| = 9.92` (`7.6% > 4.5`); templates/MLPs recovered signs (`100%`) and limb HWs (`26.6-28.6%`), but `0%` MSB prefix (`T = 1..8`) gain over baseline; `0` keys |
-| `Vuln 5` (§§3.3.2, 4.2.2, 5.3.2): response quaternion `alpha_rsp` | `quat_lattice_sample_from_ball` (`lattice.c:230` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/lattice.c#L230`)) -> `ibz_mat_4x4_eval` (`dim4.c:344-362` (`SQIsign/submission/SQIsign/Reference_Implementation/src/quaternion/ref/lvlx/dim4.c#L344`)) | `Algorithm 7` (`InertGenToIdealOdd(nrd(J_t), bar{alpha}_rsp)` -> `Algorithm 5`) + `Algorithm 10` completion via public `q_rsp`; requires `nrd(J_t)` or Shor's quantum factoring of `nrd(alpha_rsp)` | Single-trace `p324_3` TVLA `max |t| = 25.62` (`17.9% > 4.5`); templates/MLPs recovered signs (`99.75-99.95%`) and limb HWs (`50-58%` MLP, `~9.0` bits mutual info), but `0%` MSB prefix (`T = 1..8`) gain over baseline; `0` keys |
+| `Vuln 2` (§§3.2.1, 4.1, 5.2.1): intersection `I_sk cap I_chl` | `quat_ideal_intersect_O0` (`ideal.c:466-502`) | `Algorithm 4` 2-saturation `Sat_2(I_sk cap I_chl; O_0)` (multiplying by `1 - i` if `v_2(nrd) = lambda - 1`) recovers `I_sk` in classical poly-time; `Algorithm 8` completes partial MSBs | Materialized `(x, y)` showed no value SNR (`z < 1.5`, `GE ~ 128`); bit-linear templates on `setter` Gaussian multiply (`ideal.c:466`) recovered only 1 low byte (8 bits, `GE = 0.5` at `N = 40` for 16-bit `-O0`, `1.3` for 32-bit `-O0`, `6.3` for 16-bit `-Os`); `0` keys |
+| `Vuln 3` (§§3.2.2, 5.2.2): prime-norm `J_t ~ I_sk cap I_chl` | `quat_ideal_create_O0_inert_odd` (`ideal.c:115-128`) and `ibz_probab_prime` (`mp.c:2830-2855`) | `Algorithm 5` composes `phi_{J_t}` with dual public challenge `hat{phi}_chl` (`ker(hat{phi}_chl o phi_{J_t})`) to recover a signing-equivalent ideal `~ I_sk` in classical poly-time | 1-cycle generator-parity shift (`|r| = 0.82-0.83`), `ibz_probab_prime` top-limb bit-length leak (`|r| = 0.60`, low limbs `|r| <= 0.11`), and `~11.0-11.5` of 32 low bits on 40 artificially repeated `J_t` traces (`nrd(J_t)` unrecovered); `0` keys |
+| `Vuln 4` (§§3.3.1, 4.2.1, 5.3.1): conjugated witness `alpha_t` | `quat_alg_conj` (`algebra.c:168-175`) -> `ibz_neg` (`mp.c:469-480`) | `Algorithm 6` (`N_sk = odd(nrd(alpha_t)/nrd(J_t))`, `InertGenToIdealOdd`) + `Algorithm 9` partial-MSB completion; additionally requires `nrd(J_t)` or Shor's quantum factoring of `nrd(alpha_t)` | Single-trace `p324_3` TVLA `max |t| = 9.92` (`7.6% > 4.5`); templates/MLPs recovered signs (`100%`) and limb HWs (`26.6-28.6%`), but `0%` MSB prefix (`T = 1..8`) gain over baseline; `0` keys |
+| `Vuln 5` (§§3.3.2, 4.2.2, 5.3.2): response quaternion `alpha_rsp` | `quat_lattice_sample_from_ball` (`lattice.c:230`) -> `ibz_mat_4x4_eval` (`dim4.c:344-362`) | `Algorithm 7` (`InertGenToIdealOdd(nrd(J_t), bar{alpha}_rsp)` -> `Algorithm 5`) + `Algorithm 10` completion via public `q_rsp`; requires `nrd(J_t)` or Shor's quantum factoring of `nrd(alpha_rsp)` | Single-trace `p324_3` TVLA `max |t| = 25.62` (`17.9% > 4.5`); templates/MLPs recovered signs (`99.75-99.95%`) and limb HWs (`50-58%` MLP, `~9.0` bits mutual info), but `0%` MSB prefix (`T = 1..8`) gain over baseline; `0` keys |
 
 ## Evidence
 
@@ -160,7 +160,7 @@ unhardened implementations without physical resistance claims are rated
   GPIO-bracketed isolated arithmetic windows on Cortex-M4 (`1` target key in
   §5.1), not untriggered end-to-end `crypto_sign` calls. In a complete
   untriggered signing run, variable-time commitment generation (`commit` at
-  `sign.c:247` (`SQIsign/submission/SQIsign/Reference_Implementation/src/signature/ref/lvlx/sign.c#L247`))
+  `sign.c:247`)
   executes before `compute_challenge_ideal_signature` and
   `quat_response_element`, requiring trace resynchronization/window alignment
   (and `p500_27` full signing exceeds typical Cortex-M4 SRAM).

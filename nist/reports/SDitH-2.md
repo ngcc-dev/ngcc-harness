@@ -3,9 +3,9 @@
 Severity: Medium
 Status: Confirmed
 Layer: Design
-Affected: On-Ramp Round 3 specification Algorithm 12 line 26 for all 12 submitted parameter sets across Categories I, III, and V (while Section 5.3 defers the EUF-CMA proof); submitted C implementation (all 24 byte-identical Reference and Optimized copies of `src/sdith_signature.c`) and published KATs are internally consistent and unaffected
+Affected: Specification Algorithm 12 verifier across all 12 parameter sets (submitted C implementations unaffected)
 Discovery: Moderate
-Exploitation: Confirmed interoperability rejection plus weak Fiat-Shamir binding defect in the normative verifier: a literal Algorithm 12 verifier rejects all honest submitted KATs (`crypto_sign_open returned <1>`) and leaves `h_lines` and `(gamma, gamma')` invariant across all `616 / 616` single-bit flips of `Delta_wit`, reducing keyless fresh-message forgery against a literal Algorithm 12 verifier to a single `lambda`-bit `k`-sum (estimated `~2^35` / `~2^51` / `~2^67` via balanced Wagner `k = 8` for Categories I / III / V; full-scale solver not executed, and no submitted C build is affected)
+Exploitation: Literal Algorithm 12 verifiers reject honest KATs and leave Delta_wit unbound before gamma, yielding estimated ~2^35–2^67 keyless Wagner k-sum forgery; submitted C builds are unaffected
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance (initial interoperability report and independent algebraic/root-cause verification); Bhabani Sankar Das (@007bsd), with AI assistance (weak Fiat-Shamir and Wagner k-sum soundness analysis, upstream sdith/sdith#21)
 Date: 2026-12-19
@@ -54,9 +54,9 @@ This omission causes two distinct failures in the normative specification:
 
 The submitted C implementation behaves consistently and hashes the serialized
 witness correction (`sign.circuit_in_pub`) on both sides: the signer at
-`sdith_signature.c:416` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L416`)
+`sdith_signature.c:416`
 and the verifier at
-`sdith_signature.c:704` (`SDitH/submission/submission_package/Reference_Implementation/cat1_fast/src/sdith_signature.c#L704`).
+`sdith_signature.c:704`.
 All 24 `Reference_Implementation` and `Optimized_Implementation` copies of
 `src/sdith_signature.c` and `src/sdith_signature_parameters.c` are
 byte-identical, and all repository KATs exercise this consistent code behavior.

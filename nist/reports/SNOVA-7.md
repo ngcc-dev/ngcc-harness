@@ -3,9 +3,9 @@
 Severity: Low
 Status: Confirmed
 Layer: Implementation
-Affected: The three On-Ramp Round 3 Table 6 `l=2` alternative parameter sets (`q16-I-l2`, `q16-III-l2`, `q16-V-l2`) across `Additional_Implementations/generic` (`snova.h:40,137`, `snova_ref.c:235-239,852,1324`) and all 36 `Additional_Implementations/{AVX2,GFNI}` directories (`src/api.h:14`, `src/snova_params.h:64`, `src/snova_core/snova_rect.h:30,58,757`, `src/snova_core/snova_rect_keygen.h:370-373`); recommended `l=4` and `l=5` sets are unaffected
+Affected: Generic, AVX2, and GFNI implementations for Table 6 l = 2 alternatives q16-I-l2, q16-III-l2, and q16-V-l2 (recommended sets unaffected)
 Discovery: Moderate
-Exploitation: End-to-end public-key-substitution witness against the claimed BUFF property in `generic` (`3/3` `l=2` sets), plus `48/48` unwritten caller-buffer bytes in `sk[48..95]`, zero `Q1`/`Q2` matrices (`(1,0)`, `(0,1)`, `(2,2)`) under Algorithm 7's `"SNOVA_ABQ"` seed (an `l=2` specification gap), and `0/3` cross-tree signature interoperability across all 36 `AVX2`/`GFNI` directories; no EUF-CMA forgery under a challenger-supplied key
+Exploitation: End-to-end l = 2 public-key substitution breaking claimed BUFF in generic, plus 48 unwritten sk bytes, zero Q1/Q2, and cross-tree incompatibility in AVX2/GFNI; no fixed-key EUF-CMA forgery
 Remediation: Local
 Credit: Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
@@ -34,14 +34,14 @@ selection as a specification gap.
 Two diverging `l=2` implementation bugs appear across the submitted trees:
 
 1. **Omitted public-key binding and undocumented ABQ seed substitution in `Additional_Implementations/generic`:**
-   `snova.h:40` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova.h#L40`)
+   `snova.h:40`
    defines `HASH_PK` as `(SNOVA_l > 2)`, disabling public-key hashing whenever
    `l=2`. That choice shrinks `BYTES_SK` from 96 to 48 at
-   `snova.h:137` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova.h#L137`),
+   `snova.h:137`,
    and both signer
-   (`snova_ref.c:852` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_ref.c#L852`))
+   (`snova_ref.c:852`)
    and verifier
-   (`snova_ref.c:1324` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_ref.c#L1324`))
+   (`snova_ref.c:1324`)
    hash only the 16-byte public seed `s_public`. Consequently, any signature is
    accepted under a distinct public key constructed to have the same public-map
    evaluation at that signed input, violating SNOVA's claimed BUFF
@@ -49,23 +49,23 @@ Two diverging `l=2` implementation bugs appear across the submitted trees:
    `"SNOVA_ABQ"` produces zero `Q1`/`Q2` matrices for `l=2`, `generic` deviates
    from Algorithm 7 line 1 by substituting three undocumented ABQ seed strings
    `"SNOVA_ABQ_2"`, `"SNOVA_ABQ_3"`, and `"SNOVA_ABQ_4"` at
-   `snova_ref.c:235-239` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/generic/snova_ref.c#L235`)
+   `snova_ref.c:235-239`
    (and in `snova_opt_16_2.c`).
 
 2. **48 unwritten secret-key bytes, zero `Q1`/`Q2` matrices under Algorithm 7's `"SNOVA_ABQ"`, and cross-tree failure across all 36 `Additional_Implementations/{AVX2,GFNI}` directories:**
    All 18 `AVX2` and 18 `GFNI` directories ship byte-identical headers with
    three compounding `l=2` issues:
    - **Declared 96-byte secret key with unwritten `sk[48..95]`:**
-     `src/snova_params.h:64` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_params.h#L64`)
+     `src/snova_params.h:64`
      likewise defines `#define HASH_PK (SNOVA_l > 2)` (evaluating to `0` once
      `snova_rect.h:30` defines `SNOVA_l` as `SNOVA_L`), yet
-     `src/api.h:14` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/api.h#L14`)
+     `src/api.h:14`
      and
-     `src/snova_core/snova_rect.h:58` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect.h#L58`)
+     `src/snova_core/snova_rect.h:58`
      unconditionally hardcode `CRYPTO_SECRETKEYBYTES = BYTES_SK = 96`
      (`SEED_LENGTH_PUBLIC + SEED_LENGTH_PRIVATE + BYTES_PK_HASH`). Inside
      `rct_genkeys`
-     (`src/snova_core/snova_rect_keygen.h:370-373` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect_keygen.h#L370`)),
+     (`src/snova_core/snova_rect_keygen.h:370-373`),
      writing `sk[48..95]` is guarded by `#if HASH_PK`:
      ```c
      memcpy(sk, seed, SEED_LENGTH_PUBLIC + SEED_LENGTH_PRIVATE);
@@ -80,7 +80,7 @@ Two diverging `l=2` implementation bugs appear across the submitted trees:
      (`snova_rect_sign.h:197-201`) and verification (`snova_rect_verify.h:181-185`)
      likewise hash only the 16-byte `pk_seed`.
    - **Algorithm 7's `"SNOVA_ABQ"` yielding zero `Q1`/`Q2` matrices (`l=2` specification gap):**
-     `src/snova_core/snova_rect.h:757` (`SNOVA/submission/SNOVA_Round3/Additional_Implementations/AVX2/SNOVA_I_K/src/snova_core/snova_rect.h#L757`)
+     `src/snova_core/snova_rect.h:757`
      follows Algorithm 7 line 1 verbatim by calling
      `gen_fixed_ABQ("SNOVA_ABQ")` for all `l`, whereas `generic` deviates from
      Algorithm 7 with `"SNOVA_ABQ_{2,3,4}"`. Because page 19 verifies non-zero

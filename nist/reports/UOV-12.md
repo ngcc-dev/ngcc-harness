@@ -3,9 +3,9 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: Exported SIMD matrix-vector kernels gf16mat_prod_avx2 (Optimized_Implementation/avx2, GF(16) sets Is, Is_pkc, Is_pkc_skc), gf16mat_prod_gfni (Optimized_Implementation/gfni, GF(16) sets Is, Is_pkc, Is_pkc_skc), and gf256mat_prod_avx2_gfni (Optimized_Implementation/gfni, GF(256) sets Ip, III, V in classic, pkc, and pkc_skc); byte-identical blas_matrix_avx2.c across all 24 avx2/gfni directories and byte-identical blas_matrix_avx2_gfni.c across all 12 gfni directories
+Affected: Optimized AVX2 and GFNI exported SIMD matrix-vector kernels (AVX2 for Is; GFNI for Is, Ip, III, and V across all key formats)
 Discovery: Moderate
-Exploitation: None through the submitted NIST API: direct kernel calls with out-of-range shapes (n_vec > 96 for GF(16), or 16 <= vec_byte <= 31 with n_vec == 1 for GF(256) GFNI) produce wrong outputs and AddressSanitizer-confirmed stack or heap over-reads, but no shipped keygen, sign, or verify path reaches those shapes
+Exploitation: None through the submitted NIST API: direct out-of-range calls to exported AVX2/GFNI kernels cause wrong outputs and ASan stack/heap over-reads, unreachable from shipped API paths
 Remediation: Local
 Credit: Bhabani Sankar Das (@007bsd), with AI assistance (upstream pqov/pqov#71); independent verification by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-19
@@ -24,18 +24,18 @@ normal NIST API execution.
 
 ## Defects
 
-All 24 `Optimized_Implementation/avx2/*` and `Optimized_Implementation/gfni/*`
-directories ship byte-identical
-`blas_matrix_avx2.c` (`UOV/submission/UOV-R3/Optimized_Implementation/avx2/Is/blas_matrix_avx2.c#L196-L215`)
-(`SHA-256` `c0b7d0dce4617d49e44c711ac23bdf43c20c4f96318fbcc8db9001ace09730ec`),
-and all 12 `Optimized_Implementation/gfni/*` directories ship byte-identical
-`blas_matrix_avx2_gfni.c` (`UOV/submission/UOV-R3/Optimized_Implementation/gfni/Is/blas_matrix_avx2_gfni.c#L154-L173`)
-(`SHA-256` `fca9dd016677342bcefbebf31ead62b0fd35db753d9b5899fe184c6e50de5dc3`).
-Three exported kernels that compute `c = sum_{j < n_vec} b[j] * A_j`
-(for `n_vec` columns of `vec_byte` bytes) fail on out-of-range shapes:
+Three exported SIMD matrix-vector product kernels in
+`blas_matrix_avx2.c`
+(byte-identical across all 24 `Optimized_Implementation/{avx2,gfni}/*`
+directories) and
+`blas_matrix_avx2_gfni.c`
+(byte-identical across all 12 `Optimized_Implementation/gfni/*` directories)
+compute `c = sum_{j < n_vec} b[j] * A_j` (for `n_vec` columns of `vec_byte`
+bytes) and fail on out-of-range shapes:
 
 1. **Wrong chunk-count argument and stack over-read in `gf16mat_prod_avx2`
-   (`blas_matrix_avx2.c:196-215` (`UOV/submission/UOV-R3/Optimized_Implementation/avx2/Is/blas_matrix_avx2.c#L196-L215`)).**
+   (`blas_matrix_avx2.c:196-215`,
+   compiled under `_USE_GF16` in `Is`, `Is_pkc`, and `Is_pkc_skc`).**
    Line 197 allocates `__m256i multabs[_V]` on the stack (`_V = 96` in all
    `GF(16)` `Is` sets). Outside the `32`- and `48`-byte fast paths, the chunk
    loop builds `n_ele = min(matA_n_vec, _V)` multiplication tables and then
@@ -53,7 +53,8 @@ Three exported kernels that compute `c = sum_{j < n_vec} b[j] * A_j`
    stack data, and then accumulates those columns a second time in subsequent
    chunks.
 2. **Identical chunk-count bug and stack over-read in `gf16mat_prod_gfni`
-   (`blas_matrix_avx2_gfni.c:154-173` (`UOV/submission/UOV-R3/Optimized_Implementation/gfni/Is/blas_matrix_avx2_gfni.c#L154-L173`)).**
+   (`blas_matrix_avx2_gfni.c:154-173`,
+   compiled under `_USE_GF16` in `gfni/{Is,Is_pkc,Is_pkc_skc}`).**
    Line 155 allocates `__m256i multabs[_V]` on the stack and line 167 passes
    `matA_n_vec` instead of `n_ele` to `gf16mat_madd_multab_gfni`, causing the
    exact same stack-buffer over-read (in `gf16mat_blockmat_madd_gfni` at
@@ -61,7 +62,8 @@ Three exported kernels that compute `c = sum_{j < n_vec} b[j] * A_j`
    whenever `n_vec > 96`.
 3. **Unconditional two-column load and read in `gf256mat_prod_avx2_gfni` /
    `_gf256mat_prod_smaller`
-   (`blas_matrix_avx2_gfni.c:206-228,357-367` (`UOV/submission/UOV-R3/Optimized_Implementation/gfni/Ip/blas_matrix_avx2_gfni.c#L206-L228`)).**
+   (`blas_matrix_avx2_gfni.c:206-228,357-367`,
+   compiled in the nine `GF(256)` `gfni` sets `Ip`, `III`, and `V` across `classic`, `pkc`, and `pkc_skc`).**
    For `16 <= matA_vec_byte <= 31`, `gf256mat_prod_avx2_gfni` dispatches
    (`:366`) to `_gf256mat_prod_smaller`, which unconditionally reads column 0
    with a 32-byte `_mm256_loadu_si256` (`:210`), runs
