@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproduce SDitH-5: seventeen places where the SDitH v3.0 code and KATs depart
+"""Reproduce SDitH-5: nineteen places where the SDitH v3.0 code and KATs depart
 from the literal specification (interoperability, pseudocode correctness, and
 deterministic KAT keypair generation).
 
@@ -8,7 +8,9 @@ H6-H8 identified in ePrint 2026/3185 by Xiangzheng Zhao, Yihang Cheng, Zhiyu
 Zhang, and Siwei Sun and verified against the submitted C package; H9-H12
 reported by Bhabani Sankar Das and verified against the submitted C package;
 H13 identified in Anthropic crypto-notes (000008-threshold-mpc-in-the-head)
-and independently verified against the submitted C package):
+and independently verified against the submitted C package; H18-H19 reported by
+Freeman Slaughter with AI assistance and independently verified against the
+submitted C package):
   H1  Algorithm 1 l.10-11 witness encoding (drop the last coordinate) against
       the mux convention the code consumes: keys re-encoded per Algorithm 1
       sign but do not verify (cat1_fast, cat3_fast, cat5_fast).
@@ -98,6 +100,22 @@ and independently verified against the submitted C package):
       separate cat1_fast runtime control showing unmodified C rejects 0/8
       1-bit trailing-zero flips of ggm_sibling_path whereas removing C's
       trailing-zero validation check accepts 8/8.
+  H18 Systematic parity-check matrix H and consistency-check matrix block order
+      in prose vs. pseudocode/code: Sec. 3.1.1 (p.11, twice) and Sec. 3.2.2
+      (p.18) write H := (H' | I_{n-k}), and Sec. 2.1 (p.7) and Sec. 3.2.5
+      (pp.27-28) write [M | I_{lambda+B}], whereas Alg. 2 l.5 (p.12), Alg. 21
+      l.2 (p.37), Algs. 10/12 (pp.28, 30), and rsd.c / vole_expansion.c /
+      sdith_signature.c use [I_{n-k} | H'] and [I_{lambda+B} | M]. Following
+      either prose block order rejects 8/8 honest cat1_fast signatures (8/8
+      unmodified).
+  H19 CommitSeed swapped argument order at both BAVC call sites: Sec. 3.2.3
+      (p.21) defines CommitSeed(salt, idx, seed) with tweak <- tau*N + idx and
+      Enc*(key = seed, ...), whereas both Alg. 7 l.7 (p.22) and Alg. 9 l.26
+      (p.24) pass CommitSeed(salt, seeds[e][i], i*tau + e) with seed and idx
+      swapped. Recorded strictly as a textual/domain-overflow pseudocode defect:
+      a 128-bit seed used as idx exceeds the 24-bit tweak domain on 400/400
+      sampled values, and literal execution is undefined, so no runtime
+      verifier is simulated (the C code uses the Sec. 3.2.3 order).
 
 Each check cites the specification page it compares against (displayed page
 number; the PDF page is two higher) and verifies the cited text on that PDF
@@ -160,6 +178,8 @@ H16_SIGS = 8
 H16_KEY_SEEDS = tuple(range(1611, 1619))
 H17_SEED = 1701
 H17_SIGS = 8
+H18_SEED = 1801
+H18_SIGS = 8
 BUILD_SETS = ("cat1_fast", "cat1_fast_cipherpow", "cat3_fast", "cat3_fast_cipherpow", "cat3_short", "cat5_fast")
 PAGE_OFFSET = 2                        # PDF page = displayed page + 2
 
@@ -254,6 +274,19 @@ SPEC_ANCHORS = {
     "H17_alg9_l15": (24, "15: return ⊥ ▷ Return failure since the sibling path is too long"),
     "H17_alg9_l17_18": (24, "17: if |path| > 0 and path ̸= 0 then ▷ Check that the padding is correct 18: return ⊥"),
     "H17_alg12_l5_8": (30, "5: if vpow ̸= 0 or ∆inv = 0 then return (⊥, ⊥, ⊥, ⊥) 7: ∆ ← (∆inv )−1 6: ▷ Phase 2: Expand seeds. 8: hcom , seeds ← BAVC.Reconstruct({i∗ [e]}e<τ , πBAVC , salt) ▷ Phase 3: Folding."),
+    "H18_sec21_mi": (7, "M = [M ′ | Iλ+B ]"),
+    "H18_sec311_hi": (11, "H := (H ′ | In−k )"),
+    "H18_alg2_ih": (12, "5: y = [In−k | H ′ ] · xA"),
+    "H18_sec322_hi": (18, "H = (H ′ |In−k )"),
+    "H18_sec325_mi_prover": (27, "α′plain := [M | Iλ+B ] · racc"),
+    "H18_sec325_mi_verif": (28, "[M | Iλ+B ]P ′(e) (ϕGray (i∗ (e) ))"),
+    "H18_alg10_im": (28, "16: α′plain = [Iλ+B | M ] · u"),
+    "H18_alg21_ih": (37, "hj is the j th column of H = [In−k | H ′ ]"),
+    "H19_sec323_def": (21, "The subroutine CommitSeed takes as input a λ-bit salt, an index idx and a λ-bit seed"),
+    "H19_sec323_tweak": (21, "1: tweak ← τ · N + idx"),
+    "H19_sec323_enc": (21, "4: left ← Enc∗ (key = seed, ptx = ptx left)"),
+    "H19_alg7_call": (22, "commit[e][i] ← CommitSeed(salt, seeds[e][i], i · τ + e)"),
+    "H19_alg9_call": (24, "26: com[e][i] ← CommitSeed(salt, seeds[e][i], i · τ + e)"),
 }
 
 LIB_SRC = (
@@ -470,6 +503,32 @@ NOBAVCBOT_OLD = """\
 NOBAVCBOT_NEW = (
     "    /* REPRO H17: Alg.12 l.8 omits BAVC.Reconstruct = bot propagation (Alg.9 l.18) */\n"
     "    (void)zero_values; (void)ggm_sibling_path_zero_start;"
+)
+
+# H18: Prose [H' | I_{n-k}] (Sec. 3.1.1 / 3.2.2) and [M | I_{lambda+B}] (Sec. 2.1 / 3.2.5)
+H18_HI_ANCHOR = "                                     verif_chall_a, pk.pkey_seed, pk.pkey_y, tmp_space);"
+H18_HI_REPLACE = (
+    "                                     verif_chall_a, pk.pkey_seed, pk.pkey_y, tmp_space);\n"
+    "  { /* REPRO H18a: Sec. 3.1.1 / 3.2.2 prose H = (H' | I_{n-k}) puts H' before I_{n-k} */\n"
+    "    const uint64_t id_b = par.rsd_codim * par.lambda_bytes;\n"
+    "    const uint64_t reg_b = (par.rsd_n - par.rsd_codim) * par.lambda_bytes;\n"
+    "    uint8_t* hswap = malloc(id_b + reg_b);\n"
+    "    memcpy(hswap, verif_chall_a_H + id_b, reg_b);\n"
+    "    memcpy(hswap + reg_b, verif_chall_a_H, id_b);\n"
+    "    memcpy(verif_chall_a_H, hswap, id_b + reg_b);\n"
+    "    free(hswap); }"
+)
+H18_MI_ANCHOR = "  verifier_midsize_to_fullsize_std_vole_ref(&par.vole_params, par.L, q2, q);"
+H18_MI_REPLACE = (
+    "  verifier_midsize_to_fullsize_std_vole_ref(&par.vole_params, par.L, q2, q);\n"
+    "  { /* REPRO H18b: Sec. 2.1 / 3.2.5 prose [M | I_{lambda+B}] puts (wit || rnd) first and (lambda+B) last */\n"
+    "    const uint64_t cchk_b = par.num_cchk_pairs * par.lambda_bytes;\n"
+    "    const uint64_t rest_b = (par.L - par.num_cchk_pairs) * par.lambda_bytes;\n"
+    "    uint8_t* qswap = malloc(cchk_b + rest_b);\n"
+    "    memcpy(qswap, q2 + cchk_b, rest_b);\n"
+    "    memcpy(qswap + rest_b, q2, cchk_b);\n"
+    "    memcpy(q2, qswap, cchk_b + rest_b);\n"
+    "    free(qswap); }"
 )
 
 DRIVER = r"""
@@ -1067,6 +1126,19 @@ def build(gcc: str, work: Path, name: str, variants: bool = False, muxpad: bool 
         p0_sig_obj = src / "sdith_signature_p0asc.o"
         jobs.append([gcc, *flags, "-c", str(p0_sig), "-o", str(p0_sig_obj)])
 
+        # H18: prose [H' | I_{n-k}] and [M | I_{lambda+B}] verifier variants
+        if sig_text.count(H18_HI_ANCHOR) != 1 or sig_text.count(H18_MI_ANCHOR) != 1:
+            raise RuntimeError("H18 anchors not unique in sdith_signature.c")
+        hi_sig = src / "src/sdith_signature_hprose.c"
+        hi_sig.write_text("#include <stdlib.h>\n" + sig_text.replace(H18_HI_ANCHOR, H18_HI_REPLACE, 1))
+        hi_sig_obj = src / "sdith_signature_hprose.o"
+        jobs.append([gcc, *flags, "-c", str(hi_sig), "-o", str(hi_sig_obj)])
+
+        mi_sig = src / "src/sdith_signature_mprose.c"
+        mi_sig.write_text("#include <stdlib.h>\n" + sig_text.replace(H18_MI_ANCHOR, H18_MI_REPLACE, 1))
+        mi_sig_obj = src / "sdith_signature_mprose.o"
+        jobs.append([gcc, *flags, "-c", str(mi_sig), "-o", str(mi_sig_obj)])
+
     if muxpad:
         if sig_text.count(MUXPAD_OLD) != 1 or sig_text.count(MUXPAD_CLOSE_OLD) != 1:
             raise RuntimeError("H10 muxpad anchors not unique in sdith_signature.c")
@@ -1170,6 +1242,8 @@ def build(gcc: str, work: Path, name: str, variants: bool = False, muxpad: bool 
         _link("nozeroq", prng_obj, nz_obj, sig_obj)
         _link("litgray", prng_obj, lg_vole_obj, lg_sig_obj)
         _link("p0asc", prng_obj, vole_obj, p0_sig_obj)
+        _link("hprose", prng_obj, vole_obj, hi_sig_obj)
+        _link("mprose", prng_obj, vole_obj, mi_sig_obj)
     if muxpad:
         _link("muxpad", prng_obj, vole_obj, mp_sig_obj)
     if alpha_compact:
@@ -1267,7 +1341,7 @@ def main() -> int:
     result = {
         "candidate": "SDitH-5",
         "evidence": ("Interoperability, pseudocode correctness, and deterministic KAT keypair generation: "
-                     "seventeen places where the submitted reference code (and so its KATs) departs from "
+                     "nineteen places where the submitted reference code (and so its KATs) departs from "
                      "the literal v3.0 specification text, each tested against the cited specification page "
                      "(H1 Algorithm 1 witness encoding, H2 psi without phi_Gray, H3 ExpandH stream layout, "
                      "H4 ExpandEvaluationChallenge layout, H5 Algorithm 3 field order, H6 Algorithm 12 "
@@ -1280,7 +1354,10 @@ def main() -> int:
                      "H14 alpha'_base (lambda+B) x (tau*kappa) vs. lambda-padded row width in Hash_lines, "
                      "H15 Category III 4-slot VOLE byte-padding gap [1084..1087] / M width 1452 vs. 1456 / "
                      "Delta_wit pad-bit rejection, H16 Algorithm 6 PRG Category III 24-B vs. 32-B block-size "
-                     "contradiction, H17 Algorithm 12 l.8 omitting BAVC.Reconstruct = bot propagation); "
+                     "contradiction, H17 Algorithm 12 l.8 omitting BAVC.Reconstruct = bot propagation, "
+                     "H18 prose (H' | I) and [M | I_{lambda+B}] vs. pseudocode/code [I | H'] and "
+                     "[I_{lambda+B} | M] block order, H19 swapped CommitSeed(salt, seeds[e][i], i*tau + e) "
+                     "arguments in Algorithms 7 l.7 and 9 l.26 vs. Sec. 3.2.3 CommitSeed(salt, idx, seed)); "
                      "no forgery, key recovery or other security impact is shown."),
     }
     gcc = shutil.which("gcc", path="/usr/bin") or shutil.which("gcc")
@@ -1941,7 +2018,8 @@ def main() -> int:
             for pname, body in re.findall(r"signature_parameters (CAT\d_\w+?)_PARAMETERS = \{(.*?)\};", params_c, re.S):
                 def _get(field: str, b: str = body) -> int:
                     m_f = re.search(r"\." + field + r"\s*=\s*(\d+)", b)
-                    assert m_f is not None
+                    if m_f is None:
+                        raise RuntimeError(f"missing parameter field {field}")
                     return int(m_f.group(1))
                 code_params[pname] = {
                     "kappa": _get("kappa"), "tau": _get("tau"), "w_pow": _get("proofow_w"),
@@ -2314,13 +2392,86 @@ def main() -> int:
                                "removed_trailing_zero_check_accepts_honest": h17_nb_orig,
                                "removed_trailing_zero_check_accepts_1bit_flipped_tail": h17_nb_flip,
                            }}
+
+            # ---------------- H18: Prose (H' | I) and [M | I_{lambda+B}] vs. [I | H'] and [I_{lambda+B} | M]
+            h18_src = (
+                "// deal with the id block of H" in rsd_c
+                and "// deal with the regular rows of H." in rsd_c
+                and rsd_c.index("// deal with the id block of H") < rsd_c.index("// deal with the regular rows of H.")
+                and "vole_params->matrix_vector_product_f2(cchk_nrows, cchk_ncols, chk_u, chk_matrix, uu + cchk_nrows_bytes);" in vole_c
+                and "vole_params->bitvec_xor_to(cchk_nrows_bytes, chk_u, uu);" in vole_c
+            )
+            h18_sigf = work / "h18_cat1.sigs"
+            h18_ctrl_acc = kv(run([str(exes["cat1_fast"]["normal"]), "signfile", str(H18_SEED), str(H18_SIGS),
+                                   str(h18_sigf)], timeout=300).stdout)["self_accept"]
+            h18_hi_acc = kv(run([str(exes["cat1_fast"]["hprose"]), "verifyfile", str(H18_SEED), str(H18_SIGS),
+                                 str(h18_sigf)], timeout=300).stdout)["accept"]
+            h18_mi_acc = kv(run([str(exes["cat1_fast"]["mprose"]), "verifyfile", str(H18_SEED), str(H18_SIGS),
+                                 str(h18_sigf)], timeout=300).stdout)["accept"]
+            checks["H18_prose_H_and_consistency_matrix_block_order_rejected"] = (
+                anchors["H18_sec21_mi"] and anchors["H18_sec311_hi"]
+                and anchors["H18_alg2_ih"] and anchors["H18_sec322_hi"]
+                and anchors["H18_sec325_mi_prover"] and anchors["H18_sec325_mi_verif"]
+                and anchors["H18_alg10_im"] and anchors["H18_alg21_ih"]
+                and h18_src
+                and h18_ctrl_acc == H18_SIGS and h18_hi_acc == 0 and h18_mi_acc == 0)
+            meas["H18"] = {
+                "spec_displayed_pages": [7, 11, 12, 18, 27, 28, 30, 37],
+                "spec_pdf_pages": [9, 13, 14, 20, 29, 30, 32, 39],
+                "spec_text": ("Sec. 3.1.1 (p.11) and Sec. 3.2.2 (p.18) write H := (H' | I_{n-k}), and "
+                              "Sec. 2.1 (p.7) and Sec. 3.2.5 (pp.27-28) write [M | I_{lambda+B}]; "
+                              "Algs. 2/21 and Algs. 10/12 plus rsd.c and vole_expansion.c use "
+                              "[I_{n-k} | H'] and [I_{lambda+B} | M]"),
+                "set": "cat1_fast",
+                "signatures": H18_SIGS,
+                "unmodified_verifier_accepts": h18_ctrl_acc,
+                "prose_Hprime_I_verifier_accepts": h18_hi_acc,
+                "prose_M_I_verifier_accepts": h18_mi_acc,
+            }
+
+            # ---------------- H19: CommitSeed(salt, idx, seed) vs. swapped Alg. 7 l.7 & Alg. 9 l.26 calls
+            h19_src = (
+                "vole_params->ggm_extseed_rng_commit(out_commit," in vole_c
+                and "vole_params->ggm_extseed_rng_commit(hidden_leaves_commits + i * COMMIT_BYTES, ggm_masked_salt, ext_seed," in vole_c
+                and "domain_sep_ptx_lo2(ctr.v64, salt128, 16, node_idx << 1);" in prng_c
+            )
+            h19_tweak_overflow = 0
+            for idx_seed in range(400):
+                seed_128 = int.from_bytes(hashlib.shake_128(f"H19-seed-{idx_seed}".encode()).digest(16), "little")
+                if 2 * (18 * 128 + seed_128) >= (1 << 24):
+                    h19_tweak_overflow += 1
+            # H19 is recorded strictly as a textual / domain-overflow pseudocode defect.
+            # Literal execution of the swapped call is undefined (idx would be a 128-bit
+            # seed outside TweakSalt's 24-bit tweak domain, and seed would be a small
+            # integer with no specified lambda-bit encoding), so no runtime verifier is
+            # simulated: any such simulation would need an arbitrary tweak reduction and
+            # key encoding that the specification does not define.
+            checks["H19_commitseed_swapped_arguments_textual_domain_overflow"] = (
+                anchors["H19_sec323_def"] and anchors["H19_sec323_tweak"]
+                and anchors["H19_sec323_enc"] and anchors["H19_alg7_call"]
+                and anchors["H19_alg9_call"] and h19_src
+                and h19_tweak_overflow == 400)
+            meas["H19"] = {
+                "spec_displayed_pages": [21, 22, 24],
+                "spec_pdf_pages": [23, 24, 26],
+                "spec_text": ("Sec. 3.2.3 (p.21) defines CommitSeed(salt, idx, seed) with tweak <- tau*N + idx "
+                              "and Enc*(key = seed, ...), whereas Alg. 7 l.7 (p.22) and Alg. 9 l.26 (p.24) "
+                              "call CommitSeed(salt, seeds[e][i], i*tau + e) with seed and idx swapped"),
+                "classification": "textual/domain-overflow pseudocode defect; no runtime interoperability test",
+                "sampled_128bit_seeds_overflowing_24bit_tweak": h19_tweak_overflow,
+                "sampled_128bit_seeds_total": 400,
+                "c_source_uses_spec_order_idx_seed": h19_src,
+            }
         finally:
             pool.shutdown(wait=True)
 
     meas["spec_anchor_found"] = anchors
     meas["runtime_seconds"] = round(time.time() - t0, 1)
     checks["spec_text_found_on_cited_pages"] = all(anchors.values())
-    result.update(checks=checks, measurements=meas, source_sha256=source_sha, not_covered=[],
+    result.update(checks=checks, measurements=meas, source_sha256=source_sha,
+                  not_covered=[
+                      "H19 is a source/specification-text defect only; no arbitrary modulo-2^24 tweak reduction or custom seed encoding is used as an empirical interoperability witness.",
+                  ],
                   status="PASS" if all(checks.values()) else "FAIL")
     emit(result, args.output)
     return 0 if result["status"] == "PASS" else 1

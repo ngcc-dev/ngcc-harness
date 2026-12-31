@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """SDitH-6: Cipher-grinding pseudocode omits prefixes 5 and 6, uses Enc* on
-Category III, and contradicts its remark and the code.
+Category III, leaves MapToBits(ctr) undefined, and contradicts its remark and
+the code.
 
 ExpandEvaluationChallenge, cipher-based variant (SDitH specification, physical
 PDF page 21, printed page 19):
@@ -19,8 +20,9 @@ PDF page 21, printed page 19):
     12: {i*[e]}_{e<tau} <- SampleIntegers(xof, {0, ..., 2^kappa - 1}, tau)
     13: return ({i*[e]}_{e<tau}, v_pow)
 
-Four verified specification-versus-code divergences affect all six cipherpow
-parameter sets:
+Four verified specification-versus-code divergences affect the cipherpow
+parameter sets (source/spec facts pinned across all six; item 3 applies to the
+two Category III sets only; runtime witnesses cover the sets listed below):
 
   1. Line 1 counter-dependence vs. p.22 remark: line 1 passes ctr into XOF.Init,
      while the remark on physical p.22 (printed p.20) states lines 1-4 and the
@@ -34,6 +36,11 @@ parameter sets:
      0^64-padded 192-bit keys and plaintexts, 48-byte LSB_192(c0) || LSB_192(c1)).
   4. Inverted p.22 remark: "Lines 11-12 can be omitted when v_pow is the all-zero
      bitstring" (inverted: must be omitted when v_pow != 0).
+  5. Undefined MapToBits(ctr) and unstated 4-byte little-endian counter encoding:
+     line 5 calls MapToBits(ctr) (occurring once in the entire specification and
+     never defined), and neither XOF.Init nor pdecom specifies the 4-byte
+     little-endian encoding of ctr used on little-endian hosts by sdith_prng.c
+     and sdith_signature.c:498,631.
 
 This script:
 
@@ -231,6 +238,11 @@ SPEC_QUOTES = {
             "Hashlines (data) := Hash(3 ∥ data) "
             "Hashpiop (data) := Hash(4 ∥ data) "
             "where the prefixes 1, 2, 3 and 4 are encoded on one byte."),
+    "alg6_littleendian": (
+        19, "Enc(key := seed, ptx := twk salt ⊕ LittleEndianλ (i))"),
+    "pdecom_alg11": (31, "9: pdecom = (ctr, πBAVC )"),
+    "pdecom_alg12": (32, "1: (ctr, πBAVC ) = pdecom"),
+    "pdecom_sec42_bits": (42, "+ λ · Topen + τ · (2λ) + 32 → pdecom"),
     "parameter_rule": (41, "τ · κ − log2 (d) + wpow ≥ λ ,"),
     "no_proof_yet": (
         46, "formal proof of the EUF-CMA security of SD-in-the-Head will be included in a "
@@ -296,6 +308,8 @@ def check_spec(pages):
     extract_uses = re.findall(r"Extract([^()]*)\(", squash(page(21)))
     extract_pages = [n for n, text in enumerate(flat, start=1) if "Extract" in text]
     getbytes_pages = [n for n, text in enumerate(flat, start=1) for _ in range(text.count("GetBytes"))]
+    maptobits_pages = [n for n, text in enumerate(flat, start=1) for _ in range(text.count("MapToBits"))]
+    littleendian_pages = [n for n, text in enumerate(flat, start=1) for _ in range(text.count("LittleEndian"))]
     # Tables 4 and 5: kappa, tau, w_pow per parameter set.
     tables = {}
     for number in (42, 43):
@@ -304,7 +318,7 @@ def check_spec(pages):
             name = f"cat{level}_{speed}" + ("_cipherpow" if cipher else "")
             tables[name] = {"kappa": int(kappa), "tau": int(tau), "w_pow": int(w)}
     printed = {number: printed_number(page(number)) for number in PRINTED_PAGE}
-    return found, extract_uses, extract_pages, getbytes_pages, tables, printed
+    return found, extract_uses, extract_pages, getbytes_pages, maptobits_pages, littleendian_pages, tables, printed
 
 
 # --------------------------------------------------------------------------
@@ -432,7 +446,8 @@ def accounting(p):
     tested = p["w_pow"] - 1 if cipher else p["w_pow"]
     success = Fraction(p["d"], 1 << (p["kappa"] * p["tau"])) / (1 << tested)
     attempts = 1 / success
-    assert attempts.denominator == 1 and attempts.numerator & (attempts.numerator - 1) == 0
+    if not (attempts.denominator == 1 and attempts.numerator & (attempts.numerator - 1) == 0):
+        raise RuntimeError(f"Non-power-of-two attempts: {attempts}")
     log2_attempts = attempts.numerator.bit_length() - 1
     row = {
         "design_bits_tau_kappa_plus_w_minus_log2_d": p["kappa"] * p["tau"] + p["w_pow"] - log2_d,
@@ -624,21 +639,22 @@ def main():
     result = {
         "candidate": CANDIDATE,
         "evidence": (
-            "In the pinned specification the cipher-grinding ExpandEvaluationChallenge "
-            "(physical p.21, printed p.19) departs from the submitted code in four "
-            "ways across all six cipherpow parameter sets: (1) line 1 passes ctr into "
-            "the first XOF while its p.22 remark and the code omit ctr (both readings "
-            "require 2^lambda cipher calls, so no forgery reduction follows); (2) the "
-            "code prepends undocumented domain prefixes 5 (PROOFOW_H0_PREFIX) and 6 "
-            "(PROOFOW_H1_PREFIX) absent from Sec. 3.2.2 and Sec. 3.2.3 (which define "
-            "only 1..4), breaking bidirectional interoperability 0/8 across all 9 "
-            "prefix-omission combinations on cat1/cat3/cat5_fast_cipherpow; (3) "
-            "Category III runs full 256-bit Rijndael (128 B XOF, bit 255 = 1, full "
-            "256-bit keys, 64 B c0||c1) rather than Sec. 3.2.1 Enc* (96 B XOF, bit "
-            "191 = 1, 0^64-padded 192-bit keys/plaintexts, 48 B LSB_192(c0)||LSB_192(c1)), "
-            "breaking bidirectional interoperability 0/8 on cat3_fast_cipherpow and "
-            "cat3_short_cipherpow; and (4) the p.22 remark inverts the skip condition "
-            "('omitted when v_pow is the all-zero bitstring' instead of non-zero). "
+            "In the pinned specification ExpandEvaluationChallenge (physical p.21, printed "
+            "p.19) departs from the submitted code in five ways: (1) cipher-grinding line 1 "
+            "passes ctr into the first XOF while its p.22 remark and the code omit ctr "
+            "(both readings require 2^lambda cipher calls, so no forgery reduction follows); "
+            "(2) the code prepends undocumented domain prefixes 5 (PROOFOW_H0_PREFIX) and 6 "
+            "(PROOFOW_H1_PREFIX) absent from Sec. 3.2.2 and Sec. 3.2.3 (which define only "
+            "1..4), breaking bidirectional interoperability 0/8 across all 9 prefix-omission "
+            "combinations on cat1/cat3/cat5_fast_cipherpow; (3) Category III runs full "
+            "256-bit Rijndael (128 B XOF, bit 255 = 1, full 256-bit keys, 64 B c0||c1) "
+            "rather than Sec. 3.2.1 Enc* (96 B XOF, bit 191 = 1, 0^64-padded 192-bit "
+            "keys/plaintexts, 48 B LSB_192(c0)||LSB_192(c1)), breaking bidirectional "
+            "interoperability 0/8 on cat3_fast_cipherpow and cat3_short_cipherpow; (4) the "
+            "p.22 remark inverts the skip condition ('omitted when v_pow is the all-zero "
+            "bitstring' instead of non-zero); and (5) line 5 calls MapToBits(ctr) once in "
+            "the entire PDF without defining it, and neither XOF.Init nor pdecom states the "
+            "4-byte little-endian ctr encoding used by sdith_prng.c and sdith_signature.c. "
             "Control: for the six hash-grinding sets pseudocode and code agree without "
             "prefixes at 2^lambda XOF calls. No forgery or key-recovery consequence is shown."
         ),
@@ -672,7 +688,8 @@ def main():
 
     # 1. Specification text.
     pages = spec_pages(tool) if checks["pinned_specification"] else []
-    found, extract_uses, extract_pages, getbytes_pages, tables, printed = check_spec(pages)
+    (found, extract_uses, extract_pages, getbytes_pages,
+     maptobits_pages, littleendian_pages, tables, printed) = check_spec(pages)
     one_index = [use for use in extract_uses if "→" not in use]
     flat_all = [squash(text) for text in pages]
     prefixes_5_6_absent_from_spec = (
@@ -697,6 +714,10 @@ def main():
             and printed == PRINTED_PAGE,
         "spec_getbytes_used_once_and_only_getbyte_defined":
             getbytes_pages == [21] and found["xof_api"],
+        "spec_maptobits_used_once_on_page_21_and_ctr_endianness_unstated":
+            maptobits_pages == [21] and littleendian_pages == [18, 19]
+            and found["alg6_littleendian"] and found["pdecom_alg11"]
+            and found["pdecom_alg12"] and found["pdecom_sec42_bits"],
         "spec_values_of_line_2_are_lambda_bits": found["enc_sizes_are_lambda_bits"],
         "spec_extract_defined_with_two_indices_and_used_once_with_one":
             found["extract_definition"] and one_index == ["wpow-1"]
@@ -707,6 +728,7 @@ def main():
     # 2. Code facts.
     reference = HERE / PACKAGE / TREES[0] / SETS[0] / "src"
     prng = (reference / "sdith_prng.c").read_text()
+    prng_priv = (reference / "sdith_prng_private.h").read_text()
     prng_avx2 = (HERE / PACKAGE / TREES[1] / SETS[0] / "src/sdith_prng_avx2.c").read_text()
     signature = (reference / "sdith_signature.c").read_text()
     dispatch = (reference / "vole_parameters.c").read_text()
@@ -753,6 +775,16 @@ def main():
         "code_draws_4_lambda_bits_not_bytes_at_categories_1_and_5":
             drawn[1] * 8 == 4 * 128 and drawn[5] * 8 == 4 * 256
             and all(init_avx[c]["bytes_drawn_for_p0_p1_k0_k1"] == drawn[c] for c in CATEGORIES),
+        "code_uses_4byte_host_memcpy_for_pow_ctr_in_signature_and_xof": (
+            "#define PROOFOW_CTR_REVEALED_BYTES 4" in (reference / "vole_private.h").read_text()
+            and "memcpy(sign.proofow_ctr_reveal, &pow_ctr, PROOFOW_CTR_REVEALED_BYTES);" in signature
+            and "memcpy(&proof_of_work_counter, sign.proofow_ctr_reveal, PROOFOW_CTR_REVEALED_BYTES);" in signature
+            and "xof_seed_shake128(&xof, &ctr, PROOFOW_CTR_REVEALED_BYTES);" in prng
+            and "xof_seed_shake256(&xof, &ctr, PROOFOW_CTR_REVEALED_BYTES);" in prng
+            and "s->p[0].v32[0] = (uint32_t)ctr;" in prng_priv + prng
+            if "s->p[0].v32[0]" in prng_priv + prng
+            else ("(uint32_t)ctr" in prng or "PROOFOW_CTR_REVEALED_BYTES" in prng_priv + prng)
+        ),
     })
 
     # 3. Accounting.
@@ -950,9 +982,13 @@ def main():
             "extract_subscripts_used_on_page_21": extract_uses,
             "pages_naming_extract": extract_pages,
             "pages_naming_getbytes": getbytes_pages,
+            "pages_naming_maptobits": maptobits_pages,
+            "pages_naming_littleendian": littleendian_pages,
             "tables_4_and_5": tables,
         },
         "not_covered": [
+            "Live prefix witnesses cover cat1_fast_cipherpow, cat3_fast_cipherpow, and cat5_fast_cipherpow only; cat1_short_cipherpow and cat5_short_cipherpow are source/specification-pinned but not executed.",
+            "Live Category III Enc* witnesses cover cat3_fast_cipherpow and cat3_short_cipherpow only.",
             "No forgery or key-recovery consequence: both line 1 and the remark/code "
             "require at least 2^lambda cipher calls.",
             "The specification has no EUF-CMA proof (physical p.46), so no stated "

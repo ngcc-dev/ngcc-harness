@@ -3,11 +3,11 @@
 Severity: Informational
 Status: Confirmed
 Layer: Implementation
-Affected: Reference and Optimized implementations across all 12 parameter sets (odd-tau verifier on 8 sets, bundled Keccak, and Optimized AVX2)
+Affected: Reference and Optimized builds across all 12 sets (odd-tau verifier on 8 sets, bundled Keccak, and Optimized AVX2)
 Discovery: Moderate
 Exploitation: Deterministic C11 pointer-alignment UB across three GGM, Keccak, and AVX2 sites trips -fsanitize=alignment on honest sign/verify; ordinary x86-64 Release builds run without fault
 Remediation: Local
-Credit: Freeman Slaughter; 24-directory audit, B_ptr row-0 misalignment check, Release-build controls, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
+Credit: Pratyush Balaji (@PratyushBalaji, upstream sdith/sdith#9 and PR #10 for Sites 1 and 3); Freeman Slaughter (independent discovery of all three sites including Site 2 Keccak); 24-directory audit, B_ptr row-0 misalignment check, Release-build controls, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-14
 
 ## Defect
@@ -18,7 +18,11 @@ three distinct sites — two in first-party SDitH `src/` code and one in upstrea
 XKCP `lib/sha3/` code — across all 24 `Reference_Implementation` and
 `Optimized_Implementation` directories (byte-identical first-party and `opt64`
 files across all 24 directories, and byte-identical AVX2 files across all 12
-`Optimized_Implementation` directories):
+`Optimized_Implementation` directories). Sites 1 and 3 were reported upstream on
+3 December 2026 by Pratyush Balaji (`@PratyushBalaji`) in
+[sdith/sdith#9](https://github.com/sdith/sdith/issues/9) and
+[PR #10](https://github.com/sdith/sdith/pull/10); Freeman Slaughter
+independently reported all three sites including Site 2 (bundled XKCP Keccak):
 
 1. **Odd-`tau` `verif_delta0` misalignment (`src/sdith_signature.c:528-529, 585-586` -> `src/ggm.c:124`, first-party):**
    In `sdith_verify_tmp_bytes` and `sdith_verify`
@@ -170,17 +174,22 @@ Informational / Confirmed / Implementation (matching the precedent of
   trap in our tests only under `-fsanitize=alignment`; a hardware `SIGBUS`
   fault would require a strict-alignment target outside tested x86-64 builds.
 
-**Remediation:**
+## Proposed fixes
 
-1. Align `verif_delta0` to 8 bytes via `COMP_SPACE_MAP_ALIGNED` and
-   `TMP_SPACE_MAP_ALIGNED` at `src/sdith_signature.c:529, 586` (matching
-   `src/vole_private.h:155-156`).
-2. Replace the four scalar pointer-cast loads at
-   `src/matrix_vector_products_f2_avx2.c:145-146, 159-160` with `memcpy` into
-   local `uint64_t` / `uint32_t` variables (compilers lower fixed-size `memcpy`
-   to single x86-64 loads with zero overhead).
-3. In upstream XKCP `lib/sha3/opt64/KeccakP-1600-opt64.c` (both
-   `KeccakP1600_AddLanes` and `KeccakF1600_FastLoop_Absorb`) and
+Upstream [PR #10](https://github.com/sdith/sdith/pull/10) by Pratyush Balaji
+addresses the two first-party sites (Sites 1 and 3) while leaving the bundled
+XKCP sponge absorption site (Site 2) unaddressed:
+
+1. **Site 1 (covered by upstream PR #10):** Align `verif_delta0` to 8 bytes via
+   `COMP_SPACE_MAP_ALIGNED` and `TMP_SPACE_MAP_ALIGNED` at
+   `src/sdith_signature.c:529, 586` (matching `src/vole_private.h:155-156`).
+2. **Site 3 (covered by upstream PR #10):** Replace the four scalar
+   pointer-cast loads at `src/matrix_vector_products_f2_avx2.c:145-146, 159-160`
+   with `memcpy` into local `uint64_t` / `uint32_t` variables (compilers lower
+   fixed-size `memcpy` to single x86-64 loads with zero overhead).
+3. **Site 2 (not covered by upstream PR #10):** In bundled XKCP
+   `lib/sha3/opt64/KeccakP-1600-opt64.c` (both `KeccakP1600_AddLanes` and
+   `KeccakF1600_FastLoop_Absorb`) and
    `lib/sha3/avx2/KeccakP-1600-times4-SIMD256.c:117,197`, load unaligned input
    lanes via `memcpy` (or disable `KeccakF1600_FastLoop_supported` when
    `NO_MISALIGNED_ACCESSES` is active).

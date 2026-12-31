@@ -127,7 +127,7 @@ measured channel, or material rewrite; no recovery"):
   byte-identical across all 24 `Reference_Implementation` and
   `Optimized_Implementation` directories, and `Optimized_Implementation`
   dispatches to `div_rem_u32_ct_ref` whenever AVX2, AES-NI, or PCLMULQDQ is
-  absent, under `-DUSE_REFERENCE_CODE_ONLY=ON`, or on non-x86-64 targets). The
+  absent, under `-DONLY_REF_IMPLEMENTATION`, or on non-x86-64 targets). The
   AVX2 helper
   `div_rem_u32_ct_avx` uses `cmp`/`sbbq` masks and has no secret branch (source
   check).
@@ -151,8 +151,10 @@ Because `sdith_keygen` does not call SHAKE, key generation in default
 and executes `div_rem_u32_ct_ref` (so those systems remain affected by this
 key-generation finding), while subsequent signing and verification fault with
 `SIGILL` upon entering AVX2 Keccak (unlike x86-64 CPUs with AVX2 lacking
-AES-NI/PCLMULQDQ, or `-DUSE_REFERENCE_CODE_ONLY=ON` builds, where the entire
-API runs).
+AES-NI/PCLMULQDQ, or explicit `-DONLY_REF_IMPLEMENTATION` portable builds — note
+that CMake `-DUSE_REFERENCE_CODE_ONLY=ON` alone omits `lib/aes` AVX2 sources
+without gating `SDITH_SRCS_AVX2` or defining `ONLY_REF_IMPLEMENTATION` in
+`Optimized_Implementation`, failing to link per [SDitH-13](/nist/reports/SDitH-13.html)).
 
 ## Remediation
 

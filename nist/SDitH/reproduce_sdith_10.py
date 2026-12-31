@@ -1,17 +1,26 @@
 #!/usr/bin/env python3
 """Reproduce SDitH-10: rsd_generate_random_instance_ref leaves keygen_rng_ctx sk_rng
 (sk_seed, full AES-128/Rijndael-256 round-key schedule, and 4 keystream blocks) on
-the dead stack after crypto_sign_keypair returns.
+the dead stack after crypto_sign_keypair returns, and Category III keygen/signing
+seed-padding helpers (sdith/sdith#7) leave 32-byte key256 and k[4][32] seed buffers
+unwiped on the stack.
 
 Checks:
-  1. Pins src/rsd.c, src/sdith_prng.h, src/sdith_prng_private.h, src/sdith_signature.h,
-     and generator/sign.c across all 24 Reference_Implementation and Optimized_Implementation
-     directories, confirming the unwiped stack context at rsd.c:48-91 alongside the
-     wrapper's volatile zeroization of tmp_space and entropy.
+  1. Pins src/rsd.c, src/sdith_prng.c, src/sdith_prng.h, src/sdith_prng_private.h,
+     src/vole_expansion.c, src/sdith_signature.h, and generator/sign.c across all
+     24 Reference_Implementation and Optimized_Implementation directories (plus
+     src/sdith_prng_avx2.c across all 12 Optimized_Implementation directories),
+     confirming the unwiped stack context at rsd.c:48-91 and all five Category III
+     key256 / k[4][32] seed-padding stack buffers (sdith/sdith#7). The two other
+     Category III key256 sites, matrix_rng_init_rijndael256_cat3_{ref,avx}, are
+     excluded from the census: every matrix_rng_init caller in rsd.c passes the
+     public pk_seed (or the public-key seed h_seed), so their key256 holds no
+     secret; this exclusion is checked in source.
   2. Compiles unmodified Release (-O3 -DNDEBUG) binaries in a temporary directory for:
        - Reference_Implementation/cat1_fast (AES-128, 176 B / 11 round-key blocks),
        - Optimized_Implementation/cat1_fast (AVX2 dispatch, when host CPU supports AVX2+AES+PCLMUL),
        - Reference_Implementation/cat3_fast (Rijndael-256, 480 B / 30 round-key blocks),
+       - Optimized_Implementation/cat3_fast (AVX2 dispatch, when supported),
        - Reference_Implementation/cat5_short (Rijndael-256, 480 B / 30 round-key blocks),
        - Optimized_Implementation/cat5_short_cipherpow (AVX2 dispatch, when supported).
   3. Executes crypto_sign_keypair on a driver-owned 0xA5-prefilled pthread stack, zeroes
@@ -19,13 +28,20 @@ Checks:
      from the intact round-key schedule on the dead stack, rebuilds the full sk from
      (pk_seed || recovered_sk_seed), and verifies a fresh-message signature through
      unmodified crypto_sign_open (rc == 0). Also verifies that direct sdith_sign leaves
-     root_seed in caller tmp_space (secondary library-API documentation note).
+     root_seed in caller tmp_space, and on Category III (cat3_fast) checks dead-stack
+     persistence of 32-byte key256 after keygen_rng.init (even when sk_rng is wiped!)
+     and of padded signing hidden-leaf seeds after extend_leaf_seed / extend_leaf_seed_4x.
+     Category III runtime checks run on Reference and Optimized cat3_fast only;
+     cat3_short and both Category III cipherpow sets are covered by the
+     byte-identical source pins in check 1, not by execution.
   4. Controls:
        - 0xA5-prefilled stack scanned before keygen: 0 matches;
        - unused 16-byte negative-control needle on dead stack: 0 matches;
-       - volatile-wipe repaired copy of rsd.c at -O3 -DNDEBUG (ref_cat1_fast and
-         opt_cat1_fast): 0 sk_seed hits, 0/11 round-key blocks, 0 keystream blocks,
-         0 blind recoveries, while emitting byte-identical valid keys and signatures.
+       - volatile-wipe repaired copies of rsd.c + sdith_prng.c + sdith_prng_avx2.c at
+         -O3 -DNDEBUG (ref_cat1_fast, ref_cat3_fast, plus opt_cat1_fast and opt_cat3_fast
+         when AVX2 is available): 0 sk_seed hits, 0 round-key blocks, 0 keystream blocks,
+         0 blind recoveries, and 0 Category III key256 / k[4][32] padded-seed hits while
+         emitting byte-identical valid keys and signatures.
 
 Exit status: 0 PASS, 1 FAIL, 77 SKIP (missing gcc/pthread).
 """
@@ -36,6 +52,7 @@ import argparse
 import hashlib
 import json
 import platform
+import re
 import shutil
 import subprocess
 import tempfile
@@ -58,10 +75,16 @@ SETS_ALL = (
 
 PINNED_SHA256 = {
     "src/rsd.c": "82241402285599d2ad7e516819e6c7eca5a631b90dfd6bf455c8a22d2ea56ceb",
+    "src/sdith_prng.c": "aa8b9d804759c70cf2f26391daa02b6a97e8c235b81af208cd6c86e473758322",
     "src/sdith_prng.h": "e3369af52c7c19e58aec5f5bc26e2bef051d9b21a6757c5eb41d7c4b254d3fe0",
     "src/sdith_prng_private.h": "3851e87a718a0c8f40d35d0f24e7add13632bc8398cef9e4ed4f03aee3b19ddc",
+    "src/vole_expansion.c": "b863e22da0eade81b8184425d9b658fe4afc6dd890766a184ce2d7dfdc33b1f3",
     "src/sdith_signature.h": "354dc7cbe6c13feeaef2ca39e34b692b27b159f356d29054395b8432ffe96acc",
     "generator/sign.c": "63a64f85f628c254551936fa246d2a81e79932c0e4397a4e6390995430b2c76b",
+}
+
+PINNED_OPT_SHA256 = {
+    "src/sdith_prng_avx2.c": "100a286b3254a8c05fccd26c25ccea725b1e064cd21d99ba61140dfecd1049dd",
 }
 
 REF_SRCS = (
@@ -151,6 +174,90 @@ REPAIR_REPLACEMENT = """\
     for (size_t z = 0; z < sizeof(sk_rng); z++) vp[z] = 0;
   }"""
 
+PRNG_CAT3_EXT_REF_OLD = """\
+EXPORT void extend_leaf_seed_cat3_rijndael256_ref(void* extended_seed_out, const void* seed192) {
+  uint8_t key256[32] = {};  // k || 0^64
+  memcpy(key256, seed192, 24);
+  rijndael256_key_schedule_x1_ref(extended_seed_out, key256);
+}"""
+PRNG_CAT3_EXT_REF_NEW = """\
+EXPORT void extend_leaf_seed_cat3_rijndael256_ref(void* extended_seed_out, const void* seed192) {
+  uint8_t key256[32] = {};  // k || 0^64
+  memcpy(key256, seed192, 24);
+  rijndael256_key_schedule_x1_ref(extended_seed_out, key256);
+  for (volatile size_t z = 0; z < sizeof(key256); z++) ((volatile uint8_t*)key256)[z] = 0;
+}"""
+
+PRNG_CAT3_KG_REF_OLD = """\
+EXPORT void keygen_rng_init_rijndael256_cat3_ref(keygen_rng_ctx* rng, const seed_t* sk_seed) {
+  struct keygen_rng_rijndael256_t* s = (struct keygen_rng_rijndael256_t*) rng;
+  // the 192-bit seed is padded with 64 zero bits in the MSB to make a rijndael256 key
+  uint64_t key256[4] = {};  // ZERO
+  memcpy(key256, sk_seed, 24);
+  rijndael256_key_schedule_x1_ref(s->rk, key256);
+  KEYGEN_RNG_INIT_EMPTY(s);
+}"""
+PRNG_CAT3_KG_REF_NEW = """\
+EXPORT void keygen_rng_init_rijndael256_cat3_ref(keygen_rng_ctx* rng, const seed_t* sk_seed) {
+  struct keygen_rng_rijndael256_t* s = (struct keygen_rng_rijndael256_t*) rng;
+  uint64_t key256[4] = {};  // ZERO
+  memcpy(key256, sk_seed, 24);
+  rijndael256_key_schedule_x1_ref(s->rk, key256);
+  for (volatile size_t z = 0; z < sizeof(key256); z++) ((volatile uint8_t*)key256)[z] = 0;
+  KEYGEN_RNG_INIT_EMPTY(s);
+}"""
+
+PRNG_CAT3_EXT_AVX_OLD = """\
+EXPORT void extend_leaf_seed_cat3_rijndael256_avx2(void* extended_seed_out, const void* seed192) {
+  uint8_t key256[32] = {};  // k || 0^64
+  memcpy(key256, seed192, 24);
+  rijndael256_key_schedule_x1_avx2(extended_seed_out, key256);
+}"""
+PRNG_CAT3_EXT_AVX_NEW = """\
+EXPORT void extend_leaf_seed_cat3_rijndael256_avx2(void* extended_seed_out, const void* seed192) {
+  uint8_t key256[32] = {};  // k || 0^64
+  memcpy(key256, seed192, 24);
+  rijndael256_key_schedule_x1_avx2(extended_seed_out, key256);
+  for (volatile size_t z = 0; z < sizeof(key256); z++) ((volatile uint8_t*)key256)[z] = 0;
+}"""
+
+PRNG_CAT3_EXT4_AVX_OLD = """\
+EXPORT void extend_leaf_seed_cat3_rijndael256_4x_avx2(void* extended_seed_out, const void* seeds) {
+  uint8_t* o = (uint8_t*)extended_seed_out;
+  const uint8_t* s = (const uint8_t*)seeds;
+  uint8_t k[4][32] = {};  // each seed padded to k || 0^64
+  for (int i = 0; i < 4; i++) memcpy(k[i], s + i * 24, 24);
+  rijndael256_key_schedule_x4_avx2(o, o + 480, o + 960, o + 1440, k[0], k[1], k[2], k[3]);
+}"""
+PRNG_CAT3_EXT4_AVX_NEW = """\
+EXPORT void extend_leaf_seed_cat3_rijndael256_4x_avx2(void* extended_seed_out, const void* seeds) {
+  uint8_t* o = (uint8_t*)extended_seed_out;
+  const uint8_t* s = (const uint8_t*)seeds;
+  uint8_t k[4][32] = {};  // each seed padded to k || 0^64
+  for (int i = 0; i < 4; i++) memcpy(k[i], s + i * 24, 24);
+  rijndael256_key_schedule_x4_avx2(o, o + 480, o + 960, o + 1440, k[0], k[1], k[2], k[3]);
+  for (volatile size_t z = 0; z < sizeof(k); z++) ((volatile uint8_t*)k)[z] = 0;
+}"""
+
+PRNG_CAT3_KG_AVX_OLD = """\
+EXPORT void keygen_rng_init_rijndael256_cat3_avx(keygen_rng_ctx* rng, const seed_t* sk_seed) {
+  struct keygen_rng_rijndael256_t* s = (struct keygen_rng_rijndael256_t*)rng;
+  // the 192-bit seed is padded with 64 zero bits in the MSB to make a rijndael256 key
+  uint64_t key256[4] = {};  // ZERO
+  memcpy(key256, sk_seed, 24);
+  rijndael256_key_schedule_x1_avx2(s->rk, key256);
+  KEYGEN_RNG_INIT_EMPTY(s);
+}"""
+PRNG_CAT3_KG_AVX_NEW = """\
+EXPORT void keygen_rng_init_rijndael256_cat3_avx(keygen_rng_ctx* rng, const seed_t* sk_seed) {
+  struct keygen_rng_rijndael256_t* s = (struct keygen_rng_rijndael256_t*)rng;
+  uint64_t key256[4] = {};  // ZERO
+  memcpy(key256, sk_seed, 24);
+  rijndael256_key_schedule_x1_avx2(s->rk, key256);
+  for (volatile size_t z = 0; z < sizeof(key256); z++) ((volatile uint8_t*)key256)[z] = 0;
+  KEYGEN_RNG_INIT_EMPTY(s);
+}"""
+
 DRIVER_C = r"""
 #define _POSIX_C_SOURCE 200809L
 #include <pthread.h>
@@ -161,8 +268,11 @@ DRIVER_C = r"""
 
 #include "aes128_ctrle.h"
 #include "api.h"
+#include "ggm.h"
 #include "rijndael256_ctrle.h"
+#include "sdith_prng.h"
 #include "sdith_signature.h"
+#include "vole_private.h"
 
 enum { STACK_BYTES = 512 * 1024 };
 
@@ -215,6 +325,39 @@ static void* kp_thread(void* arg) {
   kp_job_t* j = (kp_job_t*)arg;
   volatile uint8_t sp_marker = 0x5A;
   j->rc = crypto_sign_keypair(j->pk, j->sk);
+  const volatile uint8_t* src = (const volatile uint8_t*)j->stack_base;
+  size_t dead_len = (size_t)((const uint8_t*)&sp_marker - j->stack_base);
+  if (dead_len > STACK_BYTES) dead_len = STACK_BYTES;
+  for (size_t i = 0; i < dead_len; i++) j->snap[i] = src[i];
+  j->snap_len = dead_len;
+  return NULL;
+}
+
+typedef struct {
+  const vole_parameters* vp;
+  const uint8_t* in_seeds;
+  int mode;  /* 0 = keygen_rng.init + wipe sk_rng; 1 = extend_leaf_seed; 2 = extend_leaf_seed_4x */
+  const uint8_t* stack_base;
+  uint8_t* snap;
+  size_t snap_len;
+} cat3_pad_job_t;
+
+static void* cat3_pad_thread(void* arg) {
+  cat3_pad_job_t* j = (cat3_pad_job_t*)arg;
+  volatile uint8_t sp_marker = 0x5A;
+  if (j->mode == 0) {
+    keygen_rng_ctx ctx;
+    j->vp->keygen_rng.init(&ctx, j->in_seeds);
+    wipe_mem(&ctx, sizeof(ctx));
+  } else if (j->mode == 1) {
+    uint8_t ext[512] __attribute__((aligned(32)));
+    j->vp->extend_leaf_seed(ext, j->in_seeds);
+    wipe_mem(ext, sizeof(ext));
+  } else {
+    uint8_t ext4[4 * 512] __attribute__((aligned(32)));
+    j->vp->extend_leaf_seed_4x(ext4, j->in_seeds);
+    wipe_mem(ext4, sizeof(ext4));
+  }
   const volatile uint8_t* src = (const volatile uint8_t*)j->stack_base;
   size_t dead_len = (size_t)((const uint8_t*)&sp_marker - j->stack_base);
   if (dead_len > STACK_BYTES) dead_len = STACK_BYTES;
@@ -310,10 +453,7 @@ int main(void) {
   };
   size_t unused_ctl_hits = count_needle(snap, job.snap_len, unused_ctl, 16);
 
-  /* Blind structural recovery from dead stack alone (no knowledge of sk_seed):
-   * scan 16-byte-aligned slots in snap for a valid expanded AES-128 / Rijndael-256
-   * round-key schedule, extract rk[0] as recovered_sk_seed, rebuild (pk2, sk2) from
-   * (pk_seed || recovered_sk_seed), and verify a fresh-message signature via crypto_sign_open. */
+  /* Blind structural recovery from dead stack alone (no knowledge of sk_seed). */
   int blind_recovered = 0;
   int rebuilt_sk_exact = 0;
   int rebuilt_pk_exact = 0;
@@ -324,7 +464,6 @@ int main(void) {
     const uint8_t* cand = snap + off;
     if (is_uniform_byte(cand, lb)) continue;
     if (lb == 24) {
-      /* cat3 zero-pads the 24-byte seed with 8 zero bytes for Rijndael-256 */
       uint64_t pad = 0;
       memcpy(&pad, cand + 24, 8);
       if (pad != 0) continue;
@@ -379,6 +518,89 @@ int main(void) {
   size_t sign_tmp_root_seed_hits = count_needle(stmp, st, sign_ent + lb, lb);
   wipe_mem(stmp, st);
   free(stmp);
+
+  /* Category III (lb == 24) sdith/sdith#7 seed-padding stack checks:
+   *   1. keygen_rng.init(&ctx, sk_seed) followed by wiping ctx leaves 32-byte
+   *      key256 = (sk_seed || 0^64) on the dead stack;
+   *   2. derive the actual signing hidden leaf seeds for raw_sig (expanded at
+   *      vole_expansion.c:726 & :186), verify against raw_sig's first hidden-leaf
+   *      commitment, and check dead-stack residue of extend_leaf_seed (key256, 32 B)
+   *      and extend_leaf_seed_4x (k[4][32], 4 x 32 B on AVX2, 1 x 32 B on Ref). */
+  size_t cat3_kg_key256_hits = 0;
+  size_t cat3_sign_hidden_key256_hits = 0;
+  size_t cat3_sign_hidden_4x_seeds_found = 0;
+  int cat3_hidden_commit_verified = 0;
+  if (lb == 24) {
+    extended_parameters_t par;
+    compute_extended_parameters(&par, P);
+
+    uint8_t kg_seed_in[24];
+    memcpy(kg_seed_in, sk_seed, 24);
+    memset(stack_mem, 0xA5, STACK_BYTES);
+    memset(snap, 0xA5, STACK_BYTES);
+    cat3_pad_job_t pj0 = {&par.vole_params, kg_seed_in, 0, stack_mem, snap, 0};
+    run_on_stack(cat3_pad_thread, &pj0, stack_mem, STACK_BYTES);
+    cat3_kg_key256_hits = count_needle(snap, pj0.snap_len, sk_seed, 32);
+    wipe_mem(kg_seed_in, sizeof(kg_seed_in));
+
+    /* Expand signing GGM tree to extract actual hidden leaf seeds of raw_sig. */
+    uint64_t total_leaves = par.tau << par.kappa;
+    uint64_t total_nodes = 2 * total_leaves - 1;
+    uint8_t* tree = (uint8_t*)calloc(total_nodes + 1, 24);
+    memcpy(tree + 24, sign_ent + 24, 24);
+    uint64_t ggm_salt[4] = {0};
+    compute_tweaked_salts(&par.vole_params, ggm_salt, NULL, sign_ent);
+    uint8_t ext_tmp[512] __attribute__((aligned(32)));
+    for (uint64_t node = 1; node < total_leaves; node++) {
+      par.vole_params.extend_leaf_seed(ext_tmp, tree + node * 24);
+      par.vole_params.ggm_extseed_rng_lr(tree + 2 * node * 24, ggm_salt, ext_tmp, 2 * node, 14);
+    }
+    uint64_t sigb = sdith_signature_bytes(P);
+    uint64_t pow_ctr = 0;
+    memcpy(&pow_ctr, raw_sig + sigb - 4, 4);
+    uint8_t* pow_buf = (uint8_t*)aligned_alloc(32, 1024);
+    uint8_t delta0[64] = {0};
+    par.vole_params.proofow_init((proofow_ctx_t*)pow_buf, par.lambda, par.kappa, par.tau,
+                                 par.proofow_w, raw_sig + sigb - 4 - 48);
+    if (par.vole_params.proofow_verify_w((proofow_ctx_t*)pow_buf, delta0, pow_ctr)) {
+      uint32_t hidx[64];
+      hidden_leaves_indexes2(par.kappa, par.tau, hidx, delta0);
+      uint8_t cmt0[48];
+      par.vole_params.extend_leaf_seed(ext_tmp, tree + hidx[0] * 24);
+      par.vole_params.ggm_extseed_rng_commit(cmt0, ggm_salt, ext_tmp, hidx[0]);
+      cat3_hidden_commit_verified =
+          (memcmp(cmt0, raw_sig + 24 + par.target_topen * 24, 48) == 0);
+
+      /* Check extend_leaf_seed on the last hidden leaf seed (vole_expansion.c:726). */
+      uint8_t last_hidden_pad32[32] = {0};
+      memcpy(last_hidden_pad32, tree + hidx[par.tau - 1] * 24, 24);
+      memset(stack_mem, 0xA5, STACK_BYTES);
+      memset(snap, 0xA5, STACK_BYTES);
+      cat3_pad_job_t pj1 = {&par.vole_params, last_hidden_pad32, 1, stack_mem, snap, 0};
+      run_on_stack(cat3_pad_thread, &pj1, stack_mem, STACK_BYTES);
+      cat3_sign_hidden_key256_hits = count_needle(snap, pj1.snap_len, last_hidden_pad32, 32);
+
+      /* Check extend_leaf_seed_4x on four hidden leaf seeds (k[4][32]). */
+      uint8_t four_hidden[4 * 24];
+      for (int i = 0; i < 4; i++) memcpy(four_hidden + i * 24, tree + hidx[i] * 24, 24);
+      memset(stack_mem, 0xA5, STACK_BYTES);
+      memset(snap, 0xA5, STACK_BYTES);
+      cat3_pad_job_t pj2 = {&par.vole_params, four_hidden, 2, stack_mem, snap, 0};
+      run_on_stack(cat3_pad_thread, &pj2, stack_mem, STACK_BYTES);
+      for (int i = 0; i < 4; i++) {
+        uint8_t hpad[32] = {0};
+        memcpy(hpad, four_hidden + i * 24, 24);
+        if (count_needle(snap, pj2.snap_len, hpad, 32) > 0) cat3_sign_hidden_4x_seeds_found++;
+        wipe_mem(hpad, sizeof(hpad));
+      }
+      wipe_mem(last_hidden_pad32, sizeof(last_hidden_pad32));
+      wipe_mem(four_hidden, sizeof(four_hidden));
+    }
+    wipe_mem(ext_tmp, sizeof(ext_tmp));
+    wipe_mem(tree, (total_nodes + 1) * 24);
+    free(tree);
+    free(pow_buf);
+  }
   free(raw_sig);
 
   /* Print key fingerprint so repaired control can confirm byte-identical key generation. */
@@ -408,6 +630,10 @@ int main(void) {
   printf("fresh_verify_rc=%d\n", fresh_verify_rc);
   printf("fresh_msg_match=%d\n", fresh_msg_match);
   printf("sign_tmp_root_seed_hits=%zu\n", sign_tmp_root_seed_hits);
+  printf("cat3_hidden_commit_verified=%d\n", cat3_hidden_commit_verified);
+  printf("cat3_kg_key256_hits=%zu\n", cat3_kg_key256_hits);
+  printf("cat3_sign_hidden_key256_hits=%zu\n", cat3_sign_hidden_key256_hits);
+  printf("cat3_sign_hidden_4x_seeds_found=%zu\n", cat3_sign_hidden_4x_seeds_found);
   printf("pk_fnv=%016llx\n", (unsigned long long)pk_fnv);
   printf("sk_fnv=%016llx\n", (unsigned long long)sk_fnv);
 
@@ -465,18 +691,40 @@ def build_target(
     work: Path,
     tag: str,
     optimized: bool,
-    repair_rsd: bool = False,
+    repair_stack: bool = False,
 ) -> Path:
     src = work / f"src_{tag}"
     bdir = work / f"bld_{tag}"
     shutil.copytree(src_root, src)
     bdir.mkdir(parents=True)
-    if repair_rsd:
+    if repair_stack:
         rsd_p = src / "src/rsd.c"
         txt = rsd_p.read_text()
         if txt.count(REPAIR_ANCHOR) != 1:
             raise RuntimeError("rsd.c repair anchor not unique")
         rsd_p.write_text(txt.replace(REPAIR_ANCHOR, REPAIR_REPLACEMENT, 1))
+
+        prng_p = src / "src/sdith_prng.c"
+        ptxt = prng_p.read_text()
+        if ptxt.count(PRNG_CAT3_EXT_REF_OLD) != 1 or ptxt.count(PRNG_CAT3_KG_REF_OLD) != 1:
+            raise RuntimeError("sdith_prng.c Cat-III repair anchors not unique")
+        prng_p.write_text(
+            ptxt.replace(PRNG_CAT3_EXT_REF_OLD, PRNG_CAT3_EXT_REF_NEW, 1)
+            .replace(PRNG_CAT3_KG_REF_OLD, PRNG_CAT3_KG_REF_NEW, 1)
+        )
+
+        if optimized:
+            avx_p = src / "src/sdith_prng_avx2.c"
+            atxt = avx_p.read_text()
+            if (atxt.count(PRNG_CAT3_EXT_AVX_OLD) != 1
+                    or atxt.count(PRNG_CAT3_EXT4_AVX_OLD) != 1
+                    or atxt.count(PRNG_CAT3_KG_AVX_OLD) != 1):
+                raise RuntimeError("sdith_prng_avx2.c Cat-III repair anchors not unique")
+            avx_p.write_text(
+                atxt.replace(PRNG_CAT3_EXT_AVX_OLD, PRNG_CAT3_EXT_AVX_NEW, 1)
+                .replace(PRNG_CAT3_EXT4_AVX_OLD, PRNG_CAT3_EXT4_AVX_NEW, 1)
+                .replace(PRNG_CAT3_KG_AVX_OLD, PRNG_CAT3_KG_AVX_NEW, 1)
+            )
     drv = bdir / "driver.c"
     drv.write_text(DRIVER_C)
 
@@ -549,18 +797,27 @@ def main() -> int:
     result: dict[str, object] = {
         "candidate": CANDIDATE,
         "evidence": (
-            "Verifies byte-identical src/rsd.c across all 24 Reference_Implementation and "
-            "Optimized_Implementation directories, runs unmodified Release (-O3 -DNDEBUG) "
+            "Verifies byte-identical src/rsd.c, src/sdith_prng.c, and src/vole_expansion.c "
+            "across all 24 Reference and Optimized directories (and src/sdith_prng_avx2.c "
+            "across all 12 Optimized directories), runs unmodified Release (-O3 -DNDEBUG) "
             "crypto_sign_keypair on driver-owned 0xA5-prefilled pthread stacks across "
             "Categories I, III, and V (ref and AVX2 opt), confirms sk_seed, the complete "
             "176 B AES-128 / 480 B Rijndael-256 round-key schedule, and 4 keystream blocks "
             "persist on the dead stack, blindly recovers sk_seed from the dead stack to "
             "rebuild sk and verify a fresh-message signature via unmodified crypto_sign_open, "
-            "and confirms prefill and volatile-wipe controls leave 0 secret bytes."
+            "confirms Category III keygen_rng.init and signing extend_leaf_seed / "
+            "extend_leaf_seed_4x leave 32-byte key256 and k[4][32] seed-padding buffers on "
+            "the dead stack (sdith/sdith#7), and confirms volatile-wipe controls leave 0 "
+            "secret bytes."
         ),
         "checks": {},
         "measurements": {},
         "source_sha256": {},
+        "limitations": [
+            "Category III issue-7 runtime evidence and repaired controls are Reference/Optimized cat3_fast only; cat3_short and both Category III cipherpow sets are source-pinned but not executed.",
+            "General residue targets are Reference cat1_fast/cat3_fast/cat5_short and, on AVX2 hosts, Optimized cat1_fast/cat3_fast/cat5_short_cipherpow; repaired controls cover only cat1_fast and cat3_fast.",
+            "matrix_rng_init_rijndael256_cat3_ref/avx are excluded from the secret-site census because rsd.c callers pass public pk_seed/h_seed.",
+        ],
     }
 
     try:
@@ -572,7 +829,8 @@ def main() -> int:
         checks = result["checks"]
         meas = result["measurements"]
         hashes = result["source_sha256"]
-        assert isinstance(checks, dict) and isinstance(meas, dict) and isinstance(hashes, dict)
+        if not (isinstance(checks, dict) and isinstance(meas, dict) and isinstance(hashes, dict)):
+            raise RuntimeError("result dictionary structure invalid")
 
         all_24_pinned = True
         for rel, expected in PINNED_SHA256.items():
@@ -583,9 +841,16 @@ def main() -> int:
                         ok_rel = False
             hashes[f"{{Reference,Optimized}}_Implementation/*/{rel}"] = expected if ok_rel else "MISMATCH"
             all_24_pinned &= ok_rel
+        for rel, expected in PINNED_OPT_SHA256.items():
+            ok_rel = all(sha256(OPT / s / rel) == expected for s in SETS_ALL)
+            hashes[f"Optimized_Implementation/*/{rel}"] = expected if ok_rel else "MISMATCH"
+            all_24_pinned &= ok_rel
         checks["sources_pinned_all_24_dirs"] = all_24_pinned
 
         rsd_txt = (REF / "cat1_fast/src/rsd.c").read_text()
+        prng_txt = (REF / "cat3_fast/src/sdith_prng.c").read_text()
+        prng_avx_txt = (OPT / "cat3_fast/src/sdith_prng_avx2.c").read_text()
+        vole_txt = (REF / "cat3_fast/src/vole_expansion.c").read_text()
         sign_c_txt = (REF / "cat1_fast/generator/sign.c").read_text()
         sig_h_txt = (REF / "cat1_fast/src/sdith_signature.h").read_text()
         rsd_fn = rsd_txt[rsd_txt.index("EXPORT void rsd_generate_random_instance_ref"):
@@ -596,6 +861,24 @@ def main() -> int:
             and "secure_zeroize" in sign_c_txt
             and "the caller must scrub it." in sig_h_txt
         )
+        checks["source_cat3_seed_padding_buffers_unwiped_issue7"] = (
+            PRNG_CAT3_EXT_REF_OLD in prng_txt
+            and PRNG_CAT3_KG_REF_OLD in prng_txt
+            and PRNG_CAT3_EXT_AVX_OLD in prng_avx_txt
+            and PRNG_CAT3_EXT4_AVX_OLD in prng_avx_txt
+            and PRNG_CAT3_KG_AVX_OLD in prng_avx_txt
+            and "vole_params->extend_leaf_seed(ext_seed, seeds + (TAU - i - 1) * SEED_BYTES);" in vole_txt
+        )
+
+        matrix_inits = re.findall(r"matrix_prg\.matrix_rng_init\(&\w+, (\w+), rsd_codim\);", rsd_txt)
+        checks["source_matrix_rng_cat3_key256_excluded_public_seed_only"] = (
+            "EXPORT void matrix_rng_init_rijndael256_cat3_ref(" in prng_txt
+            and "EXPORT void matrix_rng_init_rijndael256_cat3_avx(" in prng_avx_txt
+            and len(matrix_inits) == 3
+            and set(matrix_inits) <= {"pk_seed", "h_seed"}
+            and "const seed_t* h_seed                                 // in: pubkey seed" in rsd_txt
+        )
+        meas["matrix_rng_init_seed_args_in_rsd_c"] = matrix_inits
 
         targets = [
             ("ref_cat1_fast", REF / "cat1_fast", False, 11),
@@ -604,27 +887,32 @@ def main() -> int:
         ]
         if has_avx2:
             targets.append(("opt_cat1_fast", OPT / "cat1_fast", True, 11))
+            targets.append(("opt_cat3_fast", OPT / "cat3_fast", True, 30))
             targets.append(("opt_cat5_short_cipherpow", OPT / "cat5_short_cipherpow", True, 30))
+
+        repair_targets = [
+            ("ref_cat1_fast", REF / "cat1_fast", False),
+            ("ref_cat3_fast", REF / "cat3_fast", False),
+        ]
+        if has_avx2:
+            repair_targets.append(("opt_cat1_fast", OPT / "cat1_fast", True))
+            repair_targets.append(("opt_cat3_fast", OPT / "cat3_fast", True))
 
         runs: dict[str, dict[str, object]] = {}
         repaired_runs: dict[str, dict[str, object]] = {}
         with tempfile.TemporaryDirectory(prefix="sdith_10_") as td:
             work = Path(td)
             for tag, sroot, is_opt, _exp_blocks in targets:
-                exe = build_target(gcc, sroot, work, tag, optimized=is_opt, repair_rsd=False)
+                exe = build_target(gcc, sroot, work, tag, optimized=is_opt, repair_stack=False)
                 runs[tag] = run_and_parse(exe)
 
-            # Volatile-wipe repaired controls (ref_cat1_fast + opt_cat1_fast if AVX2)
-            for tag, sroot, is_opt in (
-                [("ref_cat1_fast", REF / "cat1_fast", False)]
-                + ([("opt_cat1_fast", OPT / "cat1_fast", True)] if has_avx2 else [])
-            ):
-                exe_fix = build_target(gcc, sroot, work, f"fix_{tag}", optimized=is_opt, repair_rsd=True)
+            for tag, sroot, is_opt in repair_targets:
+                exe_fix = build_target(gcc, sroot, work, f"fix_{tag}", optimized=is_opt, repair_stack=True)
                 repaired_runs[tag] = run_and_parse(exe_fix)
 
-        for tag, _sroot, _is_opt, exp_blocks in targets:
+        for tag, _sroot, is_opt, exp_blocks in targets:
             m = runs[tag]
-            checks[f"residue_and_recovery_{tag}"] = (
+            base_ok = (
                 m["prefill_seed_hits"] == 0
                 and m["unused_ctl_hits"] == 0
                 and int(m["dead_sk_seed_hits"]) >= 1
@@ -639,10 +927,19 @@ def main() -> int:
                 and m["fresh_msg_match"] == 1
                 and int(m["sign_tmp_root_seed_hits"]) >= 1
             )
+            checks[f"residue_and_recovery_{tag}"] = base_ok
+            if "cat3" in tag:
+                exp_4x = 4 if is_opt else 1
+                checks[f"cat3_issue7_key256_and_signing_hidden_leaf_stack_{tag}"] = (
+                    m["cat3_hidden_commit_verified"] == 1
+                    and int(m["cat3_kg_key256_hits"]) >= 1
+                    and int(m["cat3_sign_hidden_key256_hits"]) >= 1
+                    and int(m["cat3_sign_hidden_4x_seeds_found"]) >= exp_4x
+                )
 
         for tag, m_fix in repaired_runs.items():
             m_orig = runs[tag]
-            checks[f"control_volatile_wipe_{tag}_zero_residue_same_key"] = (
+            fix_ok = (
                 m_fix["dead_sk_seed_hits"] == 0
                 and m_fix["dead_full_rk_hits"] == 0
                 and m_fix["dead_rk_blocks_found"] == 0
@@ -651,6 +948,15 @@ def main() -> int:
                 and m_fix["pk_fnv"] == m_orig["pk_fnv"]
                 and m_fix["sk_fnv"] == m_orig["sk_fnv"]
             )
+            if "cat3" in tag:
+                fix_ok = (
+                    fix_ok
+                    and m_fix["cat3_hidden_commit_verified"] == 1
+                    and m_fix["cat3_kg_key256_hits"] == 0
+                    and m_fix["cat3_sign_hidden_key256_hits"] == 0
+                    and m_fix["cat3_sign_hidden_4x_seeds_found"] == 0
+                )
+            checks[f"control_volatile_wipe_{tag}_zero_residue_same_key"] = fix_ok
 
         meas["avx2_tested"] = has_avx2
         meas["unmodified_runs"] = runs

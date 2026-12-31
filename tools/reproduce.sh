@@ -2322,6 +2322,41 @@ run_target kem-29 kem-29-6 python3 -B kem-29/reproduce_qrom_proof_gaps.py
 run_target hash-18 hash-18-9 python3 -B hash-18/reproduce_active_sbox_proof_gap.py
 run_target hash-19 hash-19-12 python3 -B hash-19/reproduce_active_sbox_proof_gap.py
 
+# 2026-12-31: Freeman Slaughter submission, PKC Forum (NIIKE), and GitHub issues #548-#580
+run_target kem-22 kem-22-5 sh kem-22/reproduce_mithril256_linear_failure_lead.sh
+run_target kem-22 kem-22-6 python3 -B kem-22/reproduce_wrapped_y2_variance.py
+run_target kex-07 kex-07-11 sh kex-07/reproduce_nevaker3_reaction_recovery_lead.sh
+run_target kem-13 kem-13-8 sh kem-13/reproduce_dkem512_octuple_pinning_lead.sh
+run_target kex-08 kex-08-12 sh kex-08/reproduce_alg4_alg5_decrement_clamp.sh
+run_target hash-03 hash-03-3 sh hash-03/reproduce_sbox24_ddt_max_bound.sh
+run_target kem-21 kem-21-8 python3 -B kem-21/reproduce_biased_e8_dfr_coupling.py
+run_target kem-27 kem-27-5 python3 -B kem-27/reproduce_foac_qrom_thm33_gap.py
+run_target kem-31 kem-31-15 sh kem-31/reproduce_kem_dec_implicit_reject_rc.sh
+run_target sign-22 sign-22-16 python3 -B sign-22/reproduce_thm42_lossy_pigeonhole.py
+run_target sign-19 sign-19-14 python3 -B sign-19/reproduce_sec7_itsr_leaf_union_gap.py
+run_target sign-07 sign-07-16 python3 -B sign-07/reproduce_thm32_amgm_reversal.py
+run_target sign-34 sign-34-14 sh sign-34/reproduce_clang_fpr_clamp01_branch.sh
+run_target kem-03 kem-03-8 sh kem-03/reproduce_clang_ct_select_cmov.sh
+run_target kem-03 kem-03-9 sh kem-03/reproduce_enc_calloc_fail_open.sh
+run_target kem-03 kem-03-10 python3 -B kem-03/reproduce_lemma31_32_cca_qrom_gap.py
+run_target kem-07 kem-07-8 sh kem-07/reproduce_clang_rbc_ur_mul_branch.sh
+run_target kex-05 kex-05-18 sh kex-05/reproduce_gcc_o3_ntt_ref_branch.sh
+run_target kex-05 kex-05-19 sh kex-05/reproduce_clang_shuttle_approx_log_branch.sh
+run_target kex-05 kex-05-20 python3 -B kex-05/reproduce_lemma48_thm410_cpaf_gap.py
+run_target kex-05 kex-05-21 python3 -B kex-05/reproduce_lemma47_rigidity_dfr_gap.py
+run_target kem-16 kem-16-7 python3 -B kem-16/reproduce_thm8_3qcsd_reduction_gap.py
+run_target kem-04 kem-04-12 python3 -B kem-04/reproduce_lemma31_32_cca_qrom_gap.py
+run_target kem-04 kem-04-13 sh kem-04/reproduce_rank_calloc_fail_open.sh
+run_target sign-24 sign-24-11 python3 -B sign-24/reproduce_lemma42_deep_soundness_gap.py
+run_target kem-36 kem-36-14 sh kem-36/reproduce_decode_calloc_fail_open.sh
+run_target sign-05 sign-05-18 sh sign-05/reproduce_ndebug_malloc_oom_sign.sh
+run_target hash-21 hash-21-7 python3 -B hash-21/reproduce_sec54_qrom_lifting_gap.py
+run_target hash-01 hash-01-6 python3 -B hash-01/reproduce_appe14_dual_qrpm_gap.py
+run_target kem-06 kem-06-12 sh kem-06/reproduce_clang_rbc_ur_mul_branch.sh
+run_target kem-10 kem-10-10 sh kem-10/reproduce_clang_rbc_ur_mul_branch.sh
+run_target kem-12 kem-12-10 sh kem-12/reproduce_clang_fo_select_sidechannel.sh
+run_target sign-01 sign-01-19 sh sign-01/reproduce_make_hint_rejected_branch.sh
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"

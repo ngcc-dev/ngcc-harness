@@ -1,4 +1,4 @@
-# SDitH-5 — Low: Seventeen further places where the code and KATs depart from the literal specification
+# SDitH-5 — Low: Nineteen further places where the code and KATs depart from the literal specification
 
 Severity: Low
 Status: Confirmed
@@ -7,7 +7,7 @@ Affected: Specification pseudocode and prose across all 12 parameter sets
 Discovery: Moderate
 Exploitation: Literal-specification interoperability, pseudocode correctness, and deterministic KAT keypair generation failures; no forgery or key-recovery consequence shown
 Remediation: Local
-Credit: Items 1-5 and 14-17 by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; items 6-8 identified in ePrint 2026/3185 by Xiangzheng Zhao, Yihang Cheng, Zhiyu Zhang, and Siwei Sun and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; items 9-12 reported by Bhabani Sankar Das (@007bsd) and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; item 13 identified in Anthropic crypto-notes (000008-threshold-mpc-in-the-head) and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
+Credit: Items 1-5 and 14-17 by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; items 6-8 identified in ePrint 2026/3185 by Xiangzheng Zhao, Yihang Cheng, Zhiyu Zhang, and Siwei Sun and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; items 9-12 reported by Bhabani Sankar Das (@007bsd) and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; item 13 identified in Anthropic crypto-notes (000008-threshold-mpc-in-the-head) and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance; items 18-19 reported by Freeman Slaughter, with AI assistance, and independently verified against the submitted C package by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-23
 
 ## Inconsistencies
@@ -15,10 +15,11 @@ Date: 2026-12-23
 Each item compares the v3.0 specification text (printed pages; physical PDF
 pages are two higher) with the submitted C implementation.
 [SDitH-2](/nist/reports/SDitH-2.html) is a separate verifier `Hashlines` omission, and
-[SDitH-6](/nist/reports/SDitH-6.html) covers the cipher-grinding pseudocode divergences
-(counter-dependent line 1 versus its remark, undocumented prefixes `5` and `6`,
-Category III `Enc*` versus 256-bit Rijndael, and the inverted `v_pow` skip
-remark).
+[SDitH-6](/nist/reports/SDitH-6.html) covers the cipher-grinding and evaluation-challenge
+counter-encoding divergences (counter-dependent line 1 versus its remark,
+undocumented prefixes `5` and `6`, Category III `Enc*` versus 256-bit Rijndael,
+the inverted `v_pow` skip remark, and undefined `MapToBits(ctr)` / counter byte
+order).
 Items 6–8 were noted in §2.2 and Appendix D.1 of Zhao, Cheng, Zhang, and Sun
 ([ePrint 2026/3185](https://eprint.iacr.org/2026/3185)) and verified against the
 submitted C package; items 9–12 were reported in
@@ -26,7 +27,9 @@ submitted C package; items 9–12 were reported in
 independently verified here against the submitted C package; item 13 was
 identified in Anthropic's [`crypto-notes`](https://github.com/anthropics/crypto-notes)
 (`000008-threshold-mpc-in-the-head`, `code/schemes/README.md`) and
-independently verified here against the submitted C package.
+independently verified here against the submitted C package; items 18–19 were
+reported by Freeman Slaughter and independently verified here against the
+submitted C package.
 
 1. **Witness encoding.** Algorithm 1 lines 10–11 (p.11) drop the last
    coordinate of each elementary subvector (`e_0 .. e_{mu_j - 2}`), whereas
@@ -316,7 +319,48 @@ independently verified here against the submitted C package.
     check is removed, item 17 is a pseudocode documentation/canonicality note
     and is not counted toward the Low rating.
 
-Each check includes a passing control using the submitted C convention.
+18. **Systematic parity-check matrix `H` and consistency-check matrix block
+    order in prose versus pseudocode and code.** Specification prose in §3.1.1
+    (p.11 / PDF p.13, twice) and §3.2.2 (`ExpandH`, p.18 / PDF p.20) defines
+    the systematic parity-check matrix as `H := (H' | I_{n-k})`, and prose in
+    §2.1 (p.7 / PDF p.9: `M = [M' | I_{lambda+B}]`) and §3.2.5 (pp.27–28 / PDF
+    pp.29–30, both prover and verifier prose: `[M | I_{lambda+B}]` with `P_wit`
+    and `P_rnd` occupying the first `|wit| + (d - 1) * lambda` coordinates)
+    places the identity block on the right. By contrast, Algorithm 2 line 5
+    (p.12 / PDF p.14), Algorithm 21 line 2 (p.37 / PDF p.39), Algorithm 10
+    lines 16–19 (p.28 / PDF p.30), Algorithm 12 lines 20–22 (p.30 / PDF p.32),
+    and the submitted C implementation
+    (`rsd.c:72-87,191-208`,
+    `vole_expansion.c:803-843`,
+    `sdith_signature.c:376-386,682-685`)
+    place the identity blocks on the left as `H = [I_{n-k} | H']` and
+    `[I_{lambda+B} | M]`. On `cat1_fast`, following either prose block order in
+    an isolated verifier build rejects 8 of 8 honest signatures (`0/8`
+    accepted, versus `8/8` accepted by the unmodified `[I | H']` and
+    `[I_{lambda+B} | M]` verifier).
+19. **`CommitSeed` swapped argument order at both BAVC call sites.** §3.2.3
+    (p.21 / PDF p.23) defines `CommitSeed(salt, idx, seed)`, computing
+    `1: tweak <- tau * N + idx`, `2–3: TweakSalt(salt, 2 * tweak + {0, 1}, 1)`,
+    and `4–5: Enc*(key = seed, ptx = ...)`. However, both call sites in §3.2.4
+    — Algorithm 7 (`BAVC.Commit`) line 7 (p.22 / PDF p.24) and Algorithm 9
+    (`BAVC.Reconstruct`) line 26 (p.24 / PDF p.26) — invoke
+    `CommitSeed(salt, seeds[e][i], i * tau + e)` with `seed` and `idx` swapped.
+    Taken literally, passing the `lambda`-bit `seeds[e][i]` as `idx` overflows
+    `TweakSalt`'s 24-bit tweak domain (`2 * (tau * N + seeds[e][i]) >= 2^24` on
+    all `400/400` sampled `cat1_fast` leaf seeds) and keys `Enc*` with the small
+    integer `i * tau + e`, whereas the submitted C implementation
+    (`vole_expansion.c:218-222,456-463,726-728`,
+    `sdith_prng.c:96-119`)
+    passes the leaf node index `tau * N + i * tau + e` as the tweak and the
+    expanded `seed` as the cipher key. This item is recorded strictly as a
+    textual / domain-overflow pseudocode defect: literal execution of the
+    swapped call is undefined (the specification gives no mapping for an
+    out-of-domain tweak and no `lambda`-bit key encoding for the integer
+    `i * tau + e`), so no runtime interoperability verifier is simulated and
+    the item does not contribute to the Low rating.
+
+Each runtime check includes a passing control using the submitted C
+convention; item 19 is a source/specification-text check only.
 
 ## Classification and limits
 
@@ -325,16 +369,18 @@ that break literal-specification correctness and interoperability against the
 submitted C code and KATs. The Low rating rests on the empirical honest-key /
 bidirectional `0/8` interoperability failures in items 1–11, item 14
 (underspecified `alpha'_base` serialization width in `Hash_lines`), item 15's
-Category III `r_rnd` slot-offset and `M`-width layout, and item 16's Category
-III PRG block-size contradiction. By contrast, item 12 documents stale
-parameter-selection prose contradicting the normative tables, item 13 affects
-deterministic seed/DRBG-to-keypair KAT generation rather than signature
-verification interoperability, and item 15's unstated `Delta_wit` pad-bit check
-and item 17's missing `BAVC.Reconstruct = bot` propagation do not reject honest
-signatures and show acceptance only once a C check is removed — so those
-sub-items are documentation/canonicality notes rather than drivers of the Low
-rating. No forgery or key-recovery consequence is shown. Runtime
-tests cover `cat1_fast` (items 2–8, 11, 17), `cat1_fast` / `cat3_fast` /
+Category III `r_rnd` slot-offset and `M`-width layout, item 16's Category III
+PRG block-size contradiction, and item 18's `H` and consistency-check matrix
+block orders. By contrast, item 12
+documents stale parameter-selection prose contradicting the normative tables,
+item 13 affects deterministic seed/DRBG-to-keypair KAT generation rather than
+signature verification interoperability, and item 15's unstated `Delta_wit`
+pad-bit check and item 17's missing `BAVC.Reconstruct = bot` propagation do not
+reject honest signatures and show acceptance only once a C check is removed,
+and item 19's swapped `CommitSeed` arguments are a textual/domain-overflow
+pseudocode defect with undefined literal behavior — so those sub-items are
+documentation/canonicality notes rather than drivers of the Low rating. No forgery or key-recovery consequence is shown. Runtime
+tests cover `cat1_fast` (items 2–8, 11, 17, 18), `cat1_fast` / `cat3_fast` /
 `cat5_fast` (items 1, 9, 10, 13), `cat1_fast` / `cat1_fast_cipherpow` /
 `cat3_fast` / `cat3_fast_cipherpow` / `cat5_fast` (item 14), `cat3_fast` and
 `cat3_short` (item 15), `cat3_fast` (item 16), and all 12 parameter sets

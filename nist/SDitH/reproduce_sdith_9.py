@@ -1,28 +1,38 @@
 #!/usr/bin/env python3
-"""Reproduce SDitH-9: C11 undefined behavior in Reference GF(2^128) (strict-aliasing
-miscompilation under GCC -flto leaking 2-3 secret chunks via h_piop, and misaligned
-128-bit load crashing under GCC -Os).
+"""Reproduce SDitH-9: C11 strict-aliasing and alignment UB in portable GF(2^128)
+and GF(2^256) (strict-aliasing miscompilation under GCC -flto leaking 2-3 secret
+chunks via h_piop on Cat I, misaligned 128-bit load crashing under GCC -Os on Cat I,
+and typedef-vs-union alignment mismatch crashing gf256v_mul under x86-64 GCC -Os
+without -DNDEBUG on Cat V).
 
 Checks:
-  1. Pins src/vole_private.h, src/sdith_prng.c, src/gf128.c, and src/piop_circuit.c
-     across all 24 Reference_Implementation and Optimized_Implementation directories,
-     and checks the exact C11 UB source sites.
-  2. Compiles unmodified Reference_Implementation/cat1_fast in a temporary directory
-     under five build configurations plus a Category-III (cat3_fast) LTO control:
-       (a) default Release (-O3 -DNDEBUG): 0/9928 regular entries zeroed, 8/8 verify;
-       (b) GCC LTO (-O3 -DNDEBUG -flto): 9928/9928 regular entries zeroed, 0/8 verify,
-           and an offline h_piop oracle on the emitted signatures matches the true
-           secret identity-block coordinates x_A in 8/8 signatures vs. 0/1600 perturbed
-           candidates (and 0/8 on default-Release control signatures);
-       (c) GCC MinSizeRel (-Os -DNDEBUG): verification crashes with SIGSEGV due to
-           aligned 128-bit SSE access on 1-byte-aligned uint8_t buf[32] (checked via
-           child-process signal and optional objdump disassembly);
-       (d) GCC LTO with -fno-strict-aliasing: 0/9928 zeroed, 8/8 verify;
-       (e) 2-line repaired temporary copy (uint64_t v64[2] in union gf128_t, and
-           flambda_max_t buf in piop_circuit.c): passes both -O3 -DNDEBUG -flto
-           (0/9928 zeroed, 8/8 verify) and -Os -DNDEBUG (no crash, 8/8 verify);
-       (f) Category-III control (cat3_fast under -O3 -DNDEBUG -flto): 0 regular
-           entries zeroed and 2/2 verify because gf192_t includes uint64_t v64[3].
+  1. Pins src/vole_private.h, src/sdith_arithmetic.h, src/sdith_prng.c, src/gf128.c,
+     src/gf256.c, and src/piop_circuit.c across all 24 Reference_Implementation and
+     Optimized_Implementation directories, and checks all three C11 UB source sites.
+  2. Compiles clean-checkout Reference_Implementation copies in a temporary directory:
+       (a) cat1_fast default Release (-O3 -DNDEBUG): 0/9928 regular entries zeroed,
+           8/8 verify;
+       (b) cat1_fast GCC LTO (-O3 -DNDEBUG -flto): 9928/9928 regular entries zeroed,
+           0/8 verify, and an offline h_piop oracle on the emitted signatures matches
+           the true secret identity-block coordinates x_A in 8/8 signatures vs. 0/1600
+           perturbed candidates (and 0/8 on default-Release control signatures);
+       (c) cat1_fast GCC MinSizeRel (-Os -DNDEBUG): verification crashes with SIGSEGV
+           due to aligned 128-bit SSE access on 1-byte-aligned uint8_t buf[32] (checked
+           via child-process signal and optional objdump disassembly);
+       (d) cat5_fast GCC -Os without -DNDEBUG: signing completes and sdith_verify
+           crashes deterministically with SIGSEGV due to movaps through 8-byte-aligned
+           union gf256_t hidden-return temporaries in gf256v_mul (gf256_inverse_ref
+           CASSERT), whereas cat5_fast -Os -DNDEBUG passes 2/2 (executed on
+           Reference cat5_fast only; cat5_short and both Cat V cipherpow sets share
+           the byte-identical gf256.c / vole_private.h / sdith_arithmetic.h pinned
+           in check 1 but are not built or run);
+       (e) cat1_fast GCC LTO with -fno-strict-aliasing: 0/9928 zeroed, 8/8 verify;
+       (f) Category-III controls (cat3_fast under -O3 -DNDEBUG -flto and under -Os
+           without -DNDEBUG): 0 regular entries zeroed and 2/2 verify in both builds;
+       (g) Repaired temporary copies (uint64_t v64[2] + aligned(16) on union gf128_t,
+           aligned(32) on union gf256_t, and aligned flambda_max_t buf in piop_circuit.c):
+           cat1_fast passes both -O3 -DNDEBUG -flto and -Os -DNDEBUG (8/8 verify), and
+           cat5_fast passes -Os without -DNDEBUG (2/2 verify, no crash).
 
 Exit status: 0 PASS, 1 FAIL, 77 SKIP (missing GCC or GCC version not triggering LTO UB).
 """
@@ -56,8 +66,10 @@ SETS_ALL = (
 
 PINNED_SHA256 = {
     "src/vole_private.h": "8ea8c3dbbe115f68623143ca50dc7d7631a2fa3d74ae00c14620ce63cb500c84",
+    "src/sdith_arithmetic.h": "bca7e057a370b6232677f3ac839d1e02a61145b6d39de549265b0ce90023a7a3",
     "src/sdith_prng.c": "aa8b9d804759c70cf2f26391daa02b6a97e8c235b81af208cd6c86e473758322",
     "src/gf128.c": "cc68dbbcb210b8c174747a4cb900ac8aaec4d55c489e910b53cf9bd10a1edb98",
+    "src/gf256.c": "562dcaecf312e4c65476cb6add3b25d0f5b8a73e9d6cac8c96a5eb3800a87f35",
     "src/piop_circuit.c": "7c3ede763f8556b7c9eedb1ea7908867945227a1fb1c2ad1a00c61468009c729",
 }
 
@@ -109,10 +121,6 @@ static uint64_t next64(void) {
 }
 static void fill_bytes(uint8_t* p, size_t n) {
   for (size_t i = 0; i < n; i++) p[i] = (uint8_t)next64();
-}
-
-static void print_hex(const uint8_t* p, size_t n) {
-  for (size_t i = 0; i < n; i++) printf("%02x", p[i]);
 }
 
 int main(int argc, char** argv) {
@@ -175,7 +183,7 @@ int main(int argc, char** argv) {
   uint8_t ke[64], se[64], msg[32];
 
   rng_st = UINT64_C(0x1F2E3D4C5B6A7988);
-  int acc = 0, tot = 0;
+  int acc = 0, tot = 0, signed_cnt = 0;
   for (int k = 0; k < nkeys; k++) {
     fill_bytes(ke, sdith_keygen_entropy_bytes(P));
     memset(tmp, 0, tb);
@@ -184,6 +192,11 @@ int main(int argc, char** argv) {
       fill_bytes(msg, sizeof msg);
       fill_bytes(se, sdith_signature_entropy_bytes(P));
       sdith_sign(P, sig, msg, sizeof msg, sk, se, tmp);
+      signed_cnt++;
+      if (tot == 0) {
+        printf("first_sign_ok=1\n");
+        fflush(stdout);
+      }
       uint8_t v = sdith_verify(P, sig, msg, sizeof msg, pk, tmp);
       acc += v;
       tot++;
@@ -196,7 +209,7 @@ int main(int argc, char** argv) {
     }
   }
   if (df) fclose(df);
-  printf("self_verify=%d\ntotal_sigs=%d\n", acc, tot);
+  printf("signed_sigs=%d\nself_verify=%d\ntotal_sigs=%d\n", signed_cnt, acc, tot);
   free(tmp); free(sk); free(pk); free(sig);
   return 0;
 }
@@ -264,14 +277,25 @@ union gf128_t {
   __uint128_t v128;
 };"""
 REPAIR_GF128_NEW = """\
-union gf128_t {
+union __attribute__((aligned(16))) gf128_t {
   uint8_t v[16];
   uint64_t v64[2];
   __uint128_t v128;
 };"""
 
+REPAIR_GF256_OLD = """\
+union gf256_t {
+  uint8_t v[32];
+  uint64_t v64[4];
+};"""
+REPAIR_GF256_NEW = """\
+union __attribute__((aligned(32))) gf256_t {
+  uint8_t v[32];
+  uint64_t v64[4];
+};"""
+
 REPAIR_BUF_OLD_1 = "  uint8_t buf[32] = {0};"
-REPAIR_BUF_NEW_1 = "  flambda_max_t buf = {0};"
+REPAIR_BUF_NEW_1 = "  flambda_max_t buf __attribute__((aligned(32))) = {0};"
 REPAIR_BUF_OLD_2 = "    buf[0] = (inpub[i >> 3] >> (i & 7)) & 1;"
 REPAIR_BUF_NEW_2 = "    ((uint8_t*)buf)[0] = (inpub[i >> 3] >> (i & 7)) & 1;"
 
@@ -467,6 +491,20 @@ def run_offline_hpiop_oracle(oracle_stdout: str) -> dict:
     }
 
 
+def disasm_fn(objdump: str, exe: Path, symbols: tuple[str, ...]) -> list[str]:
+    od = run([objdump, "-d", str(exe)]).stdout
+    in_fn = False
+    snippet: list[str] = []
+    for line in od.splitlines():
+        if any(f"<{sym}>:" in line for sym in symbols):
+            in_fn = True
+        elif in_fn and line.strip() == "":
+            in_fn = False
+        elif in_fn:
+            snippet.append(line.strip())
+    return snippet
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--output", type=Path, help="also write JSON result here")
@@ -477,18 +515,25 @@ def main() -> int:
         "candidate": CANDIDATE,
         "evidence": (
             "Verifies pinned hashes and C11 undefined-behavior sites across all 24 Reference "
-            "and Optimized directories, then reproduces on clean-checkout Reference cat1_fast: "
-            "(A) strict-aliasing UB under GCC -O3 -DNDEBUG -flto zeroes all 9,928 regular H' "
-            "entries, breaks self-verification (0/8), and turns h_piop into an offline oracle "
+            "and Optimized directories, then reproduces on clean-checkout Reference builds: "
+            "(A) Cat I strict-aliasing UB under GCC -O3 -DNDEBUG -flto zeroes all 9,928 regular "
+            "H' entries, breaks self-verification (0/8), and turns h_piop into an offline oracle "
             "matching true secret identity-block chunks x_A (8/8 true vs. 0/1600 perturbed, "
-            "0/8 on default-Release signatures); (B) misaligned __uint128_t* cast on uint8_t "
-            "buf[32] in verifier_cst_vole_packed_secret_input_ref crashes verification with "
-            "SIGSEGV under GCC -Os -DNDEBUG on x86-64; controls confirm default -O3, "
-            "-flto -fno-strict-aliasing, cat3_fast -flto, and the 2-line repaired source all pass."
+            "0/8 on default-Release signatures); (B) Cat I misaligned __uint128_t* cast on "
+            "uint8_t buf[32] in verifier_cst_vole_packed_secret_input_ref crashes verification "
+            "with SIGSEGV under GCC -Os -DNDEBUG on x86-64; (C) Cat V typedef-vs-union alignment "
+            "mismatch (gf256 aligned(32) vs union gf256_t alignment 8) crashes sdith_verify with "
+            "SIGSEGV in gf256v_mul under x86-64 GCC -Os without -DNDEBUG; controls confirm Cat I "
+            "default -O3, -flto -fno-strict-aliasing, Cat V -Os -DNDEBUG, Cat III -flto and -Os "
+            "non-NDEBUG, and repaired union/buffer alignments all pass."
         ),
         "checks": {},
         "measurements": {},
         "source_sha256": {},
+        "limitations": [
+            "All runtime witnesses are Reference builds; Optimized directories are source-pinned, not executed.",
+            "The Category V -Os non-NDEBUG crash was executed on cat5_fast only; cat5_short and both Category V cipherpow sets were not built or run.",
+        ],
     }
 
     try:
@@ -497,13 +542,15 @@ def main() -> int:
             raise Skip("gcc not found")
         gcc_ver = run([gcc, "--version"]).stdout.splitlines()[0]
         arch = platform.machine()
+        is_x86_64 = arch in ("x86_64", "AMD64")
 
         checks = result["checks"]
         meas = result["measurements"]
         hashes = result["source_sha256"]
-        assert isinstance(checks, dict) and isinstance(meas, dict) and isinstance(hashes, dict)
+        if not (isinstance(checks, dict) and isinstance(meas, dict) and isinstance(hashes, dict)):
+            raise RuntimeError("result dictionary structure invalid")
 
-        # 1. Pin all four source files across all 24 directories
+        # 1. Pin all six source files across all 24 directories
         all_24_pinned = True
         for rel, expected in PINNED_SHA256.items():
             ok_rel = True
@@ -517,16 +564,22 @@ def main() -> int:
 
         cat1 = REF / "cat1_fast"
         vp_txt = (cat1 / "src/vole_private.h").read_text()
+        arith_txt = (cat1 / "src/sdith_arithmetic.h").read_text()
         prng_txt = (cat1 / "src/sdith_prng.c").read_text()
         gf128_txt = (cat1 / "src/gf128.c").read_text()
+        gf256_txt = (cat1 / "src/gf256.c").read_text()
         piop_txt = (cat1 / "src/piop_circuit.c").read_text()
         checks["source_ub_sites_confirmed"] = (
             REPAIR_GF128_OLD in vp_txt
+            and REPAIR_GF256_OLD in vp_txt
+            and "typedef union gf128_t gf128 __attribute((aligned(16)));" in arith_txt
+            and "typedef union gf256_t gf256 __attribute((aligned(32)));" in arith_txt
             and "uint64_t v64[3];" in vp_txt
-            and "uint64_t v64[4];" in vp_txt
             and "flambda_max_t acc = {0, 0, 0, 0};" in prng_txt
             and "gf128_flambda_product_ref" in prng_txt
             and "res->v128 = a->v128 ^ b->v128;" in gf128_txt
+            and "gf256 gf256v_mul(const gf256 a, const gf256 b)" in gf256_txt
+            and 'CASSERT(gf256v_equals(gf256v_mul(*a, uu), aa), "bug1");' in gf256_txt
             and REPAIR_BUF_OLD_1 in piop_txt
             and "vole_params->flambda_sum(q + i * lambda_bytes, rvp_q + i * lambda_bytes, buf);" in piop_txt
         )
@@ -557,9 +610,7 @@ def main() -> int:
             if kv_lto.get("reg_allzero") == 0 and kv_lto.get("self_verify") == 8:
                 raise Skip(f"this GCC ({gcc_ver}) did not eliminate strict-aliasing stores under -flto")
 
-            # Offline h_piop oracle: build a read-only verifier observer with zeroed H'
-            # (built with -O3 -DNDEBUG -flto so it matches the LTO verifier identically,
-            # adding only global read-only copies of public verifier intermediates).
+            # Offline h_piop oracle observer
             src_obs = work / "cat1_obs"
             shutil.copytree(cat1, src_obs)
             sig_p = src_obs / "src/sdith_signature.c"
@@ -572,7 +623,8 @@ def main() -> int:
             anchor_hl = "  par.vole_params.xof.xof_finalize_and_output(&verif_hash_lines_ctx, verif_hash_lines, 2 * par.lambda_bytes);\n"
             anchor_ch = "                                     verif_chall_a, pk.pkey_seed, pk.pkey_y, tmp_space);\n"
             anchor_a1 = "    memcpy(cz_pub_full, partial, lb);\n"
-            assert sig_t.count(anchor_hl) == 1 and sig_t.count(anchor_ch) == 1 and sig_t.count(anchor_a1) == 1
+            if not (sig_t.count(anchor_hl) == 1 and sig_t.count(anchor_ch) == 1 and sig_t.count(anchor_a1) == 1):
+                raise RuntimeError("sdith_signature.c observer anchors not unique")
             sig_t = (
                 obs_defs
                 + sig_t.replace(anchor_hl, anchor_hl + "  memcpy(obs_hash_lines, verif_hash_lines, 2 * par.lambda_bytes);\n")
@@ -593,29 +645,44 @@ def main() -> int:
                 raise RuntimeError(f"oracle observer failed on Release records: {r_obs_rel.stderr}")
             oracle_rel = run_offline_hpiop_oracle(r_obs_rel.stdout)
 
-            # (c) GCC MinSizeRel (-Os -DNDEBUG) crash check in child process
+            objdump = shutil.which("objdump")
+
+            # (c) Cat I GCC MinSizeRel (-Os -DNDEBUG) crash check in child process
             exe_os = build_driver(gcc, src_unmod, work / "b_os", ["-Os", "-DNDEBUG"], [], DRIVER_C)
             r_os = run([str(exe_os), "verify", "1", "1"])
             os_sigsegv = (r_os.returncode == -signal.SIGSEGV)
-            objdump = shutil.which("objdump")
             os_disasm_aligned_sse = None
-            os_disasm_snippet = []
+            os_disasm_snippet: list[str] = []
             if objdump:
-                od = run([objdump, "-d", str(exe_os)]).stdout
-                in_fn = False
-                for line in od.splitlines():
-                    if "<gf128_flambda_sum_ref>:" in line or "<gf128_sum_ref>:" in line:
-                        in_fn = True
-                    elif in_fn and line.strip() == "":
-                        in_fn = False
-                    elif in_fn:
-                        os_disasm_snippet.append(line.strip())
+                os_disasm_snippet = disasm_fn(objdump, exe_os, ("gf128_flambda_sum_ref", "gf128_sum_ref"))
                 os_disasm_aligned_sse = any(
                     ("movaps" in ln or "movdqa" in ln or ("pxor" in ln and "(%r" in ln))
                     for ln in os_disasm_snippet
                 )
 
-            # (d) GCC LTO + -fno-strict-aliasing control
+            # (d) Cat V GCC -Os without -DNDEBUG (SIGSEGV in gf256v_mul) vs Cat V -Os -DNDEBUG control
+            src_cat5 = work / "cat5_unmod"
+            shutil.copytree(REF / "cat5_fast", src_cat5)
+            exe_cat5_os_nondebug = build_driver(gcc, src_cat5, work / "b_cat5_os_dbg", ["-Os"], [], DRIVER_C)
+            r_cat5_os_nondebug = run([str(exe_cat5_os_nondebug), "verify", "1", "1"])
+            kv_cat5_os_partial = parse_kv(r_cat5_os_nondebug.stdout)
+            cat5_os_nondebug_sigsegv = (
+                r_cat5_os_nondebug.returncode == -signal.SIGSEGV
+                and kv_cat5_os_partial.get("first_sign_ok") == 1
+            )
+            cat5_gf256v_mul_movaps = None
+            cat5_gf256v_mul_lines: list[str] = []
+            if objdump:
+                cat5_gf256v_mul_lines = disasm_fn(objdump, exe_cat5_os_nondebug, ("gf256v_mul",))
+                cat5_gf256v_mul_movaps = any("movaps" in ln for ln in cat5_gf256v_mul_lines)
+
+            exe_cat5_os_ndebug = build_driver(gcc, src_cat5, work / "b_cat5_os_ndbg", ["-Os", "-DNDEBUG"], [], DRIVER_C)
+            r_cat5_os_ndebug = run([str(exe_cat5_os_ndebug), "verify", "1", "2"])
+            if r_cat5_os_ndebug.returncode != 0:
+                raise RuntimeError(f"cat5 -Os -DNDEBUG control failed: {r_cat5_os_ndebug.stderr}")
+            kv_cat5_os_ndebug = parse_kv(r_cat5_os_ndebug.stdout)
+
+            # (e) GCC LTO + -fno-strict-aliasing control
             exe_nsa = build_driver(
                 gcc, src_unmod, work / "b_lto_nsa",
                 ["-O3", "-DNDEBUG", "-flto", "-fno-strict-aliasing"],
@@ -627,30 +694,7 @@ def main() -> int:
                 raise RuntimeError(f"LTO -fno-strict-aliasing failed: {r_nsa.stderr}")
             kv_nsa = parse_kv(r_nsa.stdout)
 
-            # (e) 2-line repaired temporary copy under BOTH -O3 -DNDEBUG -flto and -Os -DNDEBUG
-            src_fix = work / "cat1_fix"
-            shutil.copytree(cat1, src_fix)
-            vp_f = src_fix / "src/vole_private.h"
-            vp_f.write_text(vp_f.read_text().replace(REPAIR_GF128_OLD, REPAIR_GF128_NEW, 1))
-            pc_f = src_fix / "src/piop_circuit.c"
-            pc_f.write_text(
-                pc_f.read_text()
-                .replace(REPAIR_BUF_OLD_1, REPAIR_BUF_NEW_1, 1)
-                .replace(REPAIR_BUF_OLD_2, REPAIR_BUF_NEW_2, 1)
-            )
-            exe_fix_lto = build_driver(gcc, src_fix, work / "b_fix_lto", ["-O3", "-DNDEBUG", "-flto"], ["-flto"], DRIVER_C)
-            r_fix_lto = run([str(exe_fix_lto), "all", "4", "2"])
-            if r_fix_lto.returncode != 0:
-                raise RuntimeError(f"repaired LTO failed: {r_fix_lto.stderr}")
-            kv_fix_lto = parse_kv(r_fix_lto.stdout)
-
-            exe_fix_os = build_driver(gcc, src_fix, work / "b_fix_os", ["-Os", "-DNDEBUG"], [], DRIVER_C)
-            r_fix_os = run([str(exe_fix_os), "all", "4", "2"])
-            if r_fix_os.returncode != 0:
-                raise RuntimeError(f"repaired -Os failed: {r_fix_os.stderr}")
-            kv_fix_os = parse_kv(r_fix_os.stdout)
-
-            # (f) Category-III control (cat3_fast under -O3 -DNDEBUG -flto)
+            # (f) Category-III controls (cat3_fast under -O3 -DNDEBUG -flto and under -Os without -DNDEBUG)
             src_cat3 = work / "cat3_unmod"
             shutil.copytree(REF / "cat3_fast", src_cat3)
             exe_cat3_lto = build_driver(gcc, src_cat3, work / "b_cat3_lto", ["-O3", "-DNDEBUG", "-flto"], ["-flto"], DRIVER_C)
@@ -658,6 +702,64 @@ def main() -> int:
             if r_cat3_lto.returncode != 0:
                 raise RuntimeError(f"cat3 LTO control failed: {r_cat3_lto.stderr}")
             kv_cat3_lto = parse_kv(r_cat3_lto.stdout)
+
+            exe_cat3_os_nondebug = build_driver(gcc, src_cat3, work / "b_cat3_os_dbg", ["-Os"], [], DRIVER_C)
+            r_cat3_os_nondebug = run([str(exe_cat3_os_nondebug), "verify", "1", "2"])
+            if r_cat3_os_nondebug.returncode != 0:
+                raise RuntimeError(f"cat3 -Os non-NDEBUG control failed: {r_cat3_os_nondebug.stderr}")
+            kv_cat3_os_nondebug = parse_kv(r_cat3_os_nondebug.stdout)
+
+            # (g) Repaired temporary copies for Cat I (-O3 -DNDEBUG -flto and -Os -DNDEBUG)
+            #     and Cat V (-Os without -DNDEBUG)
+            src_fix1 = work / "cat1_fix"
+            shutil.copytree(cat1, src_fix1)
+            vp_f1 = src_fix1 / "src/vole_private.h"
+            vp_t1 = vp_f1.read_text()
+            if vp_t1.count(REPAIR_GF128_OLD) != 1 or vp_t1.count(REPAIR_GF256_OLD) != 1:
+                raise RuntimeError("vole_private.h repair anchors not unique")
+            vp_f1.write_text(
+                vp_t1.replace(REPAIR_GF128_OLD, REPAIR_GF128_NEW, 1)
+                .replace(REPAIR_GF256_OLD, REPAIR_GF256_NEW, 1)
+            )
+            pc_f1 = src_fix1 / "src/piop_circuit.c"
+            pc_t1 = pc_f1.read_text()
+            if pc_t1.count(REPAIR_BUF_OLD_1) != 1 or pc_t1.count(REPAIR_BUF_OLD_2) != 1:
+                raise RuntimeError("piop_circuit.c repair anchors not unique")
+            pc_f1.write_text(
+                pc_t1.replace(REPAIR_BUF_OLD_1, REPAIR_BUF_NEW_1, 1)
+                .replace(REPAIR_BUF_OLD_2, REPAIR_BUF_NEW_2, 1)
+            )
+            exe_fix_lto = build_driver(gcc, src_fix1, work / "b_fix_lto", ["-O3", "-DNDEBUG", "-flto"], ["-flto"], DRIVER_C)
+            r_fix_lto = run([str(exe_fix_lto), "all", "4", "2"])
+            if r_fix_lto.returncode != 0:
+                raise RuntimeError(f"repaired LTO failed: {r_fix_lto.stderr}")
+            kv_fix_lto = parse_kv(r_fix_lto.stdout)
+
+            exe_fix_os = build_driver(gcc, src_fix1, work / "b_fix_os", ["-Os", "-DNDEBUG"], [], DRIVER_C)
+            r_fix_os = run([str(exe_fix_os), "all", "4", "2"])
+            if r_fix_os.returncode != 0:
+                raise RuntimeError(f"repaired -Os failed: {r_fix_os.stderr}")
+            kv_fix_os = parse_kv(r_fix_os.stdout)
+
+            src_fix5 = work / "cat5_fix"
+            shutil.copytree(REF / "cat5_fast", src_fix5)
+            vp_f5 = src_fix5 / "src/vole_private.h"
+            vp_f5.write_text(
+                vp_f5.read_text()
+                .replace(REPAIR_GF128_OLD, REPAIR_GF128_NEW, 1)
+                .replace(REPAIR_GF256_OLD, REPAIR_GF256_NEW, 1)
+            )
+            pc_f5 = src_fix5 / "src/piop_circuit.c"
+            pc_f5.write_text(
+                pc_f5.read_text()
+                .replace(REPAIR_BUF_OLD_1, REPAIR_BUF_NEW_1, 1)
+                .replace(REPAIR_BUF_OLD_2, REPAIR_BUF_NEW_2, 1)
+            )
+            exe_fix5_os_dbg = build_driver(gcc, src_fix5, work / "b_fix5_os_dbg", ["-Os"], [], DRIVER_C)
+            r_fix5_os_dbg = run([str(exe_fix5_os_dbg), "verify", "1", "2"])
+            if r_fix5_os_dbg.returncode != 0:
+                raise RuntimeError(f"repaired cat5 -Os non-NDEBUG failed: {r_fix5_os_dbg.stderr}")
+            kv_fix5_os_dbg = parse_kv(r_fix5_os_dbg.stdout)
 
         checks["control_default_O3_passes"] = (
             kv_rel.get("id_nonzero") == 432
@@ -678,19 +780,29 @@ def main() -> int:
             and oracle_rel["true_xA_oracle_matches"] == 0
         )
         checks["minsize_Os_sigsegv_on_x86_64"] = (
-            os_sigsegv if arch in ("x86_64", "AMD64") else True
+            os_sigsegv if is_x86_64 else True
+        )
+        checks["cat5_Os_non_ndebug_sigsegv_in_gf256v_mul_on_x86_64"] = (
+            (cat5_os_nondebug_sigsegv and (cat5_gf256v_mul_movaps is not False))
+            if is_x86_64 else True
+        )
+        checks["control_cat5_Os_ndebug_passes"] = (
+            kv_cat5_os_ndebug.get("self_verify") == 2
         )
         checks["control_lto_no_strict_aliasing_passes"] = (
             kv_nsa.get("reg_allzero") == 0 and kv_nsa.get("self_verify") == 8
         )
-        checks["control_repaired_2line_passes_both_lto_and_Os"] = (
+        checks["control_cat3_fast_lto_and_Os_non_ndebug_unaffected"] = (
+            kv_cat3_lto.get("reg_allzero") == 0
+            and kv_cat3_lto.get("self_verify") == 2
+            and kv_cat3_os_nondebug.get("self_verify") == 2
+        )
+        checks["control_repaired_unions_and_buf_pass_cat1_and_cat5"] = (
             kv_fix_lto.get("reg_allzero") == 0
             and kv_fix_lto.get("self_verify") == 8
             and kv_fix_os.get("reg_allzero") == 0
             and kv_fix_os.get("self_verify") == 8
-        )
-        checks["control_cat3_fast_lto_unaffected"] = (
-            kv_cat3_lto.get("reg_allzero") == 0 and kv_cat3_lto.get("self_verify") == 2
+            and kv_fix5_os_dbg.get("self_verify") == 2
         )
 
         meas["compiler"] = gcc_ver
@@ -699,16 +811,26 @@ def main() -> int:
         meas["lto_O3"] = kv_lto
         meas["offline_hpiop_oracle_lto"] = oracle_lto
         meas["offline_hpiop_oracle_default_O3_control"] = oracle_rel
-        meas["minsize_Os"] = {
+        meas["cat1_minsize_Os_ndebug"] = {
             "returncode": r_os.returncode,
             "sigsegv": os_sigsegv,
             "objdump_aligned_sse_in_gf128_sum": os_disasm_aligned_sse,
             "gf128_sum_disasm_lines": len(os_disasm_snippet),
         }
+        meas["cat5_Os_non_ndebug"] = {
+            "returncode": r_cat5_os_nondebug.returncode,
+            "first_sign_completed_before_verify_crash": kv_cat5_os_partial.get("first_sign_ok") == 1,
+            "sigsegv": cat5_os_nondebug_sigsegv,
+            "objdump_movaps_in_gf256v_mul": cat5_gf256v_mul_movaps,
+            "gf256v_mul_disasm_lines": len(cat5_gf256v_mul_lines),
+        }
+        meas["cat5_Os_ndebug_control"] = kv_cat5_os_ndebug
         meas["lto_O3_no_strict_aliasing"] = kv_nsa
-        meas["repaired_lto_O3"] = kv_fix_lto
-        meas["repaired_Os"] = kv_fix_os
         meas["cat3_fast_lto_control"] = kv_cat3_lto
+        meas["cat3_fast_Os_non_ndebug_control"] = kv_cat3_os_nondebug
+        meas["repaired_cat1_lto_O3"] = kv_fix_lto
+        meas["repaired_cat1_Os_ndebug"] = kv_fix_os
+        meas["repaired_cat5_Os_non_ndebug"] = kv_fix5_os_dbg
         result["status"] = "PASS" if all(checks.values()) else "FAIL"
     except Skip as reason:
         result["status"] = "SKIP"

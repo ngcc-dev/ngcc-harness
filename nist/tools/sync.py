@@ -121,7 +121,7 @@ PREREQUISITES = {
     "SQIsign-14": "Python 3; C compiler; make",
     "SQIsign-15": "Python 3; C compiler; make; pdftotext",
     "SQIsign-16": "Python 3; C compiler; make; optional pdftotext",
-    "SQIsign-17": "Python 3; C compiler; make",
+    "SQIsign-17": "Python 3; C compiler; make; POSIX host with os.fork; optional pdftotext",
     "UOV-8": "Python 3; C compiler; OpenSSL development files; linker with --wrap",
     "UOV-9": "Python 3; C compiler; OpenSSL development files; linker with --wrap",
     "MQOM-6": "Python 3; numpy; pycryptodome; C compiler; OpenSSL development files; optional numba and joblib",
@@ -132,7 +132,7 @@ PREREQUISITES = {
     "MQOM-8": "Python 3; C compiler; make",
     "MQOM-9": "Python 3; C compiler; make",
     "MQOM-10": "Python 3; optional pdftotext",
-    "SDitH-9": "Python 3; GCC with -flto; optional objdump",
+    "SDitH-9": "Python 3; x86-64 GCC with -flto; optional objdump",
     "SDitH-10": "Python 3; GCC with POSIX pthread; optional x86-64 CPU with AVX2, AES-NI, and PCLMULQDQ",
     "SDitH-11": "Python 3; pdftotext; optional cryptographic-estimators 2.1.1 for --with-cryptographic-estimators",
     "MQOM-11": "Python 3; C compiler; make; optional pdftotext",
@@ -194,6 +194,10 @@ PREREQUISITES = {
     "MAYO-14": "Python 3; GCC; pdftotext",
     "SNOVA-24": "Python 3; GCC; make; linker with --wrap; optional x86-64 CPU with AVX2 and GFNI",
     "SNOVA-25": "Python 3; C compiler; x86-64 CPU with AVX2; optional AVX-512F",
+    "SDitH-19": "Python 3 on a 64-bit host; clang with --target=wasm32; wasm-ld; Node.js (node) with ~1.25 GiB WebAssembly.Memory; host 64-bit C compiler (gcc/cc) for the LP64 control",
+    "SDitH-20": "Python 3 on a 64-bit little-endian POSIX host with fork(); C compiler (gcc/cc); optional x86-64 CPU with AVX2, AES-NI, PCLMULQDQ, and SSE2",
+    "SQIsign-26": "Python 3; C compiler; make; pdftotext",
+    "SQIsign-27": "Python 3; C compiler; make; POSIX host with os.fork",
 }
 
 
