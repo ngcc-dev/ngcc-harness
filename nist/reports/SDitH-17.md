@@ -32,10 +32,12 @@ independently reported all three sites including Site 2 (bundled XKCP Keccak):
    `verif_hidden_leaves_idx` (`4 * tau` bytes, aligned to 4 after 32-byte-aligned
    `verif_hash_piop` of size `32 / 48 / 64` bytes) immediately precedes
    unaligned `verif_delta0`:
-   ```c
-   TMP_SPACE_MAP_ALIGNED(uint32_t*, verif_hidden_leaves_idx, 4, par.tau * sizeof(uint32_t));
-   TMP_SPACE_MAP(uint8_t*, verif_delta0, par.delta0_capacity);
-   ```
+
+```c
+TMP_SPACE_MAP_ALIGNED(uint32_t*, verif_hidden_leaves_idx, 4, par.tau * sizeof(uint32_t));
+TMP_SPACE_MAP(uint8_t*, verif_delta0, par.delta0_capacity);
+```
+
    For all **8 of 12** odd-`tau` parameter sets (`cat1_short`, `cat3_short`,
    `cat5_short`, `cat3_fast`, `cat1_short_cipherpow`, `cat3_short_cipherpow`,
    `cat5_short_cipherpow`, and `cat1_fast_cipherpow`; the 4 even-`tau` sets

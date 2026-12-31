@@ -194,8 +194,9 @@ PREREQUISITES = {
     "MAYO-14": "Python 3; GCC; pdftotext",
     "SNOVA-24": "Python 3; GCC; make; linker with --wrap; optional x86-64 CPU with AVX2 and GFNI",
     "SNOVA-25": "Python 3; C compiler; x86-64 CPU with AVX2; optional AVX-512F",
-    "SDitH-19": "Python 3 on a 64-bit host; clang with --target=wasm32; wasm-ld; Node.js (node) with ~1.25 GiB WebAssembly.Memory; host 64-bit C compiler (gcc/cc) for the LP64 control",
+    "SDitH-19": "Python 3 on a 64-bit host; clang with --target=wasm32; wasm-ld; Node.js (node) with ~1.25 GiB WebAssembly.Memory; host 64-bit C compiler (gcc/cc) for the LP64 control; optional RV32 clang, ld.lld, and spike",
     "SDitH-20": "Python 3 on a 64-bit little-endian POSIX host with fork(); C compiler (gcc/cc); optional x86-64 CPU with AVX2, AES-NI, PCLMULQDQ, and SSE2",
+    "SDitH-21": "Python 3 on a POSIX host with fork(); C compiler (gcc/cc); optional x86-64 CPU with AVX2, AES-NI, PCLMULQDQ, and SSE2",
     "SQIsign-26": "Python 3; C compiler; make; pdftotext",
     "SQIsign-27": "Python 3; C compiler; make; POSIX host with os.fork",
 }

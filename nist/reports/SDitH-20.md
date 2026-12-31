@@ -1,27 +1,29 @@
-# SDitH-20 — Informational: Confirmed latent helper hygiene and probable 64-bit big-endian PoW portability defect
+# SDitH-20 — Informational: Host-endian 64-bit PoW counter accesses and three latent internal-helper defects
 
 Severity: Informational
-Status: Probable
+Status: Confirmed
 Layer: Implementation
-Affected: Reference/Optimized internal helpers, all 12 sets; 64-bit big-endian PoW builds (target support unconfirmed)
+Affected: Reference and Optimized internal helpers and host-endian PoW counter paths, all 12 parameter sets
 Discovery: Moderate
-Exploitation: Items 2–4 are direct-helper/synthetic witnesses with no honest-API exploit; Item 1 is endianness simulation only, with supported big-endian API impact unconfirmed
+Exploitation: Items 2–4 are direct-helper/synthetic/model witnesses with no honest-API failure; Item 1 is a confirmed host-endian assumption in an explicitly little-endian C package (simulated)
 Remediation: Local
-Credit: Freeman Slaughter, with AI assistance; independent verification, AVX2 4-way dispatch correction, and clean-checkout little-endian simulation/direct-helper reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
+Credit: Freeman Slaughter, with AI assistance; independent verification, primary little-endian target verification, AVX2 4-way dispatch correction, and clean-checkout reproduction by Markku-Juhani O. Saarinen <markku-juhani.saarinen@tuni.fi>, with AI assistance
 Date: 2026-12-31
 
 ## Findings
 
-This report consolidates four portability, internal-helper, and defensive-coding
+This report consolidates four internal-helper, portability, and defensive-coding
 observations across the On-Ramp Round 3 SDitH C implementations. Items 2–4 are
-confirmed latent direct-helper or model behaviors; Item 1 is a probable
-big-endian portability defect supported by simulation, not big-endian hardware
-or an end-to-end submitted-API run. None yields a forgery, key-recovery attack,
-or demonstrated NIST `crypto_sign` / `crypto_sign_open` failure on the tested
-64-bit little-endian builds. Audit-I10 API claims are recorded separately below
-as open leads and are not included in this rating.
+confirmed latent direct-helper or arena-accounting behaviors; Item 1 is a
+confirmed unswapped host-endian `uint64_t` counter assumption inside an
+explicitly little-endian C codebase (demonstrated via byte-layout simulation).
+None yields a signature forgery, key-recovery path, or NIST `crypto_sign` /
+`crypto_sign_open` failure on the submission's supported 64-bit little-endian
+builds. Public `sdith_sign` / `crypto_sign` secret-key validation, buffer
+aliasing, and PoW-exhaustion `abort()` behaviors are tracked separately in
+[SDitH-21](/nist/reports/SDitH-21.html).
 
-### 1. Probable host-endian 4-byte `&ctr` absorption/serialization defect on 64-bit big-endian builds (simulation only)
+### 1. Host-endian 4-byte `&ctr` absorption/serialization of `uint64_t` in an explicitly little-endian C codebase (simulated)
 
 SDitH represents its 32-bit proof-of-work counter in memory as a `uint64_t`
 (`ctr`, `pow_ctr`, `proof_of_work_counter`), but absorbs and serializes it by
@@ -54,26 +56,40 @@ passing the raw pointer `&ctr` with byte length `4`
   `memcpy(&proof_of_work_counter, sign.proofow_ctr_reveal, PROOFOW_CTR_REVEALED_BYTES);`
   into `uint64_t proof_of_work_counter = 0;`.
 
-If a 64-bit big-endian platform (`s390x`, `ppc64`, `sparc64`, big-endian
-AArch64/MIPS64) is a supported target and this code is built unmodified, every
+Primary submitted build and source files establish that the C package is
+deliberately little-endian by design rather than claiming big-endian support:
+
+- Across all 12 `Reference_Implementation` directories,
+  `lib/aes/CMakeLists.txt:2-9`
+  explicitly excludes the big-endian reference file `aes_ansi_ref.c`
+  (`# aes_ansi_ref.c is the original big-endian public reference implementation; it is kept for documentation and is deliberately not compiled`)
+  and compiles `lib/aes/aes_ansi_littleendian_ref.c`
+  (unswapped 32-bit `GETU32`/`PUTU32`), while `Optimized_Implementation` targets
+  little-endian x86-64.
+- `src/gf192.c:27`
+  (`little-endian v64[3]`),
+  `src/vole_private.h:59-74`,
+  `src/sdith_prng_private.h:11`
+  (`aes128 little endian counter`), and
+  `src/rsd.c:47`
+  (`read as little-endian uint32s`) likewise assume little-endian host word
+  order throughout.
+
+If the code were ported to a 64-bit big-endian platform (`s390x`, `ppc64`,
+`sparc64`, big-endian AArch64/MIPS64) without fixing `&ctr`, every
 `uint64_t ctr < 2^32` has big-endian memory layout
-`[00, 00, 00, 00, b3, b2, b1, b0]`. Reading 4 bytes at `&ctr` therefore reads
-the constant upper 32 bits `00 00 00 00` on every iteration `0 <= ctr < 2^32`
-(making SHAKE-PoW grinding completely independent of `ctr`, so any transcript
-where `ctr = 0` fails the PoW or `topen` check exhausts all `2^32` iterations
-and hits `abort()` at `sdith_signature.c:491`, while cipher-PoW signing writes
-`00 00 00 00` onto the wire in place of any nonzero winning counter). Conversely,
+`[00, 00, 00, 00, b3, b2, b1, b0]`. Reading 4 bytes at `&ctr` reads the constant
+upper 32 bits `00 00 00 00` on every iteration `0 <= ctr < 2^32` (making
+SHAKE-PoW grinding independent of `ctr`, while cipher-PoW signing writes
+`00 00 00 00` onto the wire in place of any nonzero winning counter), and
 `memcpy(&proof_of_work_counter, sign.proofow_ctr_reveal, 4)` in `sdith_verify`
 loads the 4 wire bytes into bits `32..63` of `proof_of_work_counter`, corrupting
 `s->p[0].v64[0] = (s->p[0].v64[0] & MASK_ELL_HI) | ctr` in cipher-PoW
-verification whenever `ctr != 0`.
-
-Only byte-layout and little-endian-host simulations were executed. No
-big-endian hardware, cross-linked big-endian submitted library, or end-to-end
-big-endian `crypto_sign`/`crypto_sign_open` run established target support or
-the full API consequence. In particular, the `2^32`-iteration exhaustion and
-`abort()` outcome above is source-derived, not an observed 76-minute or other
-timed run. This is why Item 1 is Probable rather than Confirmed.
+verification whenever `ctr != 0`. Because big-endian platforms are unsupported
+by the submitted C package's own `lib/aes/CMakeLists.txt` and field/PRNG layers,
+this is a confirmed source-level host-endian portability hazard verified by
+source census and little-endian-host byte-layout simulation (no big-endian
+hardware run was performed).
 
 ### 2. Latent Reference vs. AVX2 cipher-grinder `s->p[0].v64[0]` carry mutation at `ctr = 2^32 - 1`
 
@@ -193,8 +209,10 @@ instance, Category I `sdith_verify`'s two-variable 32-byte prologue declares
 combinations are a macro/model sweep, not 1,152 runtime executions; only 96
 live `cat1_fast` canary runs supplement it.
 
-Three minor defensive source observations were verified alongside the arena
-audit:
+Two minor defensive source observations were verified alongside the arena
+audit (public `void sdith_sign` / `crypto_sign` secret-key validation, buffer
+aliasing, and PoW-exhaustion `abort()` behaviors are split out and rated Low in
+[SDitH-21](/nist/reports/SDitH-21.html)):
 
 - **Post-store `isibling` check
   (`src/vole_expansion.c:371,377,379`):**
@@ -217,68 +235,39 @@ audit:
   `xof_finalize_and_output_shake256` (`sdith_prng.c:204-213`) have identical
   rate-agnostic implementations (`Keccak_HashFinal` + `Keccak_HashSqueeze` read
   `rate` from `inst`).
-- **`void sdith_sign` API contract
-  (`src/sdith_signature.h:102`,
-  `src/sdith_signature.c:298,491`):**
-  `sdith_sign` returns `void`, terminates the caller via `abort()` on PoW
-  exhaustion (`// TODO return code?`), and does not validate that a caller-passed
-  `skey` encodes a valid RSD witness for `(pkey_seed, pkey_y)` unless compiled
-  with `PARANOIA_CHECK`.
-
-### Open audit-I10 API leads — not established or refuted by this report
-
-The external review also raised API behaviors that the present reproducer does
-**not** test: a uniformly random secret key reportedly returned cleanly and
-emitted a signature that failed verification without a diagnostic; forced
-grinding failure reportedly aborted the process; a permanently rejecting
-opening estimate reportedly spun for roughly 76 minutes before aborting; and
-library-level aliasing of message and signature buffers reportedly produced a
-non-verifying signature without a documented precondition.
-
-These are **open leads**, not confirmed findings and not refuted claims. No
-random-secret-key fail-open witness, supported-platform 76-minute timeout, or
-buffer-aliasing test was executed for SDitH-20. The aliasing lead is distinct
-from the submitted-wrapper overlap in [SDitH-7](/nist/reports/SDitH-7.html). If random-key
-fail-open behavior is reproduced through the submitted API, it should be split
-into a separate Low API/key-validation report parallel to FAEST-7 and
-SQIsign-27; abort/timeout claims likewise need reachability, attacker-model,
-and baseline-scaled timeout evidence. A post-sign verification self-check would
-not prevent a crash or timeout before signing returns.
 
 ## Evidence
 
-`reproduce_sdith_20.py` verifies **288** pinned SHA-256 file digests across all
+`reproduce_sdith_20.py` verifies **372** pinned SHA-256 file digests across all
 24 `Reference_Implementation` and `Optimized_Implementation` directories, checks
-every line anchor for Items 1–4, and executes clean-checkout C witnesses in a
-temporary directory. Item 1 is an endianness **simulation on a little-endian
-host**, not big-endian hardware or a submitted-API execution. Item 4 combines a
-macro/model sweep with 96 live `cat1_fast` canary runs:
+every line anchor for Items 1–4 and the primary little-endian build/source files,
+and executes clean-checkout C witnesses in a temporary directory. Item 1 is an
+endianness **simulation on a little-endian host**, not big-endian hardware. Item
+4 combines a macro/model sweep with 96 live `cat1_fast` canary runs:
 
 | Item | Executed witness | Observed result |
 |---|---|---|
-| **1. 64-bit big-endian `&ctr`** | `cat1_fast` SHAKE-PoW 4,096-counter big-endian `uint64_t` grind + `cat1_fast_cipherpow` big-endian verify (`wire_ctrc_le = 875`) + explicit LE repair | `0 / 4,096` distinct XOF outputs during BE64 grind (`0` hits when `ctr = 0` fails); BE64 cipher-PoW verify rejects valid LE signature (`0` vs. LE `1`); explicit 4-byte LE encoding matches `100%` |
+| **1. 64-bit big-endian `&ctr`** | Primary `lib/aes/CMakeLists.txt` + source pins + `cat1_fast` SHAKE-PoW 4,096-counter big-endian `uint64_t` grind + `cat1_fast_cipherpow` big-endian verify (`wire_ctrc_le = 875`) + explicit LE repair | `lib/aes/CMakeLists.txt` omits `aes_ansi_ref.c` and compiles `aes_ansi_littleendian_ref.c`; `0 / 4,096` distinct XOF outputs during BE64 grind; BE64 cipher-PoW verify rejects valid LE signature (`0` vs. LE `1`); explicit 4-byte LE encoding matches `100%` |
 | **2. Cipher-PoW `ctr = 2^32 - 1` carry** | `cat1_fast_cipherpow` `proofow_grind_w_cipher_cat1_ref` vs. `avx` and repaired Reference at `ctr = 0xFFFFFFFF`, followed by `ctr = 0` reuse and `[0, 4096)` verify sweep | Reference carries `s->p[0].v64[0] >> 32` from `0xeb48804e` to `0xeb48804f`, shifting next winning counter `447 -> 371` and causing **`13 / 4,096`** `proofow_verify_w` mismatches; AVX2 and repaired Reference keep `0xeb48804e` and counter `447` (`0` mismatches) |
 | **3. Direct `echelon_pow2` alignment** | Forked-child `-O3 -DNDEBUG` calls across byte offsets `{0, 8, 16, 24}` + honest `cat5_short` internal PIOP control | `gf256_echelon_pow2_ref`: `[0, -11, 0, -11]`; `gf256_echelon_pow2_avx`: `[0, -11, -11, -11]` (`SIGSEGV` at offset `16` too); `gf128_echelon_pow2_avx`: `[0, -11, 0, -11]`; internal `cat5_short` verify returns **`1`** |
 | **4. Scratch-arena & defensive checks** | Synthetic `(32, 1) + (32, 1)` check + `12` sets x `3` entry points x `32` base offsets (`1,152` combos) + `96` live canary-guarded `cat1_fast` runs + `cat5_fast` SHAKE finalize check | Synthetic declares **`33` B** vs. **`64` B** consumed at `base ≡ 1 (mod 32)` (**`+31` B overrun**); shipped sets have **`0 / 1,152` model-combination overruns** (`min_slack = 1` B; Cat-I verify 2-var prologue `96` B vs. `95` B); **`0 / 96`** live `cat1_fast` canary corruptions; Cat-V finalize matches `SHAKE256` `100%` |
 
 ## Classification and limits
 
-**Informational / Probable / Implementation** for this consolidated report:
+**Informational / Confirmed / Implementation** for this consolidated report:
 
-- Items 2–4 are **Confirmed only as latent direct-helper, synthetic, or
-  macro/model behaviors**. Their tested little-endian honest-API controls do not
-  establish an attack, and the 1,152 arena combinations are not all runtime
-  executions.
-- Item 1 is **Probable**: the byte-layout mechanism and simulation strongly
-  support a big-endian defect, but supported-target inclusion and the submitted
-  API consequence remain unchecked. No big-endian hardware run or full
-  `2^32`-iteration abort/timeout was performed.
-- Informational severity records the absence of an established candidate-specific
-  consequence on a supported pinned build. If a supported build and submitted-API
-  failure are established, the affected item must be split and rated Low or above
-  under the live-defect rule; it must not remain buried in this hygiene report.
-- The audit-I10 random-key, abort/timeout, and aliasing claims are open leads and
-  are excluded from both the Confirmed evidence and the severity rationale.
+- Items 2–4 are **Confirmed latent direct-helper, synthetic, or macro/model
+  behaviors** with no honest-API failure on the shipped configurations (`1,152`
+  arena macro/model combinations plus `96` live `cat1_fast` canary runs).
+- Item 1 is **Confirmed at source and byte-layout simulation level**: primary
+  submitted files (`lib/aes/CMakeLists.txt`, `gf192.c`, `vole_private.h`,
+  `sdith_prng_private.h`, `rsd.c`) establish that the submitted C package is
+  deliberately little-endian and does not support big-endian targets, so the
+  4-byte `&ctr` accesses on `uint64_t` are an additional host-endian portability
+  hazard rather than a defect on a supported target.
+- Public `sdith_sign` and `crypto_sign` secret-key validation, buffer aliasing,
+  and PoW-exhaustion `abort()` behaviors are separately reproduced and rated
+  `Low / Confirmed / Implementation` in [SDitH-21](/nist/reports/SDitH-21.html).
 
 On non-AVX2 hosts, `reproduce_sdith_20.py` executes all 24-directory source
 checks, Item 1 simulation, Item 2 (Reference vs. fresh/repaired Reference), Item
@@ -302,13 +291,10 @@ recording `avx_tested = 0` for the AVX2-specific subchecks.
 - **Item 4:** track `max_alignment` separately from `local_size` in
   `tmp_bytes_comp_t` (`local_size = align_up(local_size, var_align) + var_bytes`,
   returning `max_size + (max_alignment - 1)`), validate `isibling < target_topen + 1`
-  before storing into `sibling_nodes_idx`, call `xof_finalize_and_output_shake256`
-  at `sdith_prng.c:699,722`, and add an `int` status return to `sdith_sign`.
-- **Open I10 leads:** first reproduce any random-secret-key fail-open, abort,
-  baseline-scaled timeout, or buffer-aliasing behavior through the submitted
-  API. Then split the confirmed consequence into its own appropriately rated
-  report; do not use a post-sign self-check as a remedy for pre-return crashes
-  or timeouts.
+  before storing into `sibling_nodes_idx`, and call
+  `xof_finalize_and_output_shake256` at `sdith_prng.c:699,722` (see
+  [SDitH-21](/nist/reports/SDitH-21.html) for `sdith_sign` return-status and key-validation
+  remediation).
 
 ## Reproduction
 
@@ -320,9 +306,7 @@ Requires Python 3 on a 64-bit little-endian POSIX host with `fork()` and a C
 compiler (`gcc` or `cc`); exits `77` (`SKIP`) if unavailable. AVX2 comparison
 witnesses in Items 2 and 3 run automatically when the host x86-64 CPU supports
 AVX2, AES-NI, PCLMULQDQ, and SSE2. All builds run in a temporary directory and
-leave `submission/` untouched. The script does not execute big-endian hardware
-or test the open audit-I10 random-key/aliasing claims; its PASS status covers
-only the scripted source, simulation, and direct-helper checks.
+leave `submission/` untouched.
 
 ## Harness reproduction
 

@@ -105,9 +105,9 @@ and a hedged `p324_3` control in a temporary directory:
    public-only verification transcripts reconstruct byte-identical `A(E_com)`
    (`82`, `128`, and `168` bytes), each consistent with
    `SHAKE256("SQI" || pk || A(E_com) || m_i)[:CHALLENGE_BYTES] == chl_i`.
-   Fresh-seed controls produce distinct `A(E_com)` at all three levels. The
-   script now also makes the same-message fresh-seed comparison explicit and
-   adds an unhedged same-seed/same-message deterministic control.
+   At every level, a fresh-seed same-message control produces a distinct
+   signature and distinct reconstructed `A(E_com)`, while an unhedged same-seed
+   same-message control reproduces the signature byte-for-byte.
 2. **Hedged control (temporary source patch, Reference `p324_3` only):**
    pre-hashing `SHAKE256("SQI-hedge" || seed || sk || m)` into the 48-byte
    root seed before deriving `"def"`, `"com"`, and `"res"` produces signatures
@@ -116,9 +116,7 @@ and a hedged `p324_3` control in a temporary directory:
    and signing is deterministic for a fixed `(seed, sk, m)`.
 
 Only Reference libraries are executed; `broadwell` and `arm64` share the five
-pinned files byte-for-byte. The additional same-message controls and renamed
-specification-text check were added during counter-review and were syntax-checked
-but not rerun; the retained runtime evidence predates those packaging changes.
+pinned files byte-for-byte.
 
 ## Classification and limits
 

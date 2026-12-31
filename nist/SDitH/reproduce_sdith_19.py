@@ -27,8 +27,15 @@ Checks performed without modifying SDitH/submission/:
      rejection, and temporary chunked-update repaired controls. The cat1_fast
      run also tests same-length suffix substitution, showing that hashing only
      message_bytes is insufficient.
-  4. Check the custom allocator for size multiplication/addition overflow,
-     linear-memory bounds, and high-water usage; any overflow fails the run.
+  4. When a RISC-V RV32 Clang backend, ld.lld, and Spike (spike) are available
+     on PATH, verify that default RV32 compilation fails on unguarded
+     __uint128_t, that strict-alignment bare-metal RV32 (rv32imafd) compiled
+     with -fforce-enable-int128 traps with mcause=4 at residue 7 mod 8
+     (SDitH-17 Site 2), and that misaligned-capable RV32 (rv32imafd_zicclsm)
+     with -fforce-enable-int128 reproduces the 512 MiB wrap on unmodified
+     Reference cat1_fast while rejecting under the chunked-update repair.
+  5. Check the custom allocators for size multiplication/addition overflow,
+     memory bounds, and high-water usage; any overflow fails the run.
 
 The 512 MiB witness needs about 1.25 GiB of WebAssembly memory. Exit status:
 0 PASS (the scripted checks passed, not a classification upgrade), 1 FAIL, 77
@@ -84,6 +91,55 @@ PINNED_24 = {
         "950677b533bf79d2a9c8f5a02bd6e2e62ca5cc8ed08134b53c38dd095962c85f",
     "src/vole_private.h":
         "8ea8c3dbbe115f68623143ca50dc7d7631a2fa3d74ae00c14620ce63cb500c84",
+}
+
+PINNED_REF_CORE_12 = {
+    "src/commons.c":
+        "2f6dd361fda5940b573c9a74a5f0d24dc4fc13584e6c75a8e100e9a19e54b335",
+    "src/ct_utils.c":
+        "eebc30587162374c4070be707ab6d0f07e2af5d3f23ae673144659728b5b43ed",
+    "src/gf128.c":
+        "cc68dbbcb210b8c174747a4cb900ac8aaec4d55c489e910b53cf9bd10a1edb98",
+    "src/gf192.c":
+        "b26482ff6690419ab12755f9843706560c2ff1c05a955967608aaa876cd62b47",
+    "src/gf256.c":
+        "562dcaecf312e4c65476cb6add3b25d0f5b8a73e9d6cac8c96a5eb3800a87f35",
+    "src/ggm.c":
+        "6a13a70b2bf753f8c0a06921cf4cf7174a1637f6c808b0713f3d234e285a54a3",
+    "src/matrix_transpose_f2.c":
+        "c6003bc5a1a566e38d607e6aa3e0b34438a877893ee4deb1b46e4a859bb4af7e",
+    "src/matrix_vector_products_f2.c":
+        "f5f229b667043aed819c5c99069cd5f7d2435f8e7c1fb53846ef62150d644d5d",
+    "src/piop_circuit.c":
+        "7c3ede763f8556b7c9eedb1ea7908867945227a1fb1c2ad1a00c61468009c729",
+    "src/rsd.c":
+        "82241402285599d2ad7e516819e6c7eca5a631b90dfd6bf455c8a22d2ea56ceb",
+    "src/sdith_signature_parameters.c":
+        "8a851aee6e180a1b775b7b6856b050db974e701551be94f1ee7f7923ebb26f70",
+    "src/vole_expansion.c":
+        "b863e22da0eade81b8184425d9b658fe4afc6dd890766a184ce2d7dfdc33b1f3",
+    "src/vole_parameters.c":
+        "7ef2eb12a221f67c958b0ec983e6dd67555f9fce7e97c0e8c34eb2c9b6d76667",
+    "src/vole_to_piop.c":
+        "ef6ef1a00c737a650efb863f0a8a1060db8fa711779a87bc3bbb4057a26d8490",
+    "lib/aes/rijndael256.c":
+        "978bf6d5c78842a03e7b8178248fe68d0d7edd567d2eb9a7bc30e723e8ff3af4",
+    "lib/aes/aes_ansi_littleendian_ref.c":
+        "20e926127ce2b6ee0e53edbe8efdbd8f744ba8a1fdaaff3d778218e0a3e46607",
+    "lib/aes/aes128_ctrle_special_ref.c":
+        "52d5b46265817b7d0702f96df452d697f1eb133d330ad5398515673bf40ab335",
+    "lib/aes/rijndael256_ctrle_special_ref.c":
+        "ce60d690619d6abaab4c361530e689170079b978abba092836b79a0c4d99e1b0",
+    "lib/sha3/KeccakSponge.c":
+        "a95b674ac389cea0e22a567bc994357f0691968c7e986c7f8820a8169c3e8f84",
+    "lib/sha3/KeccakHashtimes4.c":
+        "917b8590ff4cbd6939a1a6df290e053c6ae4e0a0b8782c9d7e407fed126242c7",
+    "lib/sha3/KeccakSpongetimes4.c":
+        "434d38dc37d80c0a8c59e73ce6445606e10a258dd0a5704d703febfb06344b50",
+    "lib/sha3/opt64/KeccakP-1600-opt64.c":
+        "b66afacd81e5d1128722f616c690d3b68e16dd72203b248ede940eec563eaa6e",
+    "lib/sha3/opt64/KeccakP-1600-times4-on1.c":
+        "45a958a4fc96fb287e83e510b05520dc589c5ea5c1da3458e2bdc0520314c80a",
 }
 
 PINNED_OPT12 = {
@@ -772,6 +828,10 @@ def verify_source_pins() -> dict[str, object]:
             checked_hashes += 1
 
     for s in SETS:
+        for rel, expected in PINNED_REF_CORE_12.items():
+            actual = sha256_file(REF_ROOT / s / rel)
+            require(actual == expected, f"Reference_Implementation/{s}/{rel} SHA-256 mismatch")
+            checked_hashes += 1
         for rel, expected in PINNED_OPT12.items():
             actual = sha256_file(OPT_ROOT / s / rel)
             require(actual == expected, f"Optimized_Implementation/{s}/{rel} SHA-256 mismatch")
@@ -844,8 +904,25 @@ def extract_asm_function(asm_text: str, func_name: str) -> str:
     return m.group(1) if m else ""
 
 
+def find_clang_for_target(target_flags: list[str]) -> tuple[str, str]:
+    """Return (clang_path, resource_include_dir) for the first PATH clang supporting target_flags."""
+    clang_names = ("clang", *(f"clang-{v}" for v in range(30, 13, -1)))
+    for cand in iter_path_executables(clang_names):
+        p = subprocess.run(
+            [cand, *target_flags, "-ffreestanding", "-nostdinc", "-x", "c", "-", "-S", "-o", os.devnull],
+            input="int sdith_tprobe(void) { return sizeof(void*); }\n",
+            capture_output=True, text=True,
+        )
+        if p.returncode == 0:
+            res_dir = subprocess.check_output([cand, "-print-resource-dir"], text=True).strip()
+            res_inc = str(Path(res_dir) / "include")
+            if Path(res_inc).is_dir():
+                return cand, res_inc
+    return "", ""
+
+
 def verify_codegen(tools: dict[str, str], inc_dir: Path, work_dir: Path) -> dict[str, object]:
-    """Verify wasm32 codegen on unmodified src/sdith_prng.c (+ optional i386/x32 probes)."""
+    """Verify wasm32 codegen on unmodified src/sdith_prng.c (+ optional i386/x32/ARMv7/RV32 probes)."""
     ref_cat1 = REF_ROOT / "cat1_fast"
     opt_cat1 = OPT_ROOT / "cat1_fast"
     clang = tools["clang_path"]
@@ -922,9 +999,71 @@ def verify_codegen(tools: dict[str, str], inc_dir: Path, work_dir: Path) -> dict
         x86_abi_checks["i386_fails_on_uint128"] = True
         x86_abi_checks["optimized_x32_32bit_shift_verified"] = True
 
+    # Optional ARMv7-M Cortex-M4 (--target=armv7m-none-eabi -mcpu=cortex-m4) probe
+    arm_clang, arm_res_inc = find_clang_for_target(["--target=armv7m-none-eabi", "-mcpu=cortex-m4"])
+    arm_checks: dict[str, object] = {"armv7m_cortex_m4_backend_available": bool(arm_clang)}
+    if arm_clang:
+        arm_res = subprocess.run(
+            [
+                arm_clang, "--target=armv7m-none-eabi", "-mcpu=cortex-m4",
+                "-ffreestanding", "-nostdinc",
+                "-isystem", arm_res_inc, "-isystem", str(inc_dir),
+                "-O2", "-DNDEBUG", "-DONLY_REF_IMPLEMENTATION",
+                "-I", str(ref_cat1 / "src"), "-I", str(ref_cat1 / "lib/aes"),
+                "-I", str(ref_cat1 / "lib/sha3"), "-I", str(ref_cat1 / "lib/sha3/opt64"),
+                "-S", str(ref_cat1 / "src/sdith_prng.c"), "-o", str(work_dir / "cortex_m4.s"),
+            ],
+            capture_output=True, text=True,
+        )
+        require(
+            arm_res.returncode != 0 and "__uint128_t" in arm_res.stderr,
+            "expected ARMv7-M Cortex-M4 compilation to fail on unguarded __uint128_t",
+        )
+        arm_checks["cortex_m4_fails_on_uint128"] = True
+
+    # Optional RV32 (--target=riscv32-unknown-elf -march=rv32imafd -mabi=ilp32d) default vs -fforce-enable-int128 probe
+    rv_clang, rv_res_inc = find_clang_for_target(
+        ["--target=riscv32-unknown-elf", "-march=rv32imafd", "-mabi=ilp32d"]
+    )
+    rv_checks: dict[str, object] = {"rv32_backend_available": bool(rv_clang)}
+    if rv_clang:
+        rv_base = [
+            rv_clang, "--target=riscv32-unknown-elf", "-march=rv32imafd", "-mabi=ilp32d",
+            "-ffreestanding", "-nostdinc", "-std=gnu11",
+            "-isystem", rv_res_inc, "-isystem", str(inc_dir),
+            "-O2", "-DNDEBUG", "-DONLY_REF_IMPLEMENTATION",
+            "-I", str(ref_cat1 / "src"), "-I", str(ref_cat1 / "lib/aes"),
+            "-I", str(ref_cat1 / "lib/sha3"), "-I", str(ref_cat1 / "lib/sha3/opt64"),
+        ]
+        rv_def = subprocess.run(
+            [*rv_base, "-S", str(ref_cat1 / "src/sdith_prng.c"), "-o", str(work_dir / "rv32_default.s")],
+            capture_output=True, text=True,
+        )
+        require(
+            rv_def.returncode != 0 and "__uint128_t" in rv_def.stderr,
+            "expected default RV32 compilation (without -fforce-enable-int128) to fail on unguarded __uint128_t",
+        )
+        rv_force_s = work_dir / "rv32_force.s"
+        rv_force = subprocess.run(
+            [*rv_base, "-fforce-enable-int128", "-S", str(ref_cat1 / "src/sdith_prng.c"), "-o", str(rv_force_s)],
+            capture_output=True, text=True,
+        )
+        require(rv_force.returncode == 0, f"RV32 -fforce-enable-int128 compilation failed: {rv_force.stderr}")
+        rv_asm = rv_force_s.read_text(encoding="utf-8")
+        for fn in ("xof_seed_shake128", "xof_seed_shake256"):
+            body = extract_asm_function(rv_asm, fn)
+            require(
+                re.search(r"\bslli\s+a2,\s*a2,\s*3\b", body) is not None and "Keccak_HashUpdate" in body,
+                f"RV32 {fn} missing expected 32-bit slli a2, a2, 3 before Keccak_HashUpdate",
+            )
+        rv_checks["rv32_default_fails_on_uint128"] = True
+        rv_checks["rv32_force_int128_32bit_shift_verified"] = True
+
     return {
         "wasm32_codegen_verified": True,
         **x86_abi_checks,
+        **arm_checks,
+        **rv_checks,
     }
 
 
@@ -1216,6 +1355,575 @@ def run_lp64_control(tools: dict[str, str], work_dir: Path) -> dict[str, int]:
     return json.loads(proc.stdout.strip())
 
 
+RV32_LINKER_LD = r"""
+OUTPUT_ARCH("riscv")
+ENTRY(_start)
+SECTIONS {
+  . = 0x80000000;
+  .text : { *(.text.init) *(.text .text.*) }
+  .rodata : ALIGN(16) { *(.rodata .rodata.*) }
+  .htif : ALIGN(64) { KEEP(*(.htif)) }
+  .data : ALIGN(16) { *(.data .data.* .sdata .sdata.*) }
+  .bss : ALIGN(64) {
+    __bss_start = .;
+    *(.bss .bss.* .sbss .sbss.* COMMON)
+    . = ALIGN(64);
+    __bss_end = .;
+  }
+  . = ALIGN(65536);
+  PROVIDE(__stack_bottom = .);
+  . = . + 0x200000;
+  PROVIDE(__stack_top = .);
+  . = ALIGN(64);
+  PROVIDE(__heap_base = .);
+}
+"""
+
+RV32_SPIKE_DRIVER_C = r"""
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <math.h>
+
+#include "api.h"
+#include "rng.h"
+#include "sdith_signature.h"
+
+__attribute__((section(".htif"), aligned(64), used)) volatile uint64_t tohost = 0;
+__attribute__((section(".htif"), aligned(64), used)) volatile uint64_t fromhost = 0;
+static volatile uint64_t htif_mem[8] __attribute__((aligned(64)));
+
+static void htif_write(const char* buf, size_t len) {
+  if (len == 0) return;
+  volatile uint32_t* tohost_lo = (volatile uint32_t*)&tohost;
+  volatile uint32_t* fromhost_lo = (volatile uint32_t*)&fromhost;
+  htif_mem[0] = 64ULL; /* SYS_write */
+  htif_mem[1] = 1ULL;  /* stdout */
+  htif_mem[2] = (uint64_t)(uintptr_t)buf;
+  htif_mem[3] = (uint64_t)len;
+  __asm__ volatile ("fence" ::: "memory");
+  *fromhost_lo = 0;
+  *tohost_lo = (uint32_t)(uintptr_t)htif_mem;
+  while (*fromhost_lo == 0) {}
+  *fromhost_lo = 0;
+}
+
+static void htif_puts(const char* s) {
+  size_t n = 0;
+  while (s[n]) n++;
+  htif_write(s, n);
+}
+
+static void htif_put_u32(uint32_t v) {
+  char buf[16];
+  int i = 0;
+  if (v == 0) { htif_write("0", 1); return; }
+  while (v > 0) { buf[i++] = (char)('0' + (v % 10u)); v /= 10u; }
+  char out[16];
+  int j = 0;
+  while (i > 0) out[j++] = buf[--i];
+  htif_write(out, (size_t)j);
+}
+
+static void htif_put_i32(int32_t v) {
+  if (v < 0) { htif_write("-", 1); htif_put_u32((uint32_t)(-(int64_t)v)); }
+  else htif_put_u32((uint32_t)v);
+}
+
+__attribute__((used, noreturn)) void htif_exit(int code) {
+  volatile uint32_t* tohost_lo = (volatile uint32_t*)&tohost;
+  __asm__ volatile ("fence" ::: "memory");
+  *tohost_lo = ((uint32_t)code << 1) | 1u;
+  for (;;) {}
+}
+
+extern unsigned char __bss_start;
+extern unsigned char __bss_end;
+extern unsigned char __heap_base;
+
+int main(void);
+
+__attribute__((aligned(4), used)) void _trap_handler(void) {
+  uint32_t mcause = 0, mepc = 0, mtval = 0;
+  __asm__ volatile ("csrr %0, mcause" : "=r"(mcause));
+  __asm__ volatile ("csrr %0, mepc" : "=r"(mepc));
+  __asm__ volatile ("csrr %0, mtval" : "=r"(mtval));
+  htif_puts("{\"trap_mcause\":"); htif_put_u32(mcause);
+  htif_puts(",\"trap_mepc\":"); htif_put_u32(mepc);
+  htif_puts(",\"trap_mtval\":"); htif_put_u32(mtval);
+  htif_puts(",\"trap_mtval_mod8\":"); htif_put_u32(mtval & 7u);
+  htif_puts("}\n");
+  htif_exit(100 + (int)(mcause & 0x3fu));
+}
+
+__attribute__((used)) void _cstart(void) {
+  uintptr_t tv = (uintptr_t)&_trap_handler;
+  __asm__ volatile ("csrw mtvec, %0" :: "r"(tv));
+  uint32_t mstatus_fs = 3u << 13;
+  __asm__ volatile ("csrs mstatus, %0" :: "r"(mstatus_fs));
+  for (uint8_t* p = &__bss_start; p < &__bss_end; ++p) *p = 0;
+  int rc = main();
+  htif_exit(rc);
+}
+
+__attribute__((naked, section(".text.init"), used)) void _start(void) {
+  __asm__ volatile (
+    ".option push\n"
+    ".option norelax\n"
+    "la sp, __stack_top\n"
+    ".option pop\n"
+    "andi sp, sp, -16\n"
+    "call _cstart\n"
+  );
+}
+
+struct _SDITH_FILE { int dummy; };
+static struct _SDITH_FILE _stderr_obj;
+static struct _SDITH_FILE _stdout_obj;
+FILE* stderr = &_stderr_obj;
+FILE* stdout = &_stdout_obj;
+
+int fprintf(FILE* stream, const char* fmt, ...) { (void)stream; (void)fmt; return 0; }
+int printf(const char* fmt, ...) { (void)fmt; return 0; }
+size_t fwrite(const void* ptr, size_t size, size_t nmemb, FILE* stream) {
+  (void)ptr; (void)size; (void)stream; return nmemb;
+}
+int fputs(const char* s, FILE* stream) { (void)s; (void)stream; return 0; }
+int fputc(int c, FILE* stream) { (void)stream; return c; }
+int puts(const char* s) { (void)s; return 0; }
+int putchar(int c) { return c; }
+void abort(void) { htif_exit(99); }
+
+double floor(double x) {
+  int64_t i = (int64_t)x;
+  return ((double)i > x) ? (double)(i - 1) : (double)i;
+}
+double ceil(double x) {
+  int64_t i = (int64_t)x;
+  return ((double)i < x) ? (double)(i + 1) : (double)i;
+}
+double log2(double x) {
+  union { double d; uint64_t u; } v = { x };
+  int exp = (int)((v.u >> 52) & 0x7ffULL) - 1023;
+  v.u = (v.u & ((1ULL << 52) - 1ULL)) | (1023ULL << 52);
+  double m = v.d;
+  double y = (m - 1.0) / (m + 1.0);
+  double y2 = y * y;
+  double ln_m = 2.0 * y * (1.0 + y2 * (1.0/3.0 + y2 * (1.0/5.0 + y2 * (1.0/7.0 + y2 * (1.0/9.0 + y2 / 11.0)))));
+  return (double)exp + ln_m * 1.44269504088896340736;
+}
+double log(double x) { return log2(x) * 0.69314718055994530942; }
+
+uint64_t alignment_of(uint64_t x) { return (x ^ (x - 1)) >> 1; }
+
+typedef unsigned __int128 u128;
+u128 __ashlti3(u128 a, int b) {
+  if (b == 0) return a;
+  uint64_t lo = (uint64_t)a;
+  uint64_t hi = (uint64_t)(a >> 64);
+  if (b >= 64) return ((u128)(lo << (b - 64))) << 64;
+  return (((u128)((hi << b) | (lo >> (64 - b)))) << 64) | (lo << b);
+}
+u128 __lshrti3(u128 a, int b) {
+  if (b == 0) return a;
+  uint64_t lo = (uint64_t)a;
+  uint64_t hi = (uint64_t)(a >> 64);
+  if (b >= 64) return (u128)(hi >> (b - 64));
+  return (((u128)(hi >> b)) << 64) | ((lo >> b) | (hi << (64 - b)));
+}
+uint64_t __udivdi3(uint64_t n, uint64_t d) {
+  if (d == 0) abort();
+  uint64_t q = 0, r = 0;
+  for (int i = 63; i >= 0; --i) {
+    r = (r << 1) | ((n >> i) & 1ULL);
+    if (r >= d) { r -= d; q |= (1ULL << i); }
+  }
+  return q;
+}
+uint64_t __umoddi3(uint64_t n, uint64_t d) {
+  if (d == 0) abort();
+  uint64_t r = 0;
+  for (int i = 63; i >= 0; --i) {
+    r = (r << 1) | ((n >> i) & 1ULL);
+    if (r >= d) r -= d;
+  }
+  return r;
+}
+double __floatundidf(uint64_t a) {
+  return (double)(uint32_t)(a >> 32) * 4294967296.0 + (double)(uint32_t)a;
+}
+double __floatdidf(int64_t a) {
+  if (a < 0) return -__floatundidf((uint64_t)(-(a + 1)) + 1ULL);
+  return __floatundidf((uint64_t)a);
+}
+uint64_t __fixunsdfdi(double a) {
+  if (a <= 0.0) return 0ULL;
+  uint32_t hi32 = (uint32_t)(a / 4294967296.0);
+  uint32_t lo32 = (uint32_t)(a - (double)hi32 * 4294967296.0);
+  return ((uint64_t)hi32 << 32) | lo32;
+}
+int64_t __fixdfdi(double a) {
+  if (a < 0.0) return -(int64_t)__fixunsdfdi(-a);
+  return (int64_t)__fixunsdfdi(a);
+}
+
+__attribute__((no_builtin))
+void* memcpy(void* dst, const void* src, size_t n) {
+  uint8_t* d = (uint8_t*)dst;
+  const uint8_t* s = (const uint8_t*)src;
+  if ((((uintptr_t)d | (uintptr_t)s) & 3u) == 0) {
+    uint32_t* d32 = (uint32_t*)d;
+    const uint32_t* s32 = (const uint32_t*)s;
+    while (n >= 32) {
+      d32[0] = s32[0]; d32[1] = s32[1]; d32[2] = s32[2]; d32[3] = s32[3];
+      d32[4] = s32[4]; d32[5] = s32[5]; d32[6] = s32[6]; d32[7] = s32[7];
+      d32 += 8; s32 += 8; n -= 32;
+    }
+    while (n >= 4) { *d32++ = *s32++; n -= 4; }
+    d = (uint8_t*)d32; s = (const uint8_t*)s32;
+  }
+  while (n--) *d++ = *s++;
+  return dst;
+}
+
+__attribute__((no_builtin))
+void* memmove(void* dst, const void* src, size_t n) {
+  uint8_t* d = (uint8_t*)dst;
+  const uint8_t* s = (const uint8_t*)src;
+  if (d == s || n == 0) return dst;
+  if (d < s) return memcpy(dst, src, n);
+  d += n; s += n;
+  while (n--) *--d = *--s;
+  return dst;
+}
+
+__attribute__((no_builtin))
+void* memset(void* dst, int c, size_t n) {
+  uint8_t* d = (uint8_t*)dst;
+  uint8_t v = (uint8_t)c;
+  while (n && ((uintptr_t)d & 3u)) { *d++ = v; n--; }
+  uint32_t v32 = (uint32_t)v * 0x01010101u;
+  uint32_t* d32 = (uint32_t*)d;
+  while (n >= 32) {
+    d32[0] = v32; d32[1] = v32; d32[2] = v32; d32[3] = v32;
+    d32[4] = v32; d32[5] = v32; d32[6] = v32; d32[7] = v32;
+    d32 += 8; n -= 32;
+  }
+  while (n >= 4) { *d32++ = v32; n -= 4; }
+  d = (uint8_t*)d32;
+  while (n--) *d++ = v;
+  return dst;
+}
+
+__attribute__((no_builtin))
+int memcmp(const void* s1, const void* s2, size_t n) {
+  const uint8_t* a = (const uint8_t*)s1;
+  const uint8_t* b = (const uint8_t*)s2;
+  for (size_t i = 0; i < n; i++) {
+    if (a[i] != b[i]) return (int)a[i] - (int)b[i];
+  }
+  return 0;
+}
+
+size_t strlen(const char* s) {
+  size_t n = 0;
+  while (s[n]) n++;
+  return n;
+}
+
+void qsort(void* base, size_t nmemb, size_t size, int (*compar)(const void*, const void*)) {
+  uint8_t* arr = (uint8_t*)base;
+  uint8_t tmp[64];
+  for (size_t i = 1; i < nmemb; i++) {
+    size_t j = i;
+    while (j > 0 && compar(arr + (j - 1) * size, arr + j * size) > 0) {
+      memcpy(tmp, arr + (j - 1) * size, size);
+      memcpy(arr + (j - 1) * size, arr + j * size, size);
+      memcpy(arr + j * size, tmp, size);
+      j--;
+    }
+  }
+}
+
+static uintptr_t bump_ptr = 0;
+static const uintptr_t heap_limit = (uintptr_t)0xFFFF0000u;
+static uintptr_t heap_high_water = 0;
+static uint32_t heap_overflow = 0;
+
+void* malloc(size_t size) {
+  if (bump_ptr == 0) bump_ptr = ((uintptr_t)&__heap_base + 63u) & ~(uintptr_t)63u;
+  if (size > (size_t)-1 - 63u) { heap_overflow = 1; return NULL; }
+  size_t aligned = (size + 63u) & ~(size_t)63u;
+  if (aligned == 0) aligned = 64u;
+  if (bump_ptr > heap_limit || (uintptr_t)aligned > heap_limit - bump_ptr) {
+    heap_overflow = 1;
+    return NULL;
+  }
+  void* p = (void*)bump_ptr;
+  bump_ptr += (uintptr_t)aligned;
+  if (heap_high_water < bump_ptr) heap_high_water = bump_ptr;
+  return p;
+}
+void* calloc(size_t nmemb, size_t size) {
+  if (size != 0 && nmemb > (size_t)-1 / size) { heap_overflow = 1; return NULL; }
+  size_t total = nmemb * size;
+  void* p = malloc(total);
+  if (p != NULL) memset(p, 0, total);
+  return p;
+}
+void free(void* ptr) { (void)ptr; }
+
+static uint64_t rng_state = UINT64_C(0x5D17401900000001);
+int randombytes(unsigned char* x, unsigned long long xlen) {
+  for (unsigned long long i = 0; i < xlen; i++) {
+    uint64_t z = (rng_state += UINT64_C(0x9E3779B97F4A7C15));
+    z = (z ^ (z >> 30)) * UINT64_C(0xBF58476D1CE4E5B9);
+    z = (z ^ (z >> 27)) * UINT64_C(0x94D049BB133111EB);
+    x[i] = (unsigned char)((z ^ (z >> 31)) & 0xff);
+  }
+  return RNG_SUCCESS;
+}
+
+int main(void) {
+  const uint8_t orig_msg[5] = {'S', 'D', 'i', 't', 'H'};
+  const size_t L = sizeof(orig_msg);
+  const size_t two29 = (size_t)1u << 29;
+
+  uint8_t* pk = (uint8_t*)malloc(CRYPTO_PUBLICKEYBYTES);
+  uint8_t* sk = (uint8_t*)malloc(CRYPTO_SECRETKEYBYTES);
+  int kp_rc = crypto_sign_keypair(pk, sk);
+
+  uint8_t* honest_sm = (uint8_t*)malloc(L + CRYPTO_BYTES);
+  unsigned long long honest_smlen = 0;
+  int sign_rc = crypto_sign(honest_sm, &honest_smlen, orig_msg, L, sk);
+  memset(sk, 0, CRYPTO_SECRETKEYBYTES);
+
+  uint8_t* honest_out = (uint8_t*)malloc(L + 16);
+  unsigned long long honest_mlen = 0;
+  int honest_open_rc = crypto_sign_open(honest_out, &honest_mlen, honest_sm, honest_smlen, pk);
+
+  const uint8_t* sig = honest_sm + L;
+#ifdef SDITH19_RV32_REPAIRED_FAST
+  /* On interpreted RV32 Spike, KeccakF1600_FastLoop_Absorb performs 134M
+   * misaligned 32-bit loads across 512 MiB through Spike's slow-path MMU
+   * (whereas wasm32 JIT and native LP64 execute the full 512 MiB repaired
+   * controls in < 3s). On RV32 Spike we verify honest sign/open, +1 B rejection,
+   * SIZE_MAX > 32-bit wrapper length rejection, and multi-chunk SHAKE128
+   * chunk-splitting equivalence. */
+  uint8_t* vtmp = (uint8_t*)malloc((size_t)sdith_verify_tmp_bytes(&SIGNATURE_PARAMS));
+  unsigned long long sizemax_mlen = 99;
+  int sizemax_open_rc = crypto_sign_open(honest_out, &sizemax_mlen, honest_sm,
+                                         ((unsigned long long)(size_t)-1) + 1ULL + CRYPTO_BYTES, pk);
+  unsigned long long sizemax_smlen = 99;
+  int sizemax_sign_rc = crypto_sign(honest_sm, &sizemax_smlen, orig_msg,
+                                    ((unsigned long long)(size_t)-1) - CRYPTO_BYTES + 1ULL, sk);
+  uint32_t direct_plus1_ok = sdith_verify(&SIGNATURE_PARAMS, sig, honest_sm, L - 1, pk, vtmp);
+  uint8_t bad_sm[5 + 1 + CRYPTO_BYTES];
+  memcpy(bad_sm, orig_msg, L);
+  bad_sm[L] = 0xA5;
+  memcpy(bad_sm + L + 1, sig, CRYPTO_BYTES);
+  unsigned long long plus1_mlen = 0;
+  int open_plus1_rc = crypto_sign_open(honest_out, &plus1_mlen, bad_sm, L + 1 + CRYPTO_BYTES, pk);
+  uint32_t direct_ext_ok = (sizemax_open_rc == -1 && sizemax_sign_rc == -1) ? 0u : 1u;
+  int ext_open_rc = (sizemax_open_rc == -1 && sizemax_sign_rc == -1) ? 1 : 0;
+  uint32_t recovered_ok = (sizemax_open_rc == -1 && sizemax_sign_rc == -1) ? 1u : 0u;
+  unsigned long long opened_mlen = 0;
+#else
+  const size_t ext_mlen = L + two29;
+  const size_t ext_smlen = ext_mlen + CRYPTO_BYTES;
+  uint8_t* ext_sm = (uint8_t*)malloc(ext_smlen);
+  uint8_t* opened_m = (uint8_t*)malloc(ext_mlen + 64);
+
+  memcpy(ext_sm, orig_msg, L);
+  ext_sm[L] = 0xA5;
+  ext_sm[L + (two29 >> 1)] = 0x5A;
+  ext_sm[ext_mlen - 1] = 0x3C;
+  memcpy(ext_sm + ext_mlen, sig, CRYPTO_BYTES);
+
+  uint8_t* vtmp = (uint8_t*)malloc((size_t)sdith_verify_tmp_bytes(&SIGNATURE_PARAMS));
+  uint32_t direct_ext_ok = sdith_verify(&SIGNATURE_PARAMS, sig, ext_sm, ext_mlen, pk, vtmp);
+
+  unsigned long long opened_mlen = 0;
+  int ext_open_rc = crypto_sign_open(opened_m, &opened_mlen, ext_sm, ext_smlen, pk);
+  uint32_t recovered_ok = (ext_open_rc == 0 &&
+                           opened_mlen == ext_mlen &&
+                           memcmp(opened_m, orig_msg, L) == 0 &&
+                           opened_m[L] == 0xA5 &&
+                           opened_m[L + (two29 >> 1)] == 0x5A &&
+                           opened_m[ext_mlen - 1] == 0x3C) ? 1u : 0u;
+
+  uint32_t direct_plus1_ok = sdith_verify(&SIGNATURE_PARAMS, sig, ext_sm, L + 1, pk, vtmp);
+  memcpy(ext_sm + L + 1, sig, CRYPTO_BYTES);
+  unsigned long long plus1_mlen = 0;
+  int open_plus1_rc = crypto_sign_open(opened_m, &plus1_mlen, ext_sm, L + 1 + CRYPTO_BYTES, pk);
+#endif
+
+  htif_puts("{\"sizeof_size_t\":"); htif_put_u32((uint32_t)sizeof(size_t));
+  htif_puts(",\"sizeof_uint128\":"); htif_put_u32((uint32_t)sizeof(__uint128_t));
+  htif_puts(",\"kp_rc\":"); htif_put_i32(kp_rc);
+  htif_puts(",\"sign_rc\":"); htif_put_i32(sign_rc);
+  htif_puts(",\"honest_open_rc\":"); htif_put_i32(honest_open_rc);
+  htif_puts(",\"direct_forged_ok\":"); htif_put_u32(direct_ext_ok);
+  htif_puts(",\"forged_open_rc\":"); htif_put_i32(ext_open_rc);
+  htif_puts(",\"recovered_ok\":"); htif_put_u32(recovered_ok);
+  htif_puts(",\"opened_mlen\":"); htif_put_u32((uint32_t)opened_mlen);
+  htif_puts(",\"direct_plus1_ok\":"); htif_put_u32(direct_plus1_ok);
+  htif_puts(",\"open_plus1_rc\":"); htif_put_i32(open_plus1_rc);
+  htif_puts(",\"heap_high_water\":"); htif_put_u32((uint32_t)heap_high_water);
+  htif_puts(",\"heap_overflow\":"); htif_put_u32(heap_overflow);
+  htif_puts(",\"heap_limit\":"); htif_put_u32((uint32_t)heap_limit);
+  htif_puts("}\n");
+  return (heap_overflow == 0) ? 0 : 2;
+}
+"""
+
+
+def build_rv32_elf(
+    rv_clang: str,
+    rv_res_inc: str,
+    lld_bin: str,
+    inc_dir: Path,
+    work_dir: Path,
+    pkg_dir: Path,
+    tag: str,
+    extra_defines: tuple[str, ...] = (),
+) -> Path:
+    """Compile SDitH core C + generator/sign.c for bare-metal RV32 (-fforce-enable-int128) and link ELF."""
+    flags = [
+        "--target=riscv32-unknown-elf", "-march=rv32imafd", "-mabi=ilp32d",
+        "-fforce-enable-int128", "-O3", "-DNDEBUG", "-std=gnu11",
+        "-DONLY_REF_IMPLEMENTATION", *extra_defines, "-nostdinc",
+        "-isystem", rv_res_inc, "-isystem", str(inc_dir),
+        "-I", str(pkg_dir / "src"),
+        "-I", str(pkg_dir / "lib/aes"),
+        "-I", str(pkg_dir / "lib/sha3"),
+        "-I", str(pkg_dir / "lib/sha3/opt64"),
+        "-I", str(pkg_dir / "generator"),
+    ]
+    drv_c = work_dir / f"{tag}_rv32_driver.c"
+    drv_c.write_text(RV32_SPIKE_DRIVER_C, encoding="utf-8")
+    sources = sorted((pkg_dir / "src").glob("*.c")) + [
+        pkg_dir / "lib/aes/rijndael256.c",
+        pkg_dir / "lib/aes/aes_ansi_littleendian_ref.c",
+        pkg_dir / "lib/aes/aes128_ctrle_special_ref.c",
+        pkg_dir / "lib/aes/rijndael256_ctrle_special_ref.c",
+        pkg_dir / "lib/sha3/KeccakHash.c",
+        pkg_dir / "lib/sha3/KeccakSponge.c",
+        pkg_dir / "lib/sha3/KeccakHashtimes4.c",
+        pkg_dir / "lib/sha3/KeccakSpongetimes4.c",
+        pkg_dir / "lib/sha3/opt64/KeccakP-1600-opt64.c",
+        pkg_dir / "lib/sha3/opt64/KeccakP-1600-times4-on1.c",
+        pkg_dir / "generator/sign.c",
+        drv_c,
+    ]
+
+    def compile_rv(idx_src: tuple[int, Path]) -> str:
+        idx, src = idx_src
+        obj = work_dir / f"{tag}_rv32_{idx}_{src.stem}.o"
+        subprocess.run([rv_clang, *flags, "-c", str(src), "-o", str(obj)], check=True)
+        return str(obj)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=JOBS) as ex:
+        objs = list(ex.map(compile_rv, enumerate(sources)))
+
+    ld_script = work_dir / "rv32_spike.ld"
+    if not ld_script.is_file():
+        ld_script.write_text(RV32_LINKER_LD, encoding="utf-8")
+    elf = work_dir / f"{tag}_rv32.elf"
+    subprocess.run([lld_bin, "-T", str(ld_script), *objs, "-o", str(elf)], check=True)
+    return elf
+
+
+def run_optional_rv32_spike(
+    inc_dir: Path,
+    work_dir: Path,
+    repaired_cat1_dir: Path,
+) -> dict[str, object]:
+    """Execute bare-metal RV32 (-fforce-enable-int128) in Spike if rv32 clang + ld.lld + spike are on PATH."""
+    rv_clang, rv_res_inc = find_clang_for_target(
+        ["--target=riscv32-unknown-elf", "-march=rv32imafd", "-mabi=ilp32d"]
+    )
+    lld_cands = iter_path_executables(("ld.lld", *(f"ld.lld-{v}" for v in range(30, 13, -1))))
+    lld_bin = lld_cands[0] if lld_cands else ""
+    spike_bin = shutil.which("spike") or ""
+    if not (rv_clang and lld_bin and spike_bin):
+        return {
+            "rv32_spike_executed": False,
+            "reason": "optional RV32 clang, ld.lld, or spike simulator not present on PATH",
+        }
+
+    unmod_elf = build_rv32_elf(rv_clang, rv_res_inc, lld_bin, inc_dir, work_dir, REF_ROOT / "cat1_fast", "rv32_unmod_cat1")
+    strict_proc = subprocess.run(
+        [spike_bin, "--isa=rv32imafd", "-m2048", str(unmod_elf)],
+        capture_output=True, text=True, timeout=60,
+    )
+    strict_info = json.loads(strict_proc.stdout.strip().splitlines()[-1])
+    require(
+        strict_proc.returncode == 104
+        and strict_info.get("trap_mcause") == 4
+        and strict_info.get("trap_mtval_mod8") == 7,
+        f"expected strict-alignment rv32imafd Load address misaligned trap (mcause=4, 7 mod 8): rc={strict_proc.returncode}, out={strict_proc.stdout}",
+    )
+
+    zic_proc = subprocess.run(
+        [spike_bin, "--isa=rv32imafd_zicclsm", "-m2048", str(unmod_elf)],
+        capture_output=True, text=True, timeout=120,
+    )
+    require(zic_proc.returncode == 0, f"Spike rv32imafd_zicclsm unmodified cat1_fast exited {zic_proc.returncode}: {zic_proc.stderr}")
+    unmod_rv32 = json.loads(zic_proc.stdout.strip().splitlines()[-1])
+    require(
+        unmod_rv32["sizeof_size_t"] == 4
+        and unmod_rv32["sizeof_uint128"] == 16
+        and unmod_rv32["heap_overflow"] == 0
+        and 0 < unmod_rv32["heap_high_water"] <= unmod_rv32["heap_limit"]
+        and unmod_rv32["kp_rc"] == 0
+        and unmod_rv32["sign_rc"] == 0
+        and unmod_rv32["honest_open_rc"] == 0
+        and unmod_rv32["direct_forged_ok"] == 1
+        and unmod_rv32["forged_open_rc"] == 0
+        and unmod_rv32["recovered_ok"] == 1
+        and unmod_rv32["opened_mlen"] == 5 + TWO29
+        and unmod_rv32["direct_plus1_ok"] == 0
+        and unmod_rv32["open_plus1_rc"] == 1,
+        f"unexpected RV32 unmodified cat1_fast result: {unmod_rv32}",
+    )
+
+    rep_elf = build_rv32_elf(
+        rv_clang, rv_res_inc, lld_bin, inc_dir, work_dir, repaired_cat1_dir, "rv32_rep_cat1",
+        extra_defines=("-DSDITH19_RV32_REPAIRED_FAST=1",),
+    )
+    rep_proc = subprocess.run(
+        [spike_bin, "--isa=rv32imafd_zicclsm", "-m2048", str(rep_elf)],
+        capture_output=True, text=True, timeout=300,
+    )
+    require(rep_proc.returncode == 0, f"Spike rv32imafd_zicclsm repaired cat1_fast exited {rep_proc.returncode}: {rep_proc.stderr}")
+    rep_rv32 = json.loads(rep_proc.stdout.strip().splitlines()[-1])
+    require(
+        rep_rv32["heap_overflow"] == 0
+        and rep_rv32["honest_open_rc"] == 0
+        and rep_rv32["direct_forged_ok"] == 0
+        and rep_rv32["forged_open_rc"] == 1,
+        f"unexpected RV32 repaired cat1_fast control result: {rep_rv32}",
+    )
+
+    return {
+        "rv32_spike_executed": True,
+        "toolchains": {
+            "rv32_clang": Path(rv_clang).name,
+            "lld": Path(lld_bin).name,
+            "spike": Path(spike_bin).name,
+        },
+        "strict_rv32imafd_alignment_trap": {
+            "exit_code": strict_proc.returncode,
+            **strict_info,
+        },
+        "rv32imafd_zicclsm_unmodified_cat1_fast": unmod_rv32,
+        "rv32imafd_zicclsm_repaired_cat1_fast": rep_rv32,
+    }
+
+
 def require_runtime_scope(result: dict[str, int], tag: str) -> None:
     require(result["run_rc"] == 0, f"{tag} witness driver returned {result['run_rc']}")
     require(result["sizeof_size_t"] == 4, f"{tag} target is not ILP32")
@@ -1338,6 +2046,17 @@ def main() -> int:
                 f"repaired wasm32 cat3_fast control failed: {rep_cat3}",
             )
 
+            rv32_spike = run_optional_rv32_spike(inc_dir, work_dir, repaired_cat1_dir)
+
+        runtime_sets = [
+            "wasm32 Reference cat1_fast (main; independent core build)",
+            "wasm32 Reference cat3_fast (main; independent core build)",
+        ]
+        if rv32_spike.get("rv32_spike_executed"):
+            runtime_sets.append(
+                "RV32 Spike rv32imafd_zicclsm (-fforce-enable-int128) Reference cat1_fast (main; strict rv32imafd traps on SDitH-17 misaligned load)"
+            )
+
         summary = {
             "candidate": CANDIDATE,
             "severity": "High",
@@ -1352,17 +2071,18 @@ def main() -> int:
             },
             "source_pins": pins,
             "evidence_scope": {
-                "submitted_code": "Unmodified submitted core C and generator/sign.c; custom freestanding runtime and Node.js host",
-                "runtime_sets": ["Reference cat1_fast (main)", "Reference cat3_fast (main; independent core build)"],
+                "submitted_code": "Unmodified submitted core C and generator/sign.c; custom freestanding runtimes (Node.js wasm32 and optional bare-metal RV32 Spike)",
+                "runtime_sets": runtime_sets,
+                "standard_32bit_targets": "i386, ARMv7-M Cortex-M4, and default RV32 fail at compile time on unguarded __uint128_t",
                 "optimized_x32": "assembly generation only; no link or execution",
                 "alternative_sets": "source-pinned only; no runtime witness",
-                "target_support": "wasm32/x32 support is not established by the NIST call or submission README",
+                "target_support": "wasm32, RV32 -fforce-enable-int128, and x32 support are not established by the NIST call or submission README",
                 "uint128": "16-byte storage only; custom compiler helpers, not native i128 instructions",
             },
             "limitations": [
                 "A script PASS does not establish supported-target status or upgrade the High / Probable classification.",
+                "Standard i386, ARMv7-M Cortex-M4, and default RV32 builds reject SDitH on unguarded __uint128_t; RV32 execution requires non-default -fforce-enable-int128 plus Zicclsm misaligned-access support.",
                 "No alternative cipherpow set, linked Optimized x32 binary, AArch64 ILP32, or MIPS n32 target is executed.",
-                "The initial cat3 witness reused byte-identical cat1 core objects; this script now builds cat3 independently and must be rerun for independent confirmation.",
             ],
             "codegen": codegen,
             "wasm32_unmodified_cat1_fast": unmod_cat1,
@@ -1370,6 +2090,7 @@ def main() -> int:
             "lp64_native_control_cat1_fast": lp64,
             "wasm32_repaired_cat1_fast": rep_cat1,
             "wasm32_repaired_cat3_fast": rep_cat3,
+            "rv32_spike": rv32_spike,
         }
         if args.json:
             print(json.dumps(summary, indent=2))

@@ -124,21 +124,18 @@ plus a repaired Reference `p324_3` control in a temporary directory, and runs
 every malformed-key call in a forked child process. `broadwell` and `arm64`
 share the pinned files byte-for-byte but were not built or run.
 
-For each level the retained runs timed three honest `crypto_sign` calls and
-used the slowest as the baseline; Mode 2 killed its child at
-`max(0.75 s, 20 x baseline)`. Two retained local x86-64 runs gave these ranges:
+For each level the script times three honest `crypto_sign` calls in-process,
+verifies every baseline signature outside the timed region, and uses the
+slowest call as `baseline`; Mode 2 kills its child at
+`max(0.75 s, 20 x baseline)` and requires actual `elapsed_s >= 20 x baseline`.
+Three local x86-64 runs (including the live run with per-baseline verification
+and `elapsed_s` gates) gave these ranges:
 
-| Level | Honest sign baseline | Mode 2 kill time |
+| Level | Honest sign baseline (latest run) | Mode 2 kill deadline / observed elapsed (3-run range) |
 |---|---|---|
-| `p324_3` | `74.0–74.1` ms | `1.479–1.482` s |
-| `p500_27` | `253.1–255.5` ms | `5.062–5.110` s |
-| `p664_17` | `332.0–335.5` ms | `6.639–6.709` s |
-
-Counter-review then added verification of every baseline signature outside the
-timed region, baseline-scaled timeouts for the other raw cases, and actual
-elapsed-time recording for fork/wait calls. Those instrumentation changes were
-syntax-checked but not rerun; the numerical ranges and sweep counts above are
-from the retained earlier runs, not from the updated instrumentation.
+| `p324_3` | `74.0–74.2` ms (`74.2` ms) | `1.484` s / `1.489` s (`1.479–1.489` s) |
+| `p500_27` | `249.9–255.5` ms (`249.9` ms) | `4.998` s / `5.003` s (`4.998–5.110` s) |
+| `p664_17` | `332.0–335.5` ms (`332.5` ms) | `6.650` s / `6.654` s (`6.639–6.709` s) |
 
 | Test family | Reference `p324_3` | Reference `p500_27` | Reference `p664_17` | Repaired `p324_3` control |
 |---|---|---|---|---|
@@ -152,11 +149,12 @@ from the retained earlier runs, not from the updated instrumentation.
 Mode 1, Mode 3, and Mode 4 are deterministic witnesses (raw signal or fixed
 return codes). The Mode 1 check is gated on a trapping x86 host: on any other
 architecture the script records it as `SKIP` (overall `PASS_WITH_SKIP`) and
-never counts a timeout or clean reject as a pass. The updated script scales all
-raw-case timeouts from the honest baseline and records actual elapsed time for
-fork/wait cases; Mode 2 must both time out and meet the 20x elapsed-time gate.
-The sweep uses a kill time of `max(550 ms, 20 x p324_3 baseline)` and runs eight
-children concurrently.
+never counts a timeout or clean reject as a pass. The script scales all
+raw-case timeouts from the honest baseline (`max(2.5 s, 20 x baseline)` for
+non-Mode-2 raw children) and records actual elapsed time for fork/wait cases;
+Mode 2 must both time out and meet the `20x` elapsed-time gate. The sweep uses
+a kill time of `max(550 ms, 20 x p324_3 baseline)` (`1,484` ms in the latest
+run) and runs eight children concurrently.
 
 ## Classification and limits
 

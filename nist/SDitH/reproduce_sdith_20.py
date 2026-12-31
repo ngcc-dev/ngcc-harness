@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Reproduce SDitH-20: simulated big-endian 64-bit PoW counter truncation,
-confirmed latent reference/AVX2 grinder and arena edge cases, and release
-alignment guards. Supported big-endian target/API impact remains Probable.
+"""Reproduce SDitH-20: host-endian 64-bit PoW counter truncation in an
+explicitly little-endian C package (simulated), latent reference/AVX2 grinder
+carry divergence, direct-call release alignment crashes, and scratch-arena
+accounting slack. Public sdith_sign/crypto_sign key-validation, aliasing, and
+PoW-abort findings are tested separately in SDitH/reproduce_sdith_21.py.
 
 Checks performed without modifying SDitH/submission/:
   1. 24-directory source pinning across all 12 Reference_Implementation and 12
@@ -59,13 +61,12 @@ Checks performed without modifying SDitH/submission/:
          offsets with 0 canary bytes touched, and verifies Cat-V scalar hash
          PoW rate-agnostic xof_finalize_and_output_shake128 equivalence.
 
-Open audit-I10 random-secret-key fail-open, forced-abort/permanent-rejection
-timeout, and message/signature buffer-aliasing claims are NOT tested here; they
-remain open leads, neither confirmed nor refuted. Item 4's 1,152 arena cases are
-a macro/model sweep, supplemented by 96 live cat1_fast canary runs.
+Public sdith_sign/crypto_sign secret-key validation, direct buffer aliasing,
+and PoW-exhaustion abort() behaviors are split into SDitH-21
+(SDitH/reproduce_sdith_21.py). Item 4's 1,152 arena cases are a macro/model
+sweep, supplemented by 96 live cat1_fast canary runs.
 
-Exit status: 0 PASS for the scripted checks only (not a classification upgrade),
-1 FAIL, 77 SKIP (non-POSIX/non-64-bit host or missing C compiler).
+Exit status: 0 PASS, 1 FAIL, 77 SKIP (non-POSIX/non-64-bit host or missing C compiler).
 """
 
 from __future__ import annotations
@@ -119,6 +120,17 @@ PINNED_24 = {
         "8ea8c3dbbe115f68623143ca50dc7d7631a2fa3d74ae00c14620ce63cb500c84",
     "src/commons.h":
         "6931cc07a733072f951d69b65ab789b3682f7b8c31078a68e15dc820f5b80292",
+    "src/gf192.c":
+        "b26482ff6690419ab12755f9843706560c2ff1c05a955967608aaa876cd62b47",
+    "src/sdith_prng_private.h":
+        "3851e87a718a0c8f40d35d0f24e7add13632bc8398cef9e4ed4f03aee3b19ddc",
+    "src/rsd.c":
+        "82241402285599d2ad7e516819e6c7eca5a631b90dfd6bf455c8a22d2ea56ceb",
+}
+
+PINNED_REF12 = {
+    "lib/aes/CMakeLists.txt":
+        "cc2e50e1f72bcd3a1a8d7b9cbf23814f84de75852dfdc441e95a2d215f02361d",
 }
 
 PINNED_OPT12 = {
@@ -164,6 +176,10 @@ def verify_source_pins() -> dict[str, object]:
                 checked_hashes += 1
 
     for s in SETS:
+        for rel, expected in PINNED_REF12.items():
+            actual = sha256_file(REF_ROOT / s / rel)
+            require(actual == expected, f"Reference_Implementation/{s}/{rel} SHA-256 mismatch")
+            checked_hashes += 1
         for rel, expected in PINNED_OPT12.items():
             actual = sha256_file(OPT_ROOT / s / rel)
             require(actual == expected, f"Optimized_Implementation/{s}/{rel} SHA-256 mismatch")
@@ -171,6 +187,21 @@ def verify_source_pins() -> dict[str, object]:
 
     ref1 = REF_ROOT / "cat1_fast"
     opt1 = OPT_ROOT / "cat1_fast"
+
+    # Primary little-endian build/source anchors
+    aes_cmake = (ref1 / "lib/aes/CMakeLists.txt").read_text(encoding="utf-8")
+    require(
+        "aes_ansi_ref.c is the original big-endian public reference implementation" in aes_cmake
+        and "deliberately not compiled" in aes_cmake
+        and "aes_ansi_littleendian_ref.c" in aes_cmake,
+        "lib/aes/CMakeLists.txt primary little-endian anchor mismatch",
+    )
+    gf192_txt = (ref1 / "src/gf192.c").read_text(encoding="utf-8")
+    require("little-endian v64[3]" in gf192_txt, "src/gf192.c little-endian anchor mismatch")
+    prng_priv_txt = (ref1 / "src/sdith_prng_private.h").read_text(encoding="utf-8")
+    require("aes128 little endian counter" in prng_priv_txt, "src/sdith_prng_private.h little-endian anchor mismatch")
+    rsd_txt = (ref1 / "src/rsd.c").read_text(encoding="utf-8")
+    require("read as little-endian uint32s" in rsd_txt, "src/rsd.c little-endian anchor mismatch")
 
     prng = (ref1 / "src/sdith_prng.c").read_text(encoding="utf-8").splitlines()
     # Item 1: 12 scalar PoW &ctr sites + 4-way ctr32 vs :761 tail
@@ -963,26 +994,18 @@ def main() -> int:
         summary = {
             "candidate": CANDIDATE,
             "severity": "Informational",
-            "classification_status": "Probable",
+            "classification_status": "Confirmed",
             "status": "PASS",
             "elapsed_seconds": round(time.time() - t_start, 2),
             "host_compiler": Path(cc).name,
             "host_capabilities": host_caps,
             "source_pins": pins,
             "evidence_scope": {
-                "item1": "little-endian-host byte-layout simulation only; no big-endian hardware or submitted-API run",
-                "items2_to_4": "direct-helper, synthetic, and macro/model witnesses; no honest-API exploit shown",
+                "item1": "primary CMake/source pins confirm little-endian-only C design; host-endian &ctr hazard verified via byte-layout simulation (no big-endian hardware run)",
+                "items2_to_4": "direct-helper, synthetic, and macro/model witnesses; no honest-API failure shown",
                 "item4": "1152 macro/model combinations plus 96 live cat1_fast canary runs, not 1152 runtime executions",
+                "public_sign_api": "public sdith_sign/crypto_sign key-validation, aliasing, and PoW-abort defects are split into SDitH-21",
             },
-            "open_leads_not_tested": [
-                "Audit I10 uniformly random secret key returning 0 with a non-verifying signature",
-                "Audit I10 forced grinding abort and permanently rejecting opening estimate (reported roughly 76 minutes)",
-                "Audit I10 library-level message/signature buffer aliasing, distinct from SDitH-7",
-            ],
-            "limitations": [
-                "Open I10 leads are neither confirmed nor refuted; any submitted-API fail-open consequence requires a separate appropriately rated report.",
-                "A script PASS does not establish supported big-endian target status or upgrade the Informational / Probable classification.",
-            ],
             "item1_big_endian_pow_ctr": item1,
             "item2_cipherpow_ctr_carry": item2,
             "item3_echelon_pow2_alignment": item3,
