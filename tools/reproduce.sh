@@ -2357,6 +2357,52 @@ run_target kem-10 kem-10-10 sh kem-10/reproduce_clang_rbc_ur_mul_branch.sh
 run_target kem-12 kem-12-10 sh kem-12/reproduce_clang_fo_select_sidechannel.sh
 run_target sign-01 sign-01-19 sh sign-01/reproduce_make_hint_rejected_branch.sh
 
+# 2027-01-01: GitHub issues #581-#641
+run_target kem-01 kem-01-10 sh kem-01/reproduce_kdf_init_oom_fail_open.sh
+run_target kem-03 kem-03-11 sh kem-03/reproduce_rbc_elt_mul_reduce_branch.sh
+run_target kem-03 kem-03-12 sh kem-03/reproduce_support_comb_sampler_sidechannel.sh
+run_target kem-04 kem-04-14 sh kem-04/reproduce_rbc_elt_reduce_mul_branch.sh
+run_target kem-04 kem-04-15 sh kem-04/reproduce_rbc_vec_get_rank_sidechannel.sh
+run_target kem-07 kem-07-9 sh kem-07/reproduce_dec_support_sampler_timing.sh
+run_target kem-12 kem-12-11 python3 -B kem-12/reproduce_sec61_qrom_explicit_reject_gap.py
+run_target kem-13 kem-13-9 sh kem-13/reproduce_enc_derand_xof_oom.sh
+run_target kem-16 kem-16-8 sh kem-16/reproduce_dec_support_regen_timing.sh
+run_target kem-16 kem-16-9 sh kem-16/reproduce_clang_rs_locator_branch.sh
+run_target kem-17 kem-17-5 sh kem-17/reproduce_msg_matrix_mul_branch.sh
+run_target kem-17 kem-17-14 sh kem-17/reproduce_clang_rs_zpoly_errval_branch.sh
+run_target kem-19 kem-19-14 sh kem-19/reproduce_poly_encode_msg_branch.sh
+run_target kem-19 kem-19-15 sh kem-19/reproduce_poly_decode_msg_crt_branch.sh
+run_target kem-19 kem-19-16 sh kem-19/reproduce_poly_pack_q_split_branch.sh
+run_target kem-21 kem-21-9 sh kem-21/reproduce_ds_xof_malloc_oom_drop_label.sh
+run_target kem-21 kem-21-10 sh kem-21/reproduce_cbd2_lut_secret_index.sh
+run_target kem-23 kem-23-8 sh kem-23/reproduce_clang_rs_zpoly_errval_branch.sh
+run_target kem-23 kem-23-9 sh kem-23/reproduce_dec_support_regen_sidechannel.sh
+run_target kem-23 kem-23-10 sh kem-23/reproduce_rm_find_peaks_erasure_branch.sh
+run_target kem-28 kem-28-8 python3 -B kem-28/reproduce_oaep_dagger_qrom_thm15_16_gap.py
+run_target kem-31 kem-31-16 sh kem-31/reproduce_decrypt_gmp_invmod_sidechannel.sh
+run_target kem-33 kem-33-17 sh kem-33/reproduce_clang_ref_vect_select_cmov.sh
+run_target kem-33 kem-33-18 python3 -B kem-33/reproduce_thm3_kem_i_qrom_tightness_claim.py
+run_target kem-38 kem-38-15 sh kem-38/reproduce_keygen_dperm_gauss_sidechannel.sh
+run_target kem-38 kem-38-16 sh kem-38/reproduce_dec_rs_list_decode_sidechannel.sh
+run_target kem-40 kem-40-13 sh kem-40/reproduce_keygen_mod_inv_idiv_branch.sh
+run_target kem-41 kem-41-14 sh kem-41/reproduce_wrapper_hash_xof_oom.sh
+run_target kex-03 kex-03-31 sh kex-03/reproduce_keygen_pseudohash_oom.sh
+run_target kex-03 kex-03-32 sh kex-03/reproduce_twokem_xof_enc_oom.sh
+run_target kex-05 kex-05-22 sh kex-05/reproduce_iccs_xof_oom_unchecked.sh
+run_target sign-02 sign-02-11 sh sign-02/reproduce_gcc_unpack_bits_signext_branch.sh
+run_target sign-07 sign-07-17 sh sign-07/reproduce_samplesign_cdt_checknorm_sidechannel.sh
+run_target sign-07 sign-07-18 sh sign-07/reproduce_sampling_rng_oom_forgery_keyrec.sh
+run_target sign-11 sign-11-13 sh sign-11/reproduce_pors_build_tree_oom_forgery.sh
+run_target sign-11 sign-11-14 sh sign-11/reproduce_ref_wots_pk_stack_uninit.sh
+run_target sign-22 sign-22-17 sh sign-22/reproduce_sample_z_explut_sidechannel.sh
+run_target sign-22 sign-22-18 sh sign-22/reproduce_zp_fwd_div_sign_branch.sh
+run_target sign-27 sign-27-16 python3 -B sign-27/reproduce_system_rng_double_clear.py
+run_target sign-28 sign-28-13 sh sign-28/reproduce_ref_field_uhash_table_branch.sh
+run_target sign-28 sign-28-14 sh sign-28/reproduce_ref_quicksilver_witness_branch.sh
+run_target sign-29 sign-29-15 sh sign-29/reproduce_keygen_rng_oom_fixed_key.sh
+run_target sign-30 sign-30-7 sh sign-30/reproduce_rref_inv_matrix_sidechannel.sh
+run_target sign-32 sign-32-11 sh sign-32/reproduce_gauss_jordan_sidechannel.sh
+
 echo
 if [ "$fail" -eq 0 ] && [ "$skipped" -eq 0 ]; then
     echo "all reproducers behaved as reported"
